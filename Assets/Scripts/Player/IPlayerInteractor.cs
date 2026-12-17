@@ -1,0 +1,33 @@
+using UnityEngine;
+using IndusBuilder.VoxelWorld;
+
+namespace IndusBuilder.Player
+{
+    public enum PlayerToolType
+    {
+        DiggingStick = 0,
+        BambooShovel = 1,
+        ClayBasket = 2,
+        ClayJug = 3,
+        ResinTorch = 4,
+        BambooTrough = 5
+    }
+    public enum ClayBasketMode
+    {
+        AddClay = 0,
+        Plaster = 1
+    }
+    public interface IPlayerInteractor
+    {
+        PlayerToolType ActiveTool { get; }
+        ClayBasketMode BasketMode { get; }
+        int RawClayCount { get; set; }
+        float PlasterClayAmount { get; set; }
+        float WaterInJug { get; set; }
+        float MaxJugWater { get; }
+        VoxelWorldManager VoxelWorld { get; }
+        string ContextHint { get; }
+        Transform HandAnchor { get; }
+        bool TryGetAimPoint(out RaycastHit hit, float maxDistance);
+    }
+}

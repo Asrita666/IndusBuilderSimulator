@@ -1,0 +1,125 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using IndusBuilder.Building;
+
+namespace IndusBuilder.Player
+{
+    [RequireComponent(typeof(CharacterController))]
+    public class DesktopPlayerController : MonoBehaviour
+    {
+        [SerializeField] private float _moveSpeed = 4.6f;
+        [SerializeField] private float _sprintMultiplier = 1.55f;
+        [SerializeField] private float _jumpHeight = 1.25f;
+        [SerializeField] private float _gravity = -18f;
+        [SerializeField] private float _mouseSensitivity = 0.14f;
+        [SerializeField] private Camera _playerCamera;
+        [SerializeField] private Transform _handAnchor;
+        private CharacterController _cc;
+        private PlayerRigSwitcher _rig;
+        private ToolController _tools;
+        private float _pitch;
+        private float _verticalVelocity;
+        private float _actionCooldown;
+        public Camera PlayerCamera => _playerCamera;
+        public Transform HandAnchor => _handAnchor;
+        public void SetupReferences(Camera cam, Transform handAnchor, PlayerRigSwitcher rig, ToolController tools)
+        {
+            _playerCamera = cam;
+            _handAnchor = handAnchor;
+            _rig = rig;
+            _tools = tools;
+        }
+        private void Awake()
+        {
+            _cc = GetComponent<CharacterController>();
+            if (_rig == null) _rig = GetComponentInParent<PlayerRigSwitcher>();
+            if (_tools == null) _tools = GetComponentInParent<ToolController>();
+        }
+        private void OnEnable()
+        {
+            if (_tools != null && _handAnchor != null) _tools.BindHandAnchor(_handAnchor);
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+        private void OnDisable()
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+        private void Update()
+        {
+            var kb = Keyboard.current;
+            var mouse = Mouse.current;
+            if (kb == null || mouse == null) return;
+            if (kb.escapeKey.wasPressedThisFrame)
+            {
+                bool locked = Cursor.lockState == CursorLockMode.Locked;
+                Cursor.lockState = locked ? CursorLockMode.None : CursorLockMode.Locked;
+                Cursor.visible = locked;
+            }
+            if (Cursor.lockState != CursorLockMode.Locked && mouse.leftButton.wasPressedThisFrame)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+                return;
+            }
+            if (Cursor.lockState == CursorLockMode.Locked)
+            {
+                Vector2 delta = mouse.delta.ReadValue();
+                transform.Rotate(Vector3.up, delta.x * _mouseSensitivity);
+                _pitch = Mathf.Clamp(_pitch - delta.y * _mouseSensitivity, -82f, 82f);
+                if (_playerCamera != null) _playerCamera.transform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+            }
+            Vector2 move = Vector2.zero;
+            if (kb.wKey.isPressed) move.y += 1f;
+            if (kb.sKey.isPressed) move.y -= 1f;
+            if (kb.dKey.isPressed) move.x += 1f;
+            if (kb.aKey.isPressed) move.x -= 1f;
+            if (move.sqrMagnitude > 1f) move.Normalize();
+            float speed = _moveSpeed * (kb.leftShiftKey.isPressed ? _sprintMultiplier : 1f);
+            Vector3 worldMove = (transform.right * move.x + transform.forward * move.y) * speed;
+            if (_cc.isGrounded && _verticalVelocity < 0f) _verticalVelocity = -2f;
+            if (_cc.isGrounded && kb.spaceKey.wasPressedThisFrame) _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity);
+            _verticalVelocity += _gravity * Time.deltaTime;
+            worldMove.y = _verticalVelocity;
+            _cc.Move(worldMove * Time.deltaTime);
+            HandleToolInputs(kb, mouse);
+            UpdateContextHint();
+        }
+        private void HandleToolInputs(Keyboard kb, Mouse mouse)
+        {
+            if (_rig == null || _tools == null || _playerCamera == null) return;
+            if (kb.digit1Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.DiggingStick);
+            if (kb.digit2Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.BambooShovel);
+            if (kb.digit3Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.ClayBasket);
+            if (kb.digit4Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.ClayJug);
+            if (kb.digit5Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.ResinTorch);
+            if (kb.digit6Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.BambooTrough);
+            if (mouse.rightButton.wasPressedThisFrame) _rig.ToggleBasketMode();
+            if (_actionCooldown > 0f) _actionCooldown -= Time.deltaTime;
+            if (mouse.leftButton.isPressed && _actionCooldown <= 0f)
+            {
+                _tools.ExecutePrimary(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+                _actionCooldown = 0.24f;
+            }
+            if (kb.eKey.wasPressedThisFrame)
+            {
+                _tools.ExecuteInteract(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+            }
+        }
+        private void UpdateContextHint()
+        {
+            if (_rig == null || _playerCamera == null) return;
+            if (Physics.Raycast(_playerCamera.transform.position, _playerCamera.transform.forward, out RaycastHit hit, 4.0f))
+            {
+                var pit = hit.collider.GetComponentInParent<ClayMixPit>();
+                if (pit != null)
+                {
+                    _rig.ContextHint = "[E] " + pit.GetPromptText();
+                    return;
+                }
+            }
+            _rig.ContextHint = "ЛКМ: Действие | ПКМ: Лепка/Обмазка | 1-6: Инструмент | E: Вода/Яма";
+        }
+    }
+}
