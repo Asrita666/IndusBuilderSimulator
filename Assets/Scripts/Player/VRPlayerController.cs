@@ -52,7 +52,8 @@ namespace IndusBuilder.Player
             Transform yawRef = _xrCamera != null ? _xrCamera.transform : transform;
             Vector3 fwd = new Vector3(yawRef.forward.x, 0f, yawRef.forward.z).normalized;
             Vector3 right = new Vector3(yawRef.right.x, 0f, yawRef.right.z).normalized;
-            Vector3 move = (fwd * moveAxis.y + right * moveAxis.x) * _moveSpeed;
+            bool inWater = _rig != null && _rig.PoolVolume != null && _rig.PoolVolume.IsPointInWater(transform.position);
+            Vector3 move = (fwd * moveAxis.y + right * moveAxis.x) * (_moveSpeed * (inWater ? 0.62f : 1f));
             if (_cc.isGrounded && _verticalVelocity < 0f) _verticalVelocity = -2f;
             _verticalVelocity += -18f * Time.deltaTime;
             move.y = _verticalVelocity;

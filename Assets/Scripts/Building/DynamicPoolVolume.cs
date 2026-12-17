@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using IndusBuilder.Core;
 using IndusBuilder.VoxelWorld;
 
 namespace IndusBuilder.Building
@@ -8,9 +9,10 @@ namespace IndusBuilder.Building
     public class DynamicPoolVolume : MonoBehaviour
     {
         [SerializeField] private VoxelWorldManager _voxelWorld;
+        [SerializeField] private TutorialManager _tutorial;
         [SerializeField] private float _cellStep = 0.25f;
-        [SerializeField] private int _maxFloodCells = 2400;
-        [SerializeField] private float _seepageRatePerSec = 0.15f;
+        [SerializeField] private int _maxFloodCells = 3600;
+        [SerializeField] private float _seepageRatePerSec = 0.16f;
         private float _storedWaterVolume;
         private float _currentWaterY;
         private float _watertightRatio;
@@ -19,13 +21,18 @@ namespace IndusBuilder.Building
         private Mesh _waterMesh;
         private MeshFilter _meshFilter;
         private float _rebuildTimer;
+        private float _fillHoldTimer;
+        private readonly HashSet<Vector2Int> _floodedCellsSet = new HashSet<Vector2Int>();
         public float WaterLevel => _currentWaterY;
         public float StoredWaterVolume => _storedWaterVolume;
         public float WatertightRatio => _watertightRatio;
         public int WaterSurfaceCells { get; private set; }
-        public void Configure(VoxelWorldManager voxelWorld, Material waterMaterial)
+        public bool IsOverflowing { get; private set; }
+        public bool IsFilling => _fillHoldTimer > 0f;
+        public void Configure(VoxelWorldManager voxelWorld, Material waterMaterial, TutorialManager tutorial = null)
         {
             _voxelWorld = voxelWorld;
+            _tutorial = tutorial;
             var mr = GetComponent<MeshRenderer>();
             if (waterMaterial != null) mr.sharedMaterial = waterMaterial;
         }
@@ -35,9 +42,20 @@ namespace IndusBuilder.Building
             _waterMesh = new Mesh();
             _meshFilter.sharedMesh = _waterMesh;
         }
+        public bool IsPointInWater(Vector3 worldPos)
+        {
+            if (Mathf.Abs(worldPos.z - VoxelWorldManager.EvaluateCreekCenterZ(worldPos.x)) < 1.35f && worldPos.y <= 2.25f && worldPos.y >= 1.2f)
+            {
+                return true;
+            }
+            if (!_hasOrigin || WaterSurfaceCells == 0 || worldPos.y > _currentWaterY + 0.15f) return false;
+            var cell = new Vector2Int(Mathf.RoundToInt(worldPos.x / _cellStep), Mathf.RoundToInt(worldPos.z / _cellStep));
+            return _floodedCellsSet.Contains(cell);
+        }
         public void InjectWater(Vector3 worldPos, float volumeAmount)
         {
             if (_voxelWorld == null || volumeAmount <= 0f) return;
+            _fillHoldTimer = 0.4f;
             Vector3 probe = worldPos;
             probe.y = Mathf.Min(probe.y, _voxelWorld.SampleSurfaceY(probe.x, probe.z) + 0.1f);
             for (float y = probe.y; y >= _voxelWorld.WorldOrigin.y + 0.5f; y -= _cellStep)
@@ -59,16 +77,21 @@ namespace IndusBuilder.Building
             {
                 _lastOrigin = probe;
             }
+            float surfaceArea = Mathf.Max(WaterSurfaceCells * _cellStep * _cellStep, 0.35f);
+            float levelDelta = volumeAmount / surfaceArea;
             _storedWaterVolume += volumeAmount;
+            if (!IsOverflowing) _currentWaterY += levelDelta * 0.45f;
             RebuildWaterSurface();
         }
         private void Update()
         {
+            if (_fillHoldTimer > 0f) _fillHoldTimer = Mathf.Max(0f, _fillHoldTimer - Time.deltaTime);
             if (!_hasOrigin || _storedWaterVolume <= 0.001f) return;
             if (_watertightRatio < 0.7f)
             {
                 float loss = _seepageRatePerSec * (1f - _watertightRatio) * Time.deltaTime;
                 _storedWaterVolume = Mathf.Max(0f, _storedWaterVolume - loss);
+                _currentWaterY = Mathf.Max(_lastOrigin.y, _currentWaterY - loss * 0.18f);
                 _rebuildTimer += Time.deltaTime;
                 if (_rebuildTimer >= 0.25f)
                 {
@@ -81,8 +104,9 @@ namespace IndusBuilder.Building
         {
             if (_voxelWorld == null || !_hasOrigin) return;
             float baseFloorY = _lastOrigin.y;
-            float rimLimitY = VoxelWorldManager.EvaluateValleyHeight(_lastOrigin.x, _lastOrigin.z) - 0.08f;
-            float targetY = Mathf.Min(rimLimitY, baseFloorY + Mathf.Sqrt(_storedWaterVolume) * 0.28f);
+            float rimLimitY = VoxelWorldManager.EvaluateValleyHeight(_lastOrigin.x, _lastOrigin.z) - 0.06f;
+            float volEstY = baseFloorY + Mathf.Sqrt(_storedWaterVolume) * 0.28f;
+            float targetY = Mathf.Min(rimLimitY, Mathf.Max(_currentWaterY, volEstY));
             _currentWaterY = targetY;
             var startCell = new Vector2Int(
                 Mathf.RoundToInt(_lastOrigin.x / _cellStep),
@@ -97,6 +121,7 @@ namespace IndusBuilder.Building
             }
             int sealedSamples = 0;
             int totalWallSamples = 0;
+            bool hitOpenEdge = false;
             Vector2Int[] dirs = { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right };
             while (queue.Count > 0 && flooded.Count < _maxFloodCells)
             {
@@ -123,6 +148,10 @@ namespace IndusBuilder.Building
                         {
                             queue.Enqueue(n);
                         }
+                        else
+                        {
+                            hitOpenEdge = true;
+                        }
                     }
                     else
                     {
@@ -132,9 +161,13 @@ namespace IndusBuilder.Building
                     }
                 }
             }
+            IsOverflowing = hitOpenEdge || flooded.Count >= _maxFloodCells;
             _watertightRatio = totalWallSamples > 0 ? (float)sealedSamples / totalWallSamples : 0f;
             WaterSurfaceCells = flooded.Count;
+            _floodedCellsSet.Clear();
+            for (int i = 0; i < flooded.Count; i++) _floodedCellsSet.Add(flooded[i]);
             BuildMeshFromCells(flooded, targetY);
+            if (_tutorial != null && WaterSurfaceCells > 0) _tutorial.NotifyPoolUpdated(WaterSurfaceCells);
         }
         private void BuildMeshFromCells(List<Vector2Int> cells, float y)
         {

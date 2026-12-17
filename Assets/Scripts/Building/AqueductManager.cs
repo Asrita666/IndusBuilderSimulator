@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using IndusBuilder.Core;
 
 namespace IndusBuilder.Building
 {
@@ -9,9 +10,10 @@ namespace IndusBuilder.Building
         [SerializeField] private Material _waterMaterial;
         [SerializeField] private Transform _creekSourcePoint;
         [SerializeField] private DynamicPoolVolume _poolVolume;
-        [SerializeField] private float _snapRadius = 1.65f;
-        [SerializeField] private float _flowRate = 1.5f;
+        [SerializeField] private float _snapRadius = 1.75f;
+        [SerializeField] private float _flowRate = 1.65f;
         private readonly List<BambooAqueductSegment> _segments = new List<BambooAqueductSegment>();
+        private readonly List<GameObject> _pourEffects = new List<GameObject>();
         public int SegmentCount => _segments.Count;
         public int ActiveFlowSegments { get; private set; }
         public void Configure(GameObject troughPrefab, Material waterMaterial, Transform creekSourcePoint, DynamicPoolVolume poolVolume)
@@ -55,20 +57,53 @@ namespace IndusBuilder.Building
             streamGo.transform.localScale = new Vector3(0.08f, 0.025f, 1.92f);
             if (_waterMaterial != null) streamGo.GetComponent<MeshRenderer>().sharedMaterial = _waterMaterial;
             seg.SetWaterStreamVisual(streamGo);
+            var pourGo = CreatePourStreamVisual(go.transform);
             _segments.Add(seg);
+            _pourEffects.Add(pourGo);
             RecomputeFlow();
             return seg;
+        }
+        private GameObject CreatePourStreamVisual(Transform parent)
+        {
+            var pourRoot = new GameObject("PourEffect");
+            pourRoot.transform.SetParent(parent, false);
+            pourRoot.transform.localPosition = new Vector3(0f, -0.45f, 0.96f);
+            var fallMesh = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            fallMesh.name = "FallingStream";
+            Destroy(fallMesh.GetComponent<Collider>());
+            fallMesh.transform.SetParent(pourRoot.transform, false);
+            fallMesh.transform.localScale = new Vector3(0.06f, 0.50f, 0.06f);
+            if (_waterMaterial != null) fallMesh.GetComponent<MeshRenderer>().sharedMaterial = _waterMaterial;
+            var psGo = new GameObject("SplashParticles");
+            psGo.transform.SetParent(pourRoot.transform, false);
+            psGo.transform.localPosition = new Vector3(0f, -0.42f, 0f);
+            var ps = psGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.startLifetime = 0.55f;
+            main.startSpeed = 1.6f;
+            main.startSize = 0.07f;
+            main.startColor = Palette.CreekWater;
+            main.gravityModifier = 0.9f;
+            var emission = ps.emission;
+            emission.rateOverTime = 24f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 32f;
+            shape.radius = 0.06f;
+            pourRoot.SetActive(false);
+            return pourRoot;
         }
         public void RecomputeFlow()
         {
             foreach (var s in _segments) s.SetWaterFlow(false);
+            foreach (var p in _pourEffects) if (p != null) p.SetActive(false);
             ActiveFlowSegments = 0;
             if (_creekSourcePoint == null || _segments.Count == 0) return;
             var activeSet = new HashSet<BambooAqueductSegment>();
             var queue = new Queue<BambooAqueductSegment>();
             foreach (var s in _segments)
             {
-                if (Vector3.Distance(s.InletWorldPos, _creekSourcePoint.position) <= _snapRadius * 1.5f)
+                if (Vector3.Distance(s.InletWorldPos, _creekSourcePoint.position) <= _snapRadius * 1.6f)
                 {
                     if (activeSet.Add(s)) queue.Enqueue(s);
                 }
@@ -94,7 +129,11 @@ namespace IndusBuilder.Building
             for (int i = 0; i < _segments.Count; i++)
             {
                 var seg = _segments[i];
-                if (!seg.HasWaterFlow) continue;
+                if (!seg.HasWaterFlow)
+                {
+                    if (i < _pourEffects.Count && _pourEffects[i] != null) _pourEffects[i].SetActive(false);
+                    continue;
+                }
                 bool feedsAnother = false;
                 for (int j = 0; j < _segments.Count; j++)
                 {
@@ -105,6 +144,7 @@ namespace IndusBuilder.Building
                         break;
                     }
                 }
+                if (i < _pourEffects.Count && _pourEffects[i] != null) _pourEffects[i].SetActive(!feedsAnother);
                 if (!feedsAnother)
                 {
                     _poolVolume.InjectWater(seg.OutletWorldPos, _flowRate * Time.deltaTime);

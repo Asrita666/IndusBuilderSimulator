@@ -84,35 +84,52 @@ namespace IndusBuilder.Player
         {
             _swingTimer = 1.0f;
             if (player.VoxelWorld == null) return false;
-            if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 4.2f)) return false;
+            if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 4.4f)) return false;
             switch (player.ActiveTool)
             {
                 case PlayerToolType.DiggingStick:
-                {
-                    var res = player.VoxelWorld.ApplyOp(new VoxelOp(hit.point - hit.normal * 0.1f, 0.42f, 0.65f, VoxelOpMode.Dig, VoxelMaterialType.Air));
-                    player.RawClayCount += res.RawClayHarvested;
-                    return res.ModifiedVoxels > 0;
-                }
                 case PlayerToolType.BambooShovel:
                 {
-                    var res = player.VoxelWorld.ApplyOp(new VoxelOp(hit.point - hit.normal * 0.15f, 0.72f, 0.85f, VoxelOpMode.Dig, VoxelMaterialType.Air));
+                    if (player.VoxelWorld.CheckDigPermission(hit.point, out string reason) != DigPermission.Allowed)
+                    {
+                        if (player.Tutorial != null) player.Tutorial.ShowToast(reason, true);
+                        return false;
+                    }
+                    bool isShovel = player.ActiveTool == PlayerToolType.BambooShovel;
+                    float radius = isShovel ? 0.72f : 0.42f;
+                    float strength = isShovel ? 0.85f : 0.65f;
+                    Vector3 pos = hit.point - hit.normal * (isShovel ? 0.15f : 0.1f);
+                    var res = player.VoxelWorld.ApplyOp(new VoxelOp(pos, radius, strength, VoxelOpMode.Dig, VoxelMaterialType.Air));
                     player.RawClayCount += res.RawClayHarvested;
+                    if (player.Tutorial != null && res.RawClayHarvested > 0) player.Tutorial.NotifyDigClay(res.RawClayHarvested);
                     return res.ModifiedVoxels > 0;
                 }
                 case PlayerToolType.ClayBasket:
                 {
                     if (player.BasketMode == ClayBasketMode.AddClay)
                     {
-                        if (player.PlasterClayAmount < 0.2f) return false;
+                        if (player.PlasterClayAmount < 0.2f)
+                        {
+                            if (player.Tutorial != null) player.Tutorial.ShowToast("Нет готового раствора! Замешайте глину в яме.", true);
+                            return false;
+                        }
                         var res = player.VoxelWorld.ApplyOp(new VoxelOp(hit.point + hit.normal * 0.12f, 0.48f, 0.75f, VoxelOpMode.AddClay, VoxelMaterialType.PlasteredClay));
                         if (res.ModifiedVoxels > 0) player.PlasterClayAmount = Mathf.Max(0f, player.PlasterClayAmount - 0.5f);
                         return res.ModifiedVoxels > 0;
                     }
                     else
                     {
-                        if (player.PlasterClayAmount < 0.1f) return false;
-                        var res = player.VoxelWorld.ApplyOp(new VoxelOp(hit.point, 0.65f, 0.9f, VoxelOpMode.Plaster, VoxelMaterialType.PlasteredClay));
-                        if (res.PlasteredVoxels > 0) player.PlasterClayAmount = Mathf.Max(0f, player.PlasterClayAmount - 0.25f);
+                        if (player.PlasterClayAmount < 0.1f)
+                        {
+                            if (player.Tutorial != null) player.Tutorial.ShowToast("Нет готового раствора! Замешайте глину в яме.", true);
+                            return false;
+                        }
+                        var res = player.VoxelWorld.ApplyOp(new VoxelOp(hit.point, 0.68f, 0.9f, VoxelOpMode.Plaster, VoxelMaterialType.PlasteredClay));
+                        if (res.PlasteredVoxels > 0)
+                        {
+                            player.PlasterClayAmount = Mathf.Max(0f, player.PlasterClayAmount - 0.25f);
+                            if (player.Tutorial != null) player.Tutorial.NotifyPlastered(res.PlasteredVoxels);
+                        }
                         return res.PlasteredVoxels > 0;
                     }
                 }
@@ -122,7 +139,8 @@ namespace IndusBuilder.Player
                 }
                 case PlayerToolType.ResinTorch:
                 {
-                    var res = player.VoxelWorld.ApplyOp(new VoxelOp(hit.point, 0.70f, 1.0f, VoxelOpMode.Fire, VoxelMaterialType.FiredClay));
+                    var res = player.VoxelWorld.ApplyOp(new VoxelOp(hit.point, 0.72f, 1.0f, VoxelOpMode.Fire, VoxelMaterialType.FiredClay));
+                    if (player.Tutorial != null && res.FiredVoxels > 0) player.Tutorial.NotifyFired(res.FiredVoxels);
                     return res.FiredVoxels > 0;
                 }
                 case PlayerToolType.BambooTrough:
@@ -141,7 +159,7 @@ namespace IndusBuilder.Player
         }
         public bool ExecuteInteract(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
-            if (Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 3.8f))
+            if (Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 4.0f))
             {
                 var pit = hit.collider.GetComponentInParent<ClayMixPit>();
                 if (pit != null) return pit.Interact(player);
@@ -154,13 +172,20 @@ namespace IndusBuilder.Player
         }
         private bool TryUseJug(IPlayerInteractor player, Vector3 targetPoint)
         {
-            if (_mixPit != null && Vector3.Distance(targetPoint, _mixPit.transform.position) < 2.2f && player.WaterInJug > 0.05f)
+            if (_mixPit != null && Vector3.Distance(targetPoint, _mixPit.transform.position) < 2.5f && player.WaterInJug > 0.05f)
             {
                 return _mixPit.Interact(player);
             }
-            if (_waterSourcePoint != null && (Vector3.Distance(targetPoint, _waterSourcePoint.position) < 4.5f || targetPoint.z > 6.5f))
+            bool nearCreek = (_waterSourcePoint != null && Vector3.Distance(targetPoint, _waterSourcePoint.position) < 6.0f)
+                || (Mathf.Abs(targetPoint.z - VoxelWorldManager.EvaluateCreekCenterZ(targetPoint.x)) < 2.5f && targetPoint.y > 1.3f);
+            if (nearCreek)
             {
                 player.WaterInJug = player.MaxJugWater;
+                if (player.Tutorial != null)
+                {
+                    player.Tutorial.NotifyWaterScooped();
+                    player.Tutorial.ShowToast("Кувшин наполнен водой из ручья", false);
+                }
                 return true;
             }
             return false;

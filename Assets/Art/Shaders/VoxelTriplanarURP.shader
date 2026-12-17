@@ -2,8 +2,10 @@ Shader "IndusBuilder/VoxelTriplanarURP"
 {
     Properties
     {
-        _TexScale ("Triplanar Scale", Float) = 0.45
-        _BumpStrength ("Normal Strength", Range(0, 2)) = 1.0
+        _TexScale ("Macro Scale", Float) = 0.35
+        _DetailScale ("Detail Scale", Float) = 1.85
+        _DetailStrength ("Detail Strength", Range(0, 1)) = 0.38
+        _BumpStrength ("Normal Strength", Range(0, 2)) = 1.15
         _TopsoilAlbedo ("Topsoil Albedo", 2D) = "white" {}
         _TopsoilNormal ("Topsoil Normal", 2D) = "bump" {}
         _TopsoilRough ("Topsoil Roughness", 2D) = "gray" {}
@@ -70,6 +72,8 @@ Shader "IndusBuilder/VoxelTriplanarURP"
             TEXTURE2D(_BedrockRough);
             CBUFFER_START(UnityPerMaterial)
                 float _TexScale;
+                float _DetailScale;
+                float _DetailStrength;
                 float _BumpStrength;
             CBUFFER_END
             Varyings vert(Attributes input)
@@ -87,12 +91,19 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 output.fogFactor = ComputeFogFactor(posInputs.positionCS.z);
                 return output;
             }
-            half3 SampleTriplanarColor(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 blend)
+            half3 SampleTriplanarColorDual(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 blend)
             {
-                half3 cx = SAMPLE_TEXTURE2D(tex, samp, posWS.zy * _TexScale).rgb;
-                half3 cy = SAMPLE_TEXTURE2D(tex, samp, posWS.xz * _TexScale).rgb;
-                half3 cz = SAMPLE_TEXTURE2D(tex, samp, posWS.xy * _TexScale).rgb;
-                return cx * blend.x + cy * blend.y + cz * blend.z;
+                half3 mx = SAMPLE_TEXTURE2D(tex, samp, posWS.zy * _TexScale).rgb;
+                half3 my = SAMPLE_TEXTURE2D(tex, samp, posWS.xz * _TexScale).rgb;
+                half3 mz = SAMPLE_TEXTURE2D(tex, samp, posWS.xy * _TexScale).rgb;
+                half3 macro = mx * blend.x + my * blend.y + mz * blend.z;
+                half3 dx = SAMPLE_TEXTURE2D(tex, samp, posWS.zy * _DetailScale + float2(0.37, 0.71)).rgb;
+                half3 dy = SAMPLE_TEXTURE2D(tex, samp, posWS.xz * _DetailScale + float2(0.19, 0.53)).rgb;
+                half3 dz = SAMPLE_TEXTURE2D(tex, samp, posWS.xy * _DetailScale + float2(0.61, 0.29)).rgb;
+                half3 detail = dx * blend.x + dy * blend.y + dz * blend.z;
+                half detailLuma = dot(detail, half3(0.299, 0.587, 0.114));
+                half contrastMod = lerp(1.0, clamp(0.62 + (detailLuma - 0.45) * 1.9 + 0.38, 0.58, 1.38), _DetailStrength);
+                return saturate(macro * contrastMod);
             }
             half SampleTriplanarGray(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 blend)
             {
@@ -101,11 +112,17 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 half cz = SAMPLE_TEXTURE2D(tex, samp, posWS.xy * _TexScale).r;
                 return cx * blend.x + cy * blend.y + cz * blend.z;
             }
-            half3 SampleTriplanarNormal(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 nWS, float3 blend)
+            half3 SampleTriplanarNormalDual(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 nWS, float3 blend)
             {
                 half3 tnx = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.zy * _TexScale), _BumpStrength);
                 half3 tny = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.xz * _TexScale), _BumpStrength);
                 half3 tnz = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.xy * _TexScale), _BumpStrength);
+                half3 dnx = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.zy * _DetailScale), _BumpStrength * _DetailStrength);
+                half3 dny = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.xz * _DetailScale), _BumpStrength * _DetailStrength);
+                half3 dnz = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.xy * _DetailScale), _BumpStrength * _DetailStrength);
+                tnx = normalize(tnx + dnx);
+                tny = normalize(tny + dny);
+                tnz = normalize(tnz + dnz);
                 half3 nx = half3(0, tnx.y, tnx.x);
                 half3 ny = half3(tny.x, 0, tny.y);
                 half3 nz = half3(tnz.x, tnz.y, 0);
@@ -131,33 +148,33 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 half3 bumpN = 0;
                 if (w0 > 0.001)
                 {
-                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_TopsoilAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w0;
+                    alb += SampleTriplanarColorDual(TEXTURE2D_ARGS(_TopsoilAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w0;
                     rough += SampleTriplanarGray(TEXTURE2D_ARGS(_TopsoilRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w0;
-                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_TopsoilNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w0;
+                    bumpN += SampleTriplanarNormalDual(TEXTURE2D_ARGS(_TopsoilNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w0;
                 }
                 if (w1 > 0.001)
                 {
-                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_RawClayAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w1;
+                    alb += SampleTriplanarColorDual(TEXTURE2D_ARGS(_RawClayAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w1;
                     rough += SampleTriplanarGray(TEXTURE2D_ARGS(_RawClayRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w1;
-                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_RawClayNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w1;
+                    bumpN += SampleTriplanarNormalDual(TEXTURE2D_ARGS(_RawClayNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w1;
                 }
                 if (w2 > 0.001)
                 {
-                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_PlasteredAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w2;
+                    alb += SampleTriplanarColorDual(TEXTURE2D_ARGS(_PlasteredAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w2;
                     rough += SampleTriplanarGray(TEXTURE2D_ARGS(_PlasteredRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w2;
-                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_PlasteredNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w2;
+                    bumpN += SampleTriplanarNormalDual(TEXTURE2D_ARGS(_PlasteredNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w2;
                 }
                 if (w3 > 0.001)
                 {
-                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_FiredAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w3;
+                    alb += SampleTriplanarColorDual(TEXTURE2D_ARGS(_FiredAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w3;
                     rough += SampleTriplanarGray(TEXTURE2D_ARGS(_FiredRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w3;
-                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_FiredNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w3;
+                    bumpN += SampleTriplanarNormalDual(TEXTURE2D_ARGS(_FiredNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w3;
                 }
                 if (w4 > 0.001)
                 {
-                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_BedrockAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w4;
+                    alb += SampleTriplanarColorDual(TEXTURE2D_ARGS(_BedrockAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w4;
                     rough += SampleTriplanarGray(TEXTURE2D_ARGS(_BedrockRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w4;
-                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_BedrockNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w4;
+                    bumpN += SampleTriplanarNormalDual(TEXTURE2D_ARGS(_BedrockNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w4;
                 }
                 bumpN = normalize(bumpN);
                 InputData inputData = (InputData)0;

@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using IndusBuilder.Building;
+using IndusBuilder.VoxelWorld;
 
 namespace IndusBuilder.Player
 {
@@ -51,6 +52,16 @@ namespace IndusBuilder.Player
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             if (kb == null || mouse == null) return;
+            if (kb.tabKey.wasPressedThisFrame && _rig != null)
+            {
+                _rig.SetPaused(!_rig.IsPaused);
+                return;
+            }
+            if (kb.hKey.wasPressedThisFrame && _rig != null && _rig.Tutorial != null)
+            {
+                _rig.Tutorial.ToggleVisible();
+            }
+            if (_rig != null && _rig.IsPaused) return;
             if (kb.escapeKey.wasPressedThisFrame)
             {
                 bool locked = Cursor.lockState == CursorLockMode.Locked;
@@ -76,15 +87,17 @@ namespace IndusBuilder.Player
             if (kb.dKey.isPressed) move.x += 1f;
             if (kb.aKey.isPressed) move.x -= 1f;
             if (move.sqrMagnitude > 1f) move.Normalize();
-            float speed = _moveSpeed * (kb.leftShiftKey.isPressed ? _sprintMultiplier : 1f);
+            bool inWater = _rig != null && _rig.PoolVolume != null && _rig.PoolVolume.IsPointInWater(transform.position);
+            float waterSlow = inWater ? 0.62f : 1f;
+            float speed = _moveSpeed * waterSlow * (kb.leftShiftKey.isPressed ? _sprintMultiplier : 1f);
             Vector3 worldMove = (transform.right * move.x + transform.forward * move.y) * speed;
             if (_cc.isGrounded && _verticalVelocity < 0f) _verticalVelocity = -2f;
-            if (_cc.isGrounded && kb.spaceKey.wasPressedThisFrame) _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity);
+            if (_cc.isGrounded && kb.spaceKey.wasPressedThisFrame) _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity) * (inWater ? 0.78f : 1f);
             _verticalVelocity += _gravity * Time.deltaTime;
             worldMove.y = _verticalVelocity;
             _cc.Move(worldMove * Time.deltaTime);
             HandleToolInputs(kb, mouse);
-            UpdateContextHint();
+            UpdateHoverInfo();
         }
         private void HandleToolInputs(Keyboard kb, Mouse mouse)
         {
@@ -107,19 +120,46 @@ namespace IndusBuilder.Player
                 _tools.ExecuteInteract(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
             }
         }
-        private void UpdateContextHint()
+        private void UpdateHoverInfo()
         {
             if (_rig == null || _playerCamera == null) return;
-            if (Physics.Raycast(_playerCamera.transform.position, _playerCamera.transform.forward, out RaycastHit hit, 4.0f))
+            if (Physics.Raycast(_playerCamera.transform.position, _playerCamera.transform.forward, out RaycastHit hit, 4.4f))
             {
                 var pit = hit.collider.GetComponentInParent<ClayMixPit>();
                 if (pit != null)
                 {
-                    _rig.ContextHint = "[E] " + pit.GetPromptText();
+                    _rig.HoverLabel = "[E] " + pit.GetPromptText();
+                    _rig.HoverTone = CrosshairTone.Interact;
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
+                if (_rig.VoxelWorld != null && hit.collider.GetComponentInParent<VoxelChunk>() != null)
+                {
+                    bool isDigTool = _rig.ActiveTool == PlayerToolType.DiggingStick || _rig.ActiveTool == PlayerToolType.BambooShovel;
+                    if (isDigTool)
+                    {
+                        var perm = _rig.VoxelWorld.CheckDigPermission(hit.point, out string reason);
+                        if (perm != DigPermission.Allowed)
+                        {
+                            _rig.HoverLabel = reason;
+                            _rig.HoverTone = CrosshairTone.Blocked;
+                            _rig.ContextHint = reason;
+                            return;
+                        }
+                        _rig.HoverLabel = _rig.VoxelWorld.GetSurfaceLabel(hit.point);
+                        _rig.HoverTone = CrosshairTone.Allowed;
+                        _rig.ContextHint = _rig.HoverLabel;
+                        return;
+                    }
+                    _rig.HoverLabel = _rig.VoxelWorld.GetSurfaceLabel(hit.point);
+                    _rig.HoverTone = CrosshairTone.Neutral;
+                    _rig.ContextHint = string.Empty;
                     return;
                 }
             }
-            _rig.ContextHint = "ЛКМ: Действие | ПКМ: Лепка/Обмазка | 1-6: Инструмент | E: Вода/Яма";
+            _rig.HoverLabel = string.Empty;
+            _rig.HoverTone = CrosshairTone.Neutral;
+            _rig.ContextHint = string.Empty;
         }
     }
 }

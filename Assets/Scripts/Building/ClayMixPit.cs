@@ -1,4 +1,5 @@
 using UnityEngine;
+using IndusBuilder.Core;
 using IndusBuilder.Player;
 
 namespace IndusBuilder.Building
@@ -46,6 +47,7 @@ namespace IndusBuilder.Building
         public bool Interact(IPlayerInteractor player)
         {
             bool changed = false;
+            float beforePlaster = _mixedPlasterReady;
             if (player.RawClayCount > 0)
             {
                 int give = Mathf.Min(player.RawClayCount, 4);
@@ -59,11 +61,17 @@ namespace IndusBuilder.Building
                 player.WaterInJug = 0f;
                 changed = true;
             }
-            if (_mixedPlasterReady > 0.1f && player.PlasterClayAmount < 12f)
+            if (_mixedPlasterReady > 0.1f && player.PlasterClayAmount < 16f)
             {
-                float space = 12f - player.PlasterClayAmount;
-                player.PlasterClayAmount += TakePlaster(space);
+                float space = 16f - player.PlasterClayAmount;
+                float took = TakePlaster(space);
+                player.PlasterClayAmount += took;
                 changed = true;
+                if (player.Tutorial != null && took > 0.1f) player.Tutorial.NotifyPlasterMixed();
+            }
+            else if (player.Tutorial != null && _mixedPlasterReady > beforePlaster)
+            {
+                player.Tutorial.NotifyPlasterMixed();
             }
             return changed;
         }
@@ -81,7 +89,7 @@ namespace IndusBuilder.Building
         {
             if (_clayFillVisual != null)
             {
-                float h = Mathf.Clamp01((_rawClayStored * 0.12f + _mixedPlasterReady * 0.08f));
+                float h = Mathf.Clamp01(_rawClayStored * 0.12f + _mixedPlasterReady * 0.08f);
                 _clayFillVisual.gameObject.SetActive(h > 0.01f);
                 _clayFillVisual.localScale = new Vector3(1f, Mathf.Max(0.1f, h), 1f);
             }

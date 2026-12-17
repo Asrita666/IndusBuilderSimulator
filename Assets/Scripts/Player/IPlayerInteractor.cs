@@ -1,5 +1,7 @@
 using UnityEngine;
 using IndusBuilder.VoxelWorld;
+using IndusBuilder.Core;
+using IndusBuilder.Building;
 
 namespace IndusBuilder.Player
 {
@@ -17,6 +19,13 @@ namespace IndusBuilder.Player
         AddClay = 0,
         Plaster = 1
     }
+    public enum CrosshairTone
+    {
+        Neutral = 0,
+        Allowed = 1,
+        Blocked = 2,
+        Interact = 3
+    }
     public interface IPlayerInteractor
     {
         PlayerToolType ActiveTool { get; }
@@ -26,7 +35,11 @@ namespace IndusBuilder.Player
         float WaterInJug { get; set; }
         float MaxJugWater { get; }
         VoxelWorldManager VoxelWorld { get; }
-        string ContextHint { get; }
+        TutorialManager Tutorial { get; }
+        DynamicPoolVolume PoolVolume { get; }
+        string ContextHint { get; set; }
+        string HoverLabel { get; set; }
+        CrosshairTone HoverTone { get; set; }
         Transform HandAnchor { get; }
         bool TryGetAimPoint(out RaycastHit hit, float maxDistance);
     }
