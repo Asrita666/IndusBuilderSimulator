@@ -2,11 +2,11 @@ import bpy
 import bmesh
 import math
 import os
-from mathutils import Vector, Matrix, Euler
+from mathutils import Vector, Euler
 OUTPUT_ROOT = r"C:\IndusBuilderSimulator\Assets\Art"
 PREVIEW_ROOT = r"C:\IndusBuilderSimulator\Tools\BlenderAssets\Previews"
 def ensure_dirs():
-    for sub in ["Tools", "Building", "Environment", "Textures/Terrain"]:
+    for sub in ["Tools", "Building", "Environment"]:
         os.makedirs(os.path.join(OUTPUT_ROOT, sub), exist_ok=True)
     os.makedirs(PREVIEW_ROOT, exist_ok=True)
 def clear_scene():
@@ -54,11 +54,12 @@ def make_procedural_pbr(name, base_col, dark_col, rough_min, rough_max, noise_sc
 def apply_smart_uv(obj):
     if obj.type != 'MESH':
         return
+    bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.02)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.025)
     bpy.ops.object.mode_set(mode='OBJECT')
     obj.select_set(False)
 def add_displace(obj, strength=0.008, scale=8.0, name="Disp"):
@@ -70,19 +71,94 @@ def add_displace(obj, strength=0.008, scale=8.0, name="Disp"):
     mod.texture_coords = 'LOCAL'
     mod.strength = strength
     mod.mid_level = 0.5
-def finalize_and_export(objs, rel_path):
+def join_by_material(objs):
+    by_mat = {}
+    for o in objs:
+        if o.type != 'MESH':
+            continue
+        bpy.context.view_layer.objects.active = o
+        for m in list(o.modifiers):
+            bpy.ops.object.modifier_apply(modifier=m.name)
+        set_smooth_with_auto(o)
+        mat = o.data.materials[0] if len(o.data.materials) > 0 else None
+        key = mat.name if mat else "Default"
+        by_mat.setdefault(key, []).append(o)
+    merged = []
+    for key, group in by_mat.items():
+        if len(group) == 1:
+            merged.append(group[0])
+            continue
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in group:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = group[0]
+        bpy.ops.object.join()
+        joined = bpy.context.active_object
+        joined.name = key + "_Mesh"
+        merged.append(joined)
+    return merged
+def bake_pbr_into_object(obj, tex_res=512):
+    if obj.type != 'MESH' or len(obj.data.materials) == 0:
+        return
+    mat = obj.data.materials[0]
+    if mat is None or not mat.use_nodes:
+        return
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = 12
+    scene.render.bake.margin = 4
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    nt = mat.node_tree
+    bake_node = nt.nodes.new("ShaderNodeTexImage")
+    nt.nodes.active = bake_node
+    alb_img = bpy.data.images.new(f"{mat.name}_Alb", width=tex_res, height=tex_res)
+    alb_img.colorspace_settings.name = 'sRGB'
+    bake_node.image = alb_img
+    scene.render.bake.use_pass_direct = False
+    scene.render.bake.use_pass_indirect = False
+    scene.render.bake.use_pass_color = True
+    bpy.ops.object.bake(type='DIFFUSE')
+    alb_img.pack()
+    rgh_img = bpy.data.images.new(f"{mat.name}_Rgh", width=tex_res, height=tex_res)
+    rgh_img.colorspace_settings.name = 'Non-Color'
+    bake_node.image = rgh_img
+    bpy.ops.object.bake(type='ROUGHNESS')
+    rgh_img.pack()
+    nrm_img = bpy.data.images.new(f"{mat.name}_Nrm", width=tex_res, height=tex_res)
+    nrm_img.colorspace_settings.name = 'Non-Color'
+    bake_node.image = nrm_img
+    bpy.ops.object.bake(type='NORMAL')
+    nrm_img.pack()
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Metallic"].default_value = 0.0
+    t_alb = nt.nodes.new("ShaderNodeTexImage")
+    t_alb.image = alb_img
+    t_rgh = nt.nodes.new("ShaderNodeTexImage")
+    t_rgh.image = rgh_img
+    t_nrm = nt.nodes.new("ShaderNodeTexImage")
+    t_nrm.image = nrm_img
+    nrm_map = nt.nodes.new("ShaderNodeNormalMap")
+    nt.links.new(t_alb.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(t_rgh.outputs["Color"], bsdf.inputs["Roughness"])
+    nt.links.new(t_nrm.outputs["Color"], nrm_map.inputs["Color"])
+    nt.links.new(nrm_map.outputs["Normal"], bsdf.inputs["Normal"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    obj.select_set(False)
+def finalize_and_export(objs, rel_path, tex_res=512):
+    merged = join_by_material(objs)
+    for o in merged:
+        apply_smart_uv(o)
+        bake_pbr_into_object(o, tex_res=tex_res)
     bpy.ops.object.select_all(action='DESELECT')
     root = bpy.data.objects.new("Root", None)
     bpy.context.collection.objects.link(root)
-    for o in objs:
-        if o.type == 'MESH':
-            bpy.context.view_layer.objects.active = o
-            for m in list(o.modifiers):
-                bpy.ops.object.modifier_apply(modifier=m.name)
-            set_smooth_with_auto(o)
-            apply_smart_uv(o)
-            o.parent = root
-    for o in objs:
+    for o in merged:
+        o.parent = root
         o.select_set(True)
     root.select_set(True)
     out_path = os.path.join(OUTPUT_ROOT, rel_path)
@@ -92,15 +168,16 @@ def finalize_and_export(objs, rel_path):
         export_format='GLB',
         export_apply=True,
         export_materials='EXPORT',
+        export_image_format='AUTO',
         export_normals=True,
         export_tangents=True
     )
-    render_preview(objs, os.path.splitext(os.path.basename(rel_path))[0])
+    render_preview(merged, os.path.splitext(os.path.basename(rel_path))[0])
 def render_preview(objs, asset_name):
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
-    scene.cycles.samples = 24
+    scene.cycles.samples = 20
     scene.cycles.use_denoising = True
     scene.render.resolution_x = 640
     scene.render.resolution_y = 480
@@ -130,8 +207,7 @@ def render_preview(objs, asset_name):
     cam_obj = bpy.data.objects.new("Cam", cam_data)
     scene.collection.objects.link(cam_obj)
     cam_obj.location = center + Vector((dist * 0.72, -dist * 0.72, dist * 0.48))
-    direction = center - cam_obj.location
-    cam_obj.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+    cam_obj.rotation_euler = (center - cam_obj.location).to_track_quat('-Z', 'Y').to_euler()
     scene.camera = cam_obj
     key_data = bpy.data.lights.new("Key", type='AREA')
     key_data.energy = dist * dist * 120.0
@@ -174,6 +250,28 @@ def add_vine_wrap(name, center_z, radius, turns, height, mat, tilt_x=0.0):
     obj = bpy.context.active_object
     obj.data.materials.append(mat)
     return obj
+def build_bamboo_pole_mesh(name, length, radius, nodes_count, mat):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=18, radius=radius, depth=length, location=(0, 0, length * 0.5))
+    obj = bpy.context.active_object
+    obj.name = name
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=nodes_count * 4, use_grid_fill=True)
+    for v in bm.verts:
+        z_local = v.co.z + length * 0.5
+        t = z_local / length
+        scale_r = 1.0 - 0.08 * t
+        for n in range(1, nodes_count):
+            nz = (n / float(nodes_count)) * length
+            d = abs(z_local - nz)
+            if d < 0.016:
+                scale_r += 0.14 * (1.0 - d / 0.016)
+        v.co.x *= scale_r
+        v.co.y *= scale_r
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.materials.append(mat)
+    return obj
 def build_digging_stick():
     clear_scene()
     wood_mat = make_procedural_pbr("Hardwood", (0.28, 0.16, 0.08, 1.0), (0.14, 0.08, 0.04, 1.0), 0.65, 0.88, 22.0, 0.3)
@@ -209,29 +307,7 @@ def build_digging_stick():
     wrap1.location = (0.018 * math.sin(0.95 * 3.1), 0.012 * math.cos(0.95 * 2.3), 0.0)
     wrap2 = add_vine_wrap("DiggingStick_WrapMid", 0.24, 0.022, 5, 0.07, vine_mat)
     wrap2.location = (0.018 * math.sin(0.24 * 3.1), 0.012 * math.cos(0.24 * 2.3), 0.0)
-    finalize_and_export([shaft, tip, wrap1, wrap2], "Tools/digging_stick.glb")
-def build_bamboo_pole_mesh(name, length, radius, nodes_count, mat):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=radius, depth=length, location=(0, 0, length * 0.5))
-    obj = bpy.context.active_object
-    obj.name = name
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=nodes_count * 4, use_grid_fill=True)
-    for v in bm.verts:
-        z_local = v.co.z + length * 0.5
-        t = z_local / length
-        scale_r = 1.0 - 0.08 * t
-        for n in range(1, nodes_count):
-            nz = (n / float(nodes_count)) * length
-            d = abs(z_local - nz)
-            if d < 0.016:
-                scale_r += 0.14 * (1.0 - d / 0.016)
-        v.co.x *= scale_r
-        v.co.y *= scale_r
-    bm.to_mesh(obj.data)
-    bm.free()
-    obj.data.materials.append(mat)
-    return obj
+    finalize_and_export([shaft, tip, wrap1, wrap2], "Tools/digging_stick.glb", 512)
 def build_bamboo_shovel():
     clear_scene()
     bamboo_mat = make_procedural_pbr("BambooHandle", (0.48, 0.44, 0.20, 1.0), (0.30, 0.28, 0.11, 1.0), 0.42, 0.65, 16.0, 0.18)
@@ -275,7 +351,7 @@ def build_bamboo_shovel():
     bev.segments = 2
     blade.data.materials.append(blade_mat)
     wrap = add_vine_wrap("Shovel_Wrap", 0.25, 0.026, 8, 0.10, vine_mat)
-    finalize_and_export([handle, blade, wrap], "Tools/bamboo_shovel.glb")
+    finalize_and_export([handle, blade, wrap], "Tools/bamboo_shovel.glb", 512)
 def build_clay_basket():
     clear_scene()
     wicker_mat = make_procedural_pbr("WickerWeave", (0.46, 0.33, 0.17, 1.0), (0.26, 0.17, 0.08, 1.0), 0.72, 0.90, 34.0, 0.42)
@@ -325,7 +401,7 @@ def build_clay_basket():
         h.rotation_euler.y = math.radians(90)
         h.data.materials.append(rim_mat)
         parts.append(h)
-    finalize_and_export(parts, "Tools/clay_basket.glb")
+    finalize_and_export(parts, "Tools/clay_basket.glb", 512)
 def build_clay_lump():
     clear_scene()
     clay_mat = make_procedural_pbr("WetRedClay", (0.52, 0.22, 0.13, 1.0), (0.34, 0.12, 0.07, 1.0), 0.35, 0.58, 18.0, 0.35)
@@ -337,35 +413,22 @@ def build_clay_lump():
     add_displace(lump, strength=0.022, scale=4.5, name="ClayDeform1")
     add_displace(lump, strength=0.007, scale=14.0, name="ClayDeform2")
     lump.data.materials.append(clay_mat)
-    finalize_and_export([lump], "Tools/clay_lump.glb")
+    finalize_and_export([lump], "Tools/clay_lump.glb", 512)
 def build_clay_jug():
     clear_scene()
     terracotta = make_procedural_pbr("FiredTerracotta", (0.58, 0.27, 0.16, 1.0), (0.38, 0.16, 0.09, 1.0), 0.58, 0.80, 20.0, 0.28)
     profile = [
-        (0.00, 0.00),
-        (0.065, 0.00),
-        (0.075, 0.02),
-        (0.115, 0.08),
-        (0.122, 0.15),
-        (0.098, 0.22),
-        (0.052, 0.265),
-        (0.044, 0.305),
-        (0.058, 0.33),
-        (0.052, 0.336),
-        (0.036, 0.305),
-        (0.042, 0.265),
-        (0.088, 0.215),
-        (0.105, 0.14),
-        (0.055, 0.02),
-        (0.00, 0.015),
+        (0.00, 0.00), (0.065, 0.00), (0.075, 0.02), (0.115, 0.08),
+        (0.122, 0.15), (0.098, 0.22), (0.052, 0.265), (0.044, 0.305),
+        (0.058, 0.33), (0.052, 0.336), (0.036, 0.305), (0.042, 0.265),
+        (0.088, 0.215), (0.105, 0.14), (0.055, 0.02), (0.00, 0.015),
     ]
     bm = bmesh.new()
     segs = 28
     rings = []
     for r, z in profile:
         if r <= 0.001:
-            v = bm.verts.new((0, 0, z))
-            rings.append([v])
+            rings.append([bm.verts.new((0, 0, z))])
         else:
             row = []
             for s in range(segs):
@@ -401,12 +464,7 @@ def build_clay_jug():
     curve_data.bevel_depth = 0.011
     curve_data.bevel_resolution = 4
     sp = curve_data.splines.new('BEZIER')
-    pts = [
-        (0.048, 0.0, 0.305),
-        (0.145, 0.0, 0.31),
-        (0.155, 0.0, 0.21),
-        (0.108, 0.0, 0.16),
-    ]
+    pts = [(0.048, 0.0, 0.305), (0.145, 0.0, 0.31), (0.155, 0.0, 0.21), (0.108, 0.0, 0.16)]
     sp.bezier_points.add(len(pts) - 1)
     for idx, p in enumerate(pts):
         bp = sp.bezier_points[idx]
@@ -420,7 +478,7 @@ def build_clay_jug():
     bpy.ops.object.convert(target='MESH')
     handle = bpy.context.active_object
     handle.data.materials.append(terracotta)
-    finalize_and_export([jug, handle], "Tools/clay_jug.glb")
+    finalize_and_export([jug, handle], "Tools/clay_jug.glb", 512)
 def build_resin_torch():
     clear_scene()
     bamboo_mat = make_procedural_pbr("TorchBamboo", (0.38, 0.32, 0.15, 1.0), (0.22, 0.18, 0.08, 1.0), 0.55, 0.78, 18.0, 0.22)
@@ -441,12 +499,12 @@ def build_resin_torch():
     add_displace(resin, strength=0.007, scale=10.0, name="ResinLump")
     resin.data.materials.append(resin_mat)
     wrap = add_vine_wrap("Torch_Wrap", 0.60, 0.026, 6, 0.06, fiber_mat)
-    finalize_and_export([pole, head, resin, wrap], "Tools/resin_torch.glb")
+    finalize_and_export([pole, head, resin, wrap], "Tools/resin_torch.glb", 512)
 def build_bamboo_pole():
     clear_scene()
     bamboo_mat = make_procedural_pbr("GreenBamboo", (0.28, 0.44, 0.16, 1.0), (0.18, 0.28, 0.09, 1.0), 0.35, 0.58, 14.0, 0.18)
     pole = build_bamboo_pole_mesh("Bamboo_Pole", 2.0, 0.042, 6, bamboo_mat)
-    finalize_and_export([pole], "Building/bamboo_pole.glb")
+    finalize_and_export([pole], "Building/bamboo_pole.glb", 512)
 def build_bamboo_trough():
     clear_scene()
     trough_mat = make_procedural_pbr("SplitBamboo", (0.44, 0.40, 0.18, 1.0), (0.26, 0.23, 0.09, 1.0), 0.45, 0.70, 18.0, 0.22)
@@ -469,9 +527,7 @@ def build_bamboo_trough():
         for j in range(segs_arc):
             ang = math.pi + (j / float(segs_arc - 1)) * math.pi
             r = radius + node_bump
-            x = r * math.cos(ang)
-            y = r * math.sin(ang)
-            row.append(bm.verts.new((x, z, y + radius)))
+            row.append(bm.verts.new((r * math.cos(ang), z, r * math.sin(ang) + radius)))
         grid.append(row)
     for i in range(segs_len - 1):
         for j in range(segs_arc - 1):
@@ -500,7 +556,60 @@ def build_bamboo_trough():
     wrap_a.location = (0.0, -0.70, -0.02)
     wrap_b = add_vine_wrap("Trough_WrapB", 0.0, 0.036, 5, 0.07, vine_mat, math.radians(90))
     wrap_b.location = (0.0, 0.70, -0.02)
-    finalize_and_export([trough, leg1, leg2, leg3, leg4, wrap_a, wrap_b], "Building/bamboo_trough.glb")
+    finalize_and_export([trough, leg1, leg2, leg3, leg4, wrap_a, wrap_b], "Building/bamboo_trough.glb", 512)
+def build_clay_mix_pit():
+    clear_scene()
+    mud_mat = make_procedural_pbr("PitMud", (0.42, 0.20, 0.11, 1.0), (0.24, 0.11, 0.06, 1.0), 0.55, 0.85, 16.0, 0.42)
+    stone_mat = make_procedural_pbr("PitStone", (0.24, 0.25, 0.22, 1.0), (0.12, 0.13, 0.11, 1.0), 0.75, 0.94, 14.0, 0.48)
+    bm = bmesh.new()
+    rings = 10
+    segs = 28
+    grid = []
+    for r in range(rings):
+        t = r / float(rings - 1)
+        rad = 0.08 + t * 0.76
+        if t < 0.55:
+            z = 0.02 + 0.03 * (t / 0.55)
+        elif t < 0.78:
+            z = 0.05 + 0.24 * math.sin(((t - 0.55) / 0.23) * math.pi * 0.5)
+        else:
+            z = 0.29 - 0.27 * ((t - 0.78) / 0.22)
+        row = []
+        for s in range(segs):
+            ang = (s / float(segs)) * 2.0 * math.pi
+            wobble = 0.05 * math.sin(ang * 5.0 + r) + 0.03 * math.cos(ang * 3.0)
+            rr = rad + wobble * t
+            zz = z + 0.025 * math.sin(ang * 6.0) * (1.0 if t > 0.5 else 0.2)
+            row.append(bm.verts.new((rr * math.cos(ang), rr * math.sin(ang), zz)))
+        grid.append(row)
+    for r in range(rings - 1):
+        for s in range(segs):
+            ns = (s + 1) % segs
+            bm.faces.new((grid[r][s], grid[r][ns], grid[r+1][ns], grid[r+1][s]))
+    center_bot = bm.verts.new((0, 0, 0.02))
+    for s in range(segs):
+        ns = (s + 1) % segs
+        bm.faces.new((center_bot, grid[0][ns], grid[0][s]))
+    mesh = bpy.data.meshes.new("ClayMixPit_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    basin = bpy.data.objects.new("ClayMixPit_Basin", mesh)
+    bpy.context.collection.objects.link(basin)
+    solid = basin.modifiers.new("Solidify", type='SOLIDIFY')
+    solid.thickness = 0.05
+    basin.data.materials.append(mud_mat)
+    parts = [basin]
+    for i in range(9):
+        ang = (i / 9.0) * 2.0 * math.pi + 0.15
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.14 + (i % 3) * 0.025, location=(0.74 * math.cos(ang), 0.74 * math.sin(ang), 0.12))
+        st = bpy.context.active_object
+        st.name = f"PitStone_{i}"
+        st.scale = (1.1, 0.85, 0.65)
+        st.rotation_euler = Euler((0.2 * i, 0.1 * i, ang), 'XYZ')
+        add_displace(st, strength=0.035, scale=4.0, name=f"StoneDisp_{i}")
+        st.data.materials.append(stone_mat)
+        parts.append(st)
+    finalize_and_export(parts, "Building/clay_mix_pit.glb", 1024)
 def main():
     ensure_dirs()
     build_digging_stick()
@@ -511,6 +620,7 @@ def main():
     build_resin_torch()
     build_bamboo_pole()
     build_bamboo_trough()
-    print("TOOLS_AND_BUILDING_EXPORT_OK")
+    build_clay_mix_pit()
+    print("TOOLS_AND_BUILDING_BAKED_OK")
 if __name__ == "__main__":
     main()

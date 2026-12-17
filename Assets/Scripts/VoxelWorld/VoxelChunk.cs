@@ -106,7 +106,11 @@ namespace IndusBuilder.VoxelWorld
         {
             if (_densities.IsCreated) _densities.Dispose();
             if (_materials.IsCreated) _materials.Dispose();
-            if (_mesh != null) Destroy(_mesh);
+            if (_mesh != null)
+            {
+                if (Application.isPlaying) Destroy(_mesh);
+                else DestroyImmediate(_mesh);
+            }
         }
     }
 }

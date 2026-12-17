@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Unity.Collections;
 using UnityEngine;
@@ -12,6 +11,7 @@ namespace IndusBuilder.VoxelWorld
         public int PlasteredVoxels;
         public int FiredVoxels;
     }
+    [ExecuteAlways]
     public class VoxelWorldManager : MonoBehaviour
     {
         [SerializeField] private Vector3Int _gridChunks = new Vector3Int(6, 2, 6);
@@ -31,13 +31,42 @@ namespace IndusBuilder.VoxelWorld
             _gridChunks.x * VoxelChunk.Size * VoxelChunk.VoxelSize,
             _gridChunks.y * VoxelChunk.Size * VoxelChunk.VoxelSize,
             _gridChunks.z * VoxelChunk.Size * VoxelChunk.VoxelSize);
-        private void Awake()
+        private void OnEnable()
         {
             InitializeWorld();
+        }
+        private void OnDisable()
+        {
+            DisposeWorld();
+        }
+        private void OnDestroy()
+        {
+            DisposeWorld();
+        }
+        public void DisposeWorld()
+        {
+            foreach (var kv in _chunks)
+            {
+                if (kv.Value != null)
+                {
+                    if (Application.isPlaying) Destroy(kv.Value.gameObject);
+                    else DestroyImmediate(kv.Value.gameObject);
+                }
+            }
+            _chunks.Clear();
+            if (_edgeTable.IsCreated) _edgeTable.Dispose();
+            if (_triTable.IsCreated) _triTable.Dispose();
+            _initialized = false;
         }
         public void InitializeWorld()
         {
             if (_initialized) return;
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                var child = transform.GetChild(i).gameObject;
+                if (Application.isPlaying) Destroy(child);
+                else DestroyImmediate(child);
+            }
             _edgeTable = MarchingCubesTables.CreateEdgeTableNative(Allocator.Persistent);
             _triTable = MarchingCubesTables.CreateTriTableNative(Allocator.Persistent);
             float chunkWorld = VoxelChunk.Size * VoxelChunk.VoxelSize;
@@ -53,6 +82,7 @@ namespace IndusBuilder.VoxelWorld
                     {
                         var coord = new Vector3Int(cx, cy, cz);
                         var go = new GameObject($"Chunk_{cx}_{cy}_{cz}");
+                        if (!Application.isPlaying) go.hideFlags = HideFlags.DontSave;
                         go.transform.SetParent(transform, false);
                         go.transform.position = _worldOrigin + new Vector3(cx, cy, cz) * chunkWorld;
                         go.layer = gameObject.layer;
@@ -241,11 +271,6 @@ namespace IndusBuilder.VoxelWorld
             int sum = 0;
             foreach (var kv in _chunks) sum += kv.Value.VertexCount;
             return sum;
-        }
-        private void OnDestroy()
-        {
-            if (_edgeTable.IsCreated) _edgeTable.Dispose();
-            if (_triTable.IsCreated) _triTable.Dispose();
         }
     }
 }

@@ -54,20 +54,20 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 UNITY_VERTEX_OUTPUT_STEREO
             };
             TEXTURE2D(_TopsoilAlbedo); SAMPLER(sampler_TopsoilAlbedo);
-            TEXTURE2D(_TopsoilNormal); SAMPLER(sampler_TopsoilNormal);
-            TEXTURE2D(_TopsoilRough); SAMPLER(sampler_TopsoilRough);
-            TEXTURE2D(_RawClayAlbedo); SAMPLER(sampler_RawClayAlbedo);
-            TEXTURE2D(_RawClayNormal); SAMPLER(sampler_RawClayNormal);
-            TEXTURE2D(_RawClayRough); SAMPLER(sampler_RawClayRough);
-            TEXTURE2D(_PlasteredAlbedo); SAMPLER(sampler_PlasteredAlbedo);
-            TEXTURE2D(_PlasteredNormal); SAMPLER(sampler_PlasteredNormal);
-            TEXTURE2D(_PlasteredRough); SAMPLER(sampler_PlasteredRough);
-            TEXTURE2D(_FiredAlbedo); SAMPLER(sampler_FiredAlbedo);
-            TEXTURE2D(_FiredNormal); SAMPLER(sampler_FiredNormal);
-            TEXTURE2D(_FiredRough); SAMPLER(sampler_FiredRough);
-            TEXTURE2D(_BedrockAlbedo); SAMPLER(sampler_BedrockAlbedo);
-            TEXTURE2D(_BedrockNormal); SAMPLER(sampler_BedrockNormal);
-            TEXTURE2D(_BedrockRough); SAMPLER(sampler_BedrockRough);
+            TEXTURE2D(_TopsoilNormal);
+            TEXTURE2D(_TopsoilRough);
+            TEXTURE2D(_RawClayAlbedo);
+            TEXTURE2D(_RawClayNormal);
+            TEXTURE2D(_RawClayRough);
+            TEXTURE2D(_PlasteredAlbedo);
+            TEXTURE2D(_PlasteredNormal);
+            TEXTURE2D(_PlasteredRough);
+            TEXTURE2D(_FiredAlbedo);
+            TEXTURE2D(_FiredNormal);
+            TEXTURE2D(_FiredRough);
+            TEXTURE2D(_BedrockAlbedo);
+            TEXTURE2D(_BedrockNormal);
+            TEXTURE2D(_BedrockRough);
             CBUFFER_START(UnityPerMaterial)
                 float _TexScale;
                 float _BumpStrength;
@@ -132,32 +132,32 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 if (w0 > 0.001)
                 {
                     alb += SampleTriplanarColor(TEXTURE2D_ARGS(_TopsoilAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w0;
-                    rough += SampleTriplanarGray(TEXTURE2D_ARGS(_TopsoilRough, sampler_TopsoilRough), input.positionWS, blend) * w0;
-                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_TopsoilNormal, sampler_TopsoilNormal), input.positionWS, nWS, blend) * w0;
+                    rough += SampleTriplanarGray(TEXTURE2D_ARGS(_TopsoilRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w0;
+                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_TopsoilNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w0;
                 }
                 if (w1 > 0.001)
                 {
-                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_RawClayAlbedo, sampler_RawClayAlbedo), input.positionWS, blend) * w1;
-                    rough += SampleTriplanarGray(TEXTURE2D_ARGS(_RawClayRough, sampler_RawClayRough), input.positionWS, blend) * w1;
-                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_RawClayNormal, sampler_RawClayNormal), input.positionWS, nWS, blend) * w1;
+                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_RawClayAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w1;
+                    rough += SampleTriplanarGray(TEXTURE2D_ARGS(_RawClayRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w1;
+                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_RawClayNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w1;
                 }
                 if (w2 > 0.001)
                 {
-                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_PlasteredAlbedo, sampler_PlasteredAlbedo), input.positionWS, blend) * w2;
-                    rough += SampleTriplanarGray(TEXTURE2D_ARGS(_PlasteredRough, sampler_PlasteredRough), input.positionWS, blend) * w2;
-                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_PlasteredNormal, sampler_PlasteredNormal), input.positionWS, nWS, blend) * w2;
+                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_PlasteredAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w2;
+                    rough += SampleTriplanarGray(TEXTURE2D_ARGS(_PlasteredRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w2;
+                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_PlasteredNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w2;
                 }
                 if (w3 > 0.001)
                 {
-                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_FiredAlbedo, sampler_FiredAlbedo), input.positionWS, blend) * w3;
-                    rough += SampleTriplanarGray(TEXTURE2D_ARGS(_FiredRough, sampler_FiredRough), input.positionWS, blend) * w3;
-                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_FiredNormal, sampler_FiredNormal), input.positionWS, nWS, blend) * w3;
+                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_FiredAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w3;
+                    rough += SampleTriplanarGray(TEXTURE2D_ARGS(_FiredRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w3;
+                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_FiredNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w3;
                 }
                 if (w4 > 0.001)
                 {
-                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_BedrockAlbedo, sampler_BedrockAlbedo), input.positionWS, blend) * w4;
-                    rough += SampleTriplanarGray(TEXTURE2D_ARGS(_BedrockRough, sampler_BedrockRough), input.positionWS, blend) * w4;
-                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_BedrockNormal, sampler_BedrockNormal), input.positionWS, nWS, blend) * w4;
+                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_BedrockAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w4;
+                    rough += SampleTriplanarGray(TEXTURE2D_ARGS(_BedrockRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w4;
+                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_BedrockNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w4;
                 }
                 bumpN = normalize(bumpN);
                 InputData inputData = (InputData)0;
