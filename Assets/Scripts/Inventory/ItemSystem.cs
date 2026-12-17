@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace IndusBuilder.Inventory
+{
+    public enum ItemType
+    {
+        None = 0,
+        DiggingStick = 1,
+        BambooShovel = 2,
+        StoneAxe = 3,
+        ClayBasket = 4,
+        ClayJug = 5,
+        ResinTorch = 6,
+        BambooTrough = 7,
+        Dirt = 8,
+        RawClay = 9,
+        Sand = 10,
+        PlasterMix = 11,
+        BambooWood = 12,
+        Stone = 13,
+        ClothLeafHat = 14,
+        ClothFiberVest = 15,
+        ClothWraps = 16,
+        ClothSandals = 17,
+        ClothBambooPack = 18
+    }
+    public enum EquipSlotType
+    {
+        None = -1,
+        Head = 0,
+        Torso = 1,
+        Legs = 2,
+        Feet = 3,
+        Back = 4
+    }
+    [Serializable]
+    public struct ItemSlotData
+    {
+        public ItemType Item;
+        public int Count;
+        public float Fill01;
+        public bool IsEmpty => Item == ItemType.None || Count <= 0;
+        public void Clear()
+        {
+            Item = ItemType.None;
+            Count = 0;
+            Fill01 = 0f;
+        }
+    }
+    [Serializable]
+    public struct ItemVisualEntry
+    {
+        public ItemType Type;
+        public Sprite Icon;
+        public GameObject DropPrefab;
+    }
+    public sealed class ItemDefinition
+    {
+        public ItemType Type;
+        public string DisplayName;
+        public string Description;
+        public int MaxStack;
+        public EquipSlotType EquipSlot;
+        public float Armor;
+        public float Warmth;
+        public bool IsTool;
+    }
+    public sealed class CraftRecipe
+    {
+        public string Title;
+        public ItemType OutputItem;
+        public int OutputCount;
+        public ItemType Req1;
+        public int Req1Count;
+        public ItemType Req2;
+        public int Req2Count;
+    }
+    public static class ItemRegistry
+    {
+        private static readonly Dictionary<ItemType, ItemDefinition> Defs = new Dictionary<ItemType, ItemDefinition>();
+        private static readonly Dictionary<ItemType, Sprite> Icons = new Dictionary<ItemType, Sprite>();
+        private static readonly Dictionary<ItemType, GameObject> Prefabs = new Dictionary<ItemType, GameObject>();
+        public static readonly CraftRecipe[] Recipes =
+        {
+            new CraftRecipe { Title = "Глиняный раствор", OutputItem = ItemType.PlasterMix, OutputCount = 4, Req1 = ItemType.RawClay, Req1Count = 2, Req2 = ItemType.Sand, Req2Count = 1 },
+            new CraftRecipe { Title = "Бамбуковый жёлоб", OutputItem = ItemType.BambooTrough, OutputCount = 2, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.None, Req2Count = 0 },
+            new CraftRecipe { Title = "Факел из смолы", OutputItem = ItemType.ResinTorch, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 1, Req2 = ItemType.RawClay, Req2Count = 1 },
+            new CraftRecipe { Title = "Шляпа из листьев", OutputItem = ItemType.ClothLeafHat, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.None, Req2Count = 0 },
+            new CraftRecipe { Title = "Жилет из волокон", OutputItem = ItemType.ClothFiberVest, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 3, Req2 = ItemType.None, Req2Count = 0 }
+        };
+        static ItemRegistry()
+        {
+            AddDef(ItemType.DiggingStick, "Палка-копалка", "Заострённая палка для рыхления почвы и добычи грунта.", 1, EquipSlotType.None, 0f, 0f, true);
+            AddDef(ItemType.BambooShovel, "Бамбуковая лопата", "Широкая лопата для быстрого рытья ям в земле, глине и песке.", 1, EquipSlotType.None, 0f, 0f, true);
+            AddDef(ItemType.StoneAxe, "Каменный топор", "Рубит пальмы и бамбук, превращая их в брёвна для стройки.", 1, EquipSlotType.None, 0f, 0f, true);
+            AddDef(ItemType.ClayBasket, "Корзина строителя", "Лепит стены (ПКМ: Лепка) или заглаживает раствором (ПКМ: Обмазка).", 1, EquipSlotType.None, 0f, 0f, true);
+            AddDef(ItemType.ClayJug, "Глиняный кувшин", "Набирает воду из ручья и переносит в яму замеса.", 1, EquipSlotType.None, 0f, 0f, true);
+            AddDef(ItemType.ResinTorch, "Смоляной факел", "Освещает лагерь и обжигает сырую глину до прочной терракоты.", 1, EquipSlotType.None, 0f, 0f, true);
+            AddDef(ItemType.BambooTrough, "Бамбуковый жёлоб", "Прокладывает акведук для подачи воды от ручья в бассейн.", 16, EquipSlotType.None, 0f, 0f, true);
+            AddDef(ItemType.Dirt, "Плодородная земля", "Выкопанный слой почвы. Пригоден для насыпей и засыпки.", 32, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.RawClay, "Сырая глина", "Основное сырьё для лепки и приготовления водостойкого раствора.", 32, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Sand, "Речной песок", "Добавляется в глину для прочности и снижения усадки при обжиге.", 32, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.PlasterMix, "Глиняный раствор", "Готовая вязкая смесь глины, песка и воды для лепки и обмазки.", 32, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.BambooWood, "Связка бамбука", "Древесина джунглей для жёлобов, каркаса крыши и инструментов.", 24, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Stone, "Камень", "Колотый речной камень для фундаментов и каменных орудий.", 24, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClothLeafHat, "Шляпа из листьев", "Укрывает голову от тропического солнца и дождя.", 1, EquipSlotType.Head, 4f, 3f, false);
+            AddDef(ItemType.ClothFiberVest, "Жилет из волокон", "Лёгкий плетёный жилет, защищает торс от веток и холода.", 1, EquipSlotType.Torso, 8f, 6f, false);
+            AddDef(ItemType.ClothWraps, "Тканевые бриджи", "Прочные штаны из волокон для работы в глиняном карьере.", 1, EquipSlotType.Legs, 5f, 4f, false);
+            AddDef(ItemType.ClothSandals, "Плетёные сандалии", "Защищают ступни на камнях и скользком русле ручья.", 1, EquipSlotType.Feet, 3f, 2f, false);
+            AddDef(ItemType.ClothBambooPack, "Бамбуковый рюкзак", "Традиционная заплечная корзина выжившего строителя.", 1, EquipSlotType.Back, 2f, 2f, false);
+        }
+        private static void AddDef(ItemType type, string name, string desc, int maxStack, EquipSlotType slot, float armor, float warmth, bool isTool)
+        {
+            Defs[type] = new ItemDefinition
+            {
+                Type = type,
+                DisplayName = name,
+                Description = desc,
+                MaxStack = maxStack,
+                EquipSlot = slot,
+                Armor = armor,
+                Warmth = warmth,
+                IsTool = isTool
+            };
+        }
+        public static ItemDefinition Get(ItemType type)
+        {
+            return Defs.TryGetValue(type, out var d) ? d : null;
+        }
+        public static void RegisterVisuals(ItemVisualEntry[] entries)
+        {
+            if (entries == null) return;
+            for (int i = 0; i < entries.Length; i++)
+            {
+                if (entries[i].Type == ItemType.None) continue;
+                if (entries[i].Icon != null) Icons[entries[i].Type] = entries[i].Icon;
+                if (entries[i].DropPrefab != null) Prefabs[entries[i].Type] = entries[i].DropPrefab;
+            }
+        }
+        public static Sprite GetIcon(ItemType type)
+        {
+            return Icons.TryGetValue(type, out var sp) ? sp : null;
+        }
+        public static GameObject GetDropPrefab(ItemType type)
+        {
+            return Prefabs.TryGetValue(type, out var go) ? go : null;
+        }
+    }
+}

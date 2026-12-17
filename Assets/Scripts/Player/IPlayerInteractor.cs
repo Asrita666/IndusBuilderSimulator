@@ -2,6 +2,7 @@ using UnityEngine;
 using IndusBuilder.VoxelWorld;
 using IndusBuilder.Core;
 using IndusBuilder.Building;
+using IndusBuilder.Inventory;
 
 namespace IndusBuilder.Player
 {
@@ -12,7 +13,8 @@ namespace IndusBuilder.Player
         ClayBasket = 2,
         ClayJug = 3,
         ResinTorch = 4,
-        BambooTrough = 5
+        BambooTrough = 5,
+        StoneAxe = 6
     }
     public enum ClayBasketMode
     {
@@ -29,11 +31,13 @@ namespace IndusBuilder.Player
     public interface IPlayerInteractor
     {
         PlayerToolType ActiveTool { get; }
+        ItemType ActiveItem { get; }
         ClayBasketMode BasketMode { get; }
         int RawClayCount { get; set; }
         float PlasterClayAmount { get; set; }
         float WaterInJug { get; set; }
         float MaxJugWater { get; }
+        PlayerInventory Inventory { get; }
         VoxelWorldManager VoxelWorld { get; }
         TutorialManager Tutorial { get; }
         DynamicPoolVolume PoolVolume { get; }

@@ -1,14 +1,16 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using IndusBuilder.Building;
+using IndusBuilder.Inventory;
 using IndusBuilder.VoxelWorld;
+using IndusBuilder.World;
 
 namespace IndusBuilder.Player
 {
     [RequireComponent(typeof(CharacterController))]
     public class DesktopPlayerController : MonoBehaviour
     {
-        [SerializeField] private float _moveSpeed = 4.6f;
+        [SerializeField] private float _moveSpeed = 4.8f;
         [SerializeField] private float _sprintMultiplier = 1.55f;
         [SerializeField] private float _jumpHeight = 1.25f;
         [SerializeField] private float _gravity = -18f;
@@ -52,14 +54,10 @@ namespace IndusBuilder.Player
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             if (kb == null || mouse == null) return;
-            if (kb.tabKey.wasPressedThisFrame && _rig != null)
+            if ((kb.tabKey.wasPressedThisFrame || (kb.escapeKey.wasPressedThisFrame && _rig != null && _rig.IsPaused)) && _rig != null)
             {
                 _rig.SetPaused(!_rig.IsPaused);
                 return;
-            }
-            if (kb.hKey.wasPressedThisFrame && _rig != null && _rig.Tutorial != null)
-            {
-                _rig.Tutorial.ToggleVisible();
             }
             if (_rig != null && _rig.IsPaused) return;
             if (kb.escapeKey.wasPressedThisFrame)
@@ -102,12 +100,19 @@ namespace IndusBuilder.Player
         private void HandleToolInputs(Keyboard kb, Mouse mouse)
         {
             if (_rig == null || _tools == null || _playerCamera == null) return;
-            if (kb.digit1Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.DiggingStick);
-            if (kb.digit2Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.BambooShovel);
-            if (kb.digit3Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.ClayBasket);
-            if (kb.digit4Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.ClayJug);
-            if (kb.digit5Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.ResinTorch);
-            if (kb.digit6Key.wasPressedThisFrame) _rig.SelectTool(PlayerToolType.BambooTrough);
+            if (kb.digit1Key.wasPressedThisFrame) _rig.SelectHotbarSlot(0);
+            if (kb.digit2Key.wasPressedThisFrame) _rig.SelectHotbarSlot(1);
+            if (kb.digit3Key.wasPressedThisFrame) _rig.SelectHotbarSlot(2);
+            if (kb.digit4Key.wasPressedThisFrame) _rig.SelectHotbarSlot(3);
+            if (kb.digit5Key.wasPressedThisFrame) _rig.SelectHotbarSlot(4);
+            if (kb.digit6Key.wasPressedThisFrame) _rig.SelectHotbarSlot(5);
+            float scrollY = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scrollY) > 0.1f && _rig.Inventory != null)
+            {
+                int dir = scrollY > 0f ? -1 : 1;
+                int next = (_rig.Inventory.SelectedHotbarIndex + dir + 6) % 6;
+                _rig.SelectHotbarSlot(next);
+            }
             if (mouse.rightButton.wasPressedThisFrame) _rig.ToggleBasketMode();
             if (_actionCooldown > 0f) _actionCooldown -= Time.deltaTime;
             if (mouse.leftButton.isPressed && _actionCooldown <= 0f)
@@ -123,8 +128,24 @@ namespace IndusBuilder.Player
         private void UpdateHoverInfo()
         {
             if (_rig == null || _playerCamera == null) return;
-            if (Physics.Raycast(_playerCamera.transform.position, _playerCamera.transform.forward, out RaycastHit hit, 4.4f))
+            if (Physics.Raycast(_playerCamera.transform.position, _playerCamera.transform.forward, out RaycastHit hit, 4.6f))
             {
+                var pickup = hit.collider.GetComponentInParent<WorldPickupItem>();
+                if (pickup != null)
+                {
+                    _rig.HoverLabel = "[E] Подобрать: " + pickup.GetLabel();
+                    _rig.HoverTone = CrosshairTone.Interact;
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
+                var tree = hit.collider.GetComponentInParent<HarvestableTree>();
+                if (tree != null)
+                {
+                    _rig.HoverLabel = $"[ЛКМ] Рубить: {tree.TreeName} ({Mathf.CeilToInt(tree.CurrentHealth)}%)";
+                    _rig.HoverTone = CrosshairTone.Allowed;
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
                 var pit = hit.collider.GetComponentInParent<ClayMixPit>();
                 if (pit != null)
                 {
@@ -135,7 +156,7 @@ namespace IndusBuilder.Player
                 }
                 if (_rig.VoxelWorld != null && hit.collider.GetComponentInParent<VoxelChunk>() != null)
                 {
-                    bool isDigTool = _rig.ActiveTool == PlayerToolType.DiggingStick || _rig.ActiveTool == PlayerToolType.BambooShovel;
+                    bool isDigTool = _rig.ActiveItem == ItemType.DiggingStick || _rig.ActiveItem == ItemType.BambooShovel;
                     if (isDigTool)
                     {
                         var perm = _rig.VoxelWorld.CheckDigPermission(hit.point, out string reason);

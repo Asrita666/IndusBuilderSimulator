@@ -1,0 +1,282 @@
+using System;
+using UnityEngine;
+
+namespace IndusBuilder.Inventory
+{
+    public class PlayerInventory : MonoBehaviour
+    {
+        public const int HotbarSize = 6;
+        public const int MainSize = 18;
+        public const int EquipSize = 5;
+        [SerializeField] private ItemVisualEntry[] _visuals;
+        private readonly ItemSlotData[] _hotbar = new ItemSlotData[HotbarSize];
+        private readonly ItemSlotData[] _main = new ItemSlotData[MainSize];
+        private readonly ItemSlotData[] _equipment = new ItemSlotData[EquipSize];
+        private int _selectedHotbarIndex;
+        private float _health = 100f;
+        private float _hunger = 88f;
+        private float _thirst = 82f;
+        private float _jugWater;
+        public event Action OnChanged;
+        public event Action<string> OnPickupFeed;
+        public int SelectedHotbarIndex => _selectedHotbarIndex;
+        public float Health => _health;
+        public float Hunger => _hunger;
+        public float Thirst => _thirst;
+        public float JugWater
+        {
+            get => _jugWater;
+            set
+            {
+                _jugWater = Mathf.Clamp(value, 0f, 4f);
+                OnChanged?.Invoke();
+            }
+        }
+        public ItemSlotData ActiveHotbarSlot => _hotbar[Mathf.Clamp(_selectedHotbarIndex, 0, HotbarSize - 1)];
+        public float TotalArmor
+        {
+            get
+            {
+                float a = 0f;
+                for (int i = 0; i < EquipSize; i++)
+                {
+                    if (_equipment[i].IsEmpty) continue;
+                    var def = ItemRegistry.Get(_equipment[i].Item);
+                    if (def != null) a += def.Armor;
+                }
+                return a;
+            }
+        }
+        public float TotalWarmth
+        {
+            get
+            {
+                float w = 0f;
+                for (int i = 0; i < EquipSize; i++)
+                {
+                    if (_equipment[i].IsEmpty) continue;
+                    var def = ItemRegistry.Get(_equipment[i].Item);
+                    if (def != null) w += def.Warmth;
+                }
+                return w;
+            }
+        }
+        private void Awake()
+        {
+            ItemRegistry.RegisterVisuals(_visuals);
+            SeedStarterLoadout();
+        }
+        private void Update()
+        {
+            _hunger = Mathf.Max(15f, _hunger - Time.deltaTime * 0.04f);
+            _thirst = Mathf.Max(15f, _thirst - Time.deltaTime * 0.055f);
+        }
+        public void SetVisuals(ItemVisualEntry[] visuals)
+        {
+            _visuals = visuals;
+            ItemRegistry.RegisterVisuals(_visuals);
+        }
+        public void SeedStarterLoadout()
+        {
+            for (int i = 0; i < HotbarSize; i++) _hotbar[i].Clear();
+            for (int i = 0; i < MainSize; i++) _main[i].Clear();
+            for (int i = 0; i < EquipSize; i++) _equipment[i].Clear();
+            _hotbar[0] = new ItemSlotData { Item = ItemType.DiggingStick, Count = 1 };
+            _hotbar[1] = new ItemSlotData { Item = ItemType.BambooShovel, Count = 1 };
+            _hotbar[2] = new ItemSlotData { Item = ItemType.StoneAxe, Count = 1 };
+            _hotbar[3] = new ItemSlotData { Item = ItemType.ClayBasket, Count = 1 };
+            _hotbar[4] = new ItemSlotData { Item = ItemType.ClayJug, Count = 1 };
+            _hotbar[5] = new ItemSlotData { Item = ItemType.ResinTorch, Count = 1 };
+            _main[0] = new ItemSlotData { Item = ItemType.BambooTrough, Count = 4 };
+            _main[1] = new ItemSlotData { Item = ItemType.PlasterMix, Count = 4 };
+            _main[2] = new ItemSlotData { Item = ItemType.ClothLeafHat, Count = 1 };
+            _main[3] = new ItemSlotData { Item = ItemType.ClothFiberVest, Count = 1 };
+            _main[4] = new ItemSlotData { Item = ItemType.ClothBambooPack, Count = 1 };
+            _equipment[(int)EquipSlotType.Legs] = new ItemSlotData { Item = ItemType.ClothWraps, Count = 1 };
+            _equipment[(int)EquipSlotType.Feet] = new ItemSlotData { Item = ItemType.ClothSandals, Count = 1 };
+            _selectedHotbarIndex = 0;
+            OnChanged?.Invoke();
+        }
+        public ItemSlotData GetHotbar(int idx) => idx >= 0 && idx < HotbarSize ? _hotbar[idx] : default;
+        public ItemSlotData GetMain(int idx) => idx >= 0 && idx < MainSize ? _main[idx] : default;
+        public ItemSlotData GetEquip(int idx) => idx >= 0 && idx < EquipSize ? _equipment[idx] : default;
+        public void SelectHotbar(int idx)
+        {
+            _selectedHotbarIndex = Mathf.Clamp(idx, 0, HotbarSize - 1);
+            OnChanged?.Invoke();
+        }
+        public int GetCount(ItemType type)
+        {
+            int total = 0;
+            for (int i = 0; i < HotbarSize; i++) if (_hotbar[i].Item == type) total += _hotbar[i].Count;
+            for (int i = 0; i < MainSize; i++) if (_main[i].Item == type) total += _main[i].Count;
+            return total;
+        }
+        public int AddItem(ItemType type, int count)
+        {
+            if (type == ItemType.None || count <= 0) return count;
+            var def = ItemRegistry.Get(type);
+            int maxStack = def != null ? def.MaxStack : 32;
+            int remaining = count;
+            remaining = FillExisting(_hotbar, type, remaining, maxStack);
+            remaining = FillExisting(_main, type, remaining, maxStack);
+            remaining = FillEmpty(_main, type, remaining, maxStack);
+            remaining = FillEmpty(_hotbar, type, remaining, maxStack);
+            int added = count - remaining;
+            if (added > 0)
+            {
+                string nm = def != null ? def.DisplayName : type.ToString();
+                OnPickupFeed?.Invoke($"+{added} {nm}");
+                OnChanged?.Invoke();
+            }
+            return remaining;
+        }
+        private static int FillExisting(ItemSlotData[] arr, ItemType type, int count, int maxStack)
+        {
+            for (int i = 0; i < arr.Length && count > 0; i++)
+            {
+                if (arr[i].Item != type || arr[i].Count >= maxStack) continue;
+                int add = Mathf.Min(count, maxStack - arr[i].Count);
+                arr[i].Count += add;
+                count -= add;
+            }
+            return count;
+        }
+        private static int FillEmpty(ItemSlotData[] arr, ItemType type, int count, int maxStack)
+        {
+            for (int i = 0; i < arr.Length && count > 0; i++)
+            {
+                if (!arr[i].IsEmpty) continue;
+                int add = Mathf.Min(count, maxStack);
+                arr[i] = new ItemSlotData { Item = type, Count = add };
+                count -= add;
+            }
+            return count;
+        }
+        public bool RemoveItem(ItemType type, int count)
+        {
+            if (GetCount(type) < count) return false;
+            int left = count;
+            left = DrainArray(_main, type, left);
+            left = DrainArray(_hotbar, type, left);
+            OnChanged?.Invoke();
+            return true;
+        }
+        private static int DrainArray(ItemSlotData[] arr, ItemType type, int count)
+        {
+            for (int i = 0; i < arr.Length && count > 0; i++)
+            {
+                if (arr[i].Item != type) continue;
+                int take = Mathf.Min(count, arr[i].Count);
+                arr[i].Count -= take;
+                count -= take;
+                if (arr[i].Count <= 0) arr[i].Clear();
+            }
+            return count;
+        }
+        private ItemSlotData[] GetContainerArray(int containerType)
+        {
+            return containerType switch
+            {
+                0 => _hotbar,
+                1 => _main,
+                2 => _equipment,
+                _ => null
+            };
+        }
+        public void MoveOrSwap(int srcContainer, int srcIdx, int dstContainer, int dstIdx)
+        {
+            var srcArr = GetContainerArray(srcContainer);
+            var dstArr = GetContainerArray(dstContainer);
+            if (srcArr == null || dstArr == null) return;
+            if (srcIdx < 0 || srcIdx >= srcArr.Length || dstIdx < 0 || dstIdx >= dstArr.Length) return;
+            if (srcContainer == dstContainer && srcIdx == dstIdx) return;
+            var src = srcArr[srcIdx];
+            var dst = dstArr[dstIdx];
+            if (src.IsEmpty) return;
+            if (dstContainer == 2)
+            {
+                var def = ItemRegistry.Get(src.Item);
+                if (def == null || (int)def.EquipSlot != dstIdx) return;
+            }
+            if (srcContainer == 2 && !dst.IsEmpty)
+            {
+                var def = ItemRegistry.Get(dst.Item);
+                if (def == null || (int)def.EquipSlot != srcIdx) return;
+            }
+            if (!dst.IsEmpty && src.Item == dst.Item && dstContainer != 2)
+            {
+                var def = ItemRegistry.Get(src.Item);
+                int maxStack = def != null ? def.MaxStack : 32;
+                int add = Mathf.Min(src.Count, maxStack - dst.Count);
+                if (add > 0)
+                {
+                    dst.Count += add;
+                    src.Count -= add;
+                    if (src.Count <= 0) src.Clear();
+                    dstArr[dstIdx] = dst;
+                    srcArr[srcIdx] = src;
+                    OnChanged?.Invoke();
+                    return;
+                }
+            }
+            srcArr[srcIdx] = dst;
+            dstArr[dstIdx] = src;
+            OnChanged?.Invoke();
+        }
+        public bool ToggleEquip(int containerType, int idx)
+        {
+            var arr = GetContainerArray(containerType);
+            if (arr == null || idx < 0 || idx >= arr.Length) return false;
+            var slot = arr[idx];
+            if (slot.IsEmpty) return false;
+            if (containerType == 2)
+            {
+                int rem = AddItem(slot.Item, slot.Count);
+                if (rem == 0)
+                {
+                    _equipment[idx].Clear();
+                    OnChanged?.Invoke();
+                    return true;
+                }
+                return false;
+            }
+            var def = ItemRegistry.Get(slot.Item);
+            if (def == null || def.EquipSlot == EquipSlotType.None) return false;
+            int eqIdx = (int)def.EquipSlot;
+            var old = _equipment[eqIdx];
+            _equipment[eqIdx] = slot;
+            arr[idx] = old;
+            OnChanged?.Invoke();
+            return true;
+        }
+        public bool DropSlot(int containerType, int idx, Vector3 dropPos, Vector3 dropImpulse)
+        {
+            var arr = GetContainerArray(containerType);
+            if (arr == null || idx < 0 || idx >= arr.Length) return false;
+            var slot = arr[idx];
+            if (slot.IsEmpty) return false;
+            WorldPickupItem.SpawnDrop(slot.Item, slot.Count, dropPos, dropImpulse);
+            arr[idx].Clear();
+            OnChanged?.Invoke();
+            return true;
+        }
+        public bool CraftRecipe(int recipeIndex)
+        {
+            if (recipeIndex < 0 || recipeIndex >= ItemRegistry.Recipes.Length) return false;
+            var r = ItemRegistry.Recipes[recipeIndex];
+            if (r.Req1 != ItemType.None && GetCount(r.Req1) < r.Req1Count) return false;
+            if (r.Req2 != ItemType.None && GetCount(r.Req2) < r.Req2Count) return false;
+            if (r.Req1 != ItemType.None) RemoveItem(r.Req1, r.Req1Count);
+            if (r.Req2 != ItemType.None) RemoveItem(r.Req2, r.Req2Count);
+            AddItem(r.OutputItem, r.OutputCount);
+            return true;
+        }
+        public void HydrateAndHeal(float thirstAdd, float healthAdd)
+        {
+            _thirst = Mathf.Clamp(_thirst + thirstAdd, 0f, 100f);
+            _health = Mathf.Clamp(_health + healthAdd, 0f, 100f);
+            OnChanged?.Invoke();
+        }
+    }
+}

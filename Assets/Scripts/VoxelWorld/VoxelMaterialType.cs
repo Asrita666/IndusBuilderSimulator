@@ -7,7 +7,8 @@ namespace IndusBuilder.VoxelWorld
         RawClay = 2,
         PlasteredClay = 3,
         FiredClay = 4,
-        Bedrock = 5
+        Bedrock = 5,
+        Sand = 6
     }
     public enum VoxelOpMode : byte
     {

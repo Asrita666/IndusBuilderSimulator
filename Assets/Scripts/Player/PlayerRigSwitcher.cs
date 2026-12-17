@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.XR;
 using IndusBuilder.Building;
 using IndusBuilder.Core;
+using IndusBuilder.Inventory;
 using IndusBuilder.VoxelWorld;
 
 namespace IndusBuilder.Player
@@ -15,17 +16,49 @@ namespace IndusBuilder.Player
         [SerializeField] private VoxelWorldManager _voxelWorld;
         [SerializeField] private TutorialManager _tutorial;
         [SerializeField] private DynamicPoolVolume _poolVolume;
+        [SerializeField] private PlayerInventory _inventory;
         [SerializeField] private float _maxJugWater = 4.0f;
         private readonly List<XRDisplaySubsystem> _xrDisplays = new List<XRDisplaySubsystem>();
         private PlayerToolType _activeTool = PlayerToolType.DiggingStick;
         private ClayBasketMode _basketMode = ClayBasketMode.AddClay;
-        private Vector3 _spawnPosition;
+        private float _plasterBuffer = 4.0f;
         public PlayerToolType ActiveTool => _activeTool;
+        public ItemType ActiveItem => _inventory != null ? _inventory.ActiveHotbarSlot.Item : ItemType.DiggingStick;
         public ClayBasketMode BasketMode => _basketMode;
-        public int RawClayCount { get; set; }
-        public float PlasterClayAmount { get; set; } = 4.0f;
-        public float WaterInJug { get; set; }
+        public int RawClayCount
+        {
+            get => _inventory != null ? _inventory.GetCount(ItemType.RawClay) : 0;
+            set
+            {
+                if (_inventory == null) return;
+                int cur = _inventory.GetCount(ItemType.RawClay);
+                if (value > cur) _inventory.AddItem(ItemType.RawClay, value - cur);
+                else if (value < cur) _inventory.RemoveItem(ItemType.RawClay, cur - value);
+            }
+        }
+        public float PlasterClayAmount
+        {
+            get => _inventory != null ? _plasterBuffer + _inventory.GetCount(ItemType.PlasterMix) : _plasterBuffer;
+            set
+            {
+                _plasterBuffer = Mathf.Max(0f, value);
+                if (_inventory != null && _plasterBuffer < 0.2f && _inventory.GetCount(ItemType.PlasterMix) > 0)
+                {
+                    _inventory.RemoveItem(ItemType.PlasterMix, 1);
+                    _plasterBuffer += 1f;
+                }
+            }
+        }
+        public float WaterInJug
+        {
+            get => _inventory != null ? _inventory.JugWater : 0f;
+            set
+            {
+                if (_inventory != null) _inventory.JugWater = value;
+            }
+        }
         public float MaxJugWater => _maxJugWater;
+        public PlayerInventory Inventory => _inventory;
         public VoxelWorldManager VoxelWorld => _voxelWorld;
         public TutorialManager Tutorial => _tutorial;
         public DynamicPoolVolume PoolVolume => _poolVolume;
@@ -35,7 +68,7 @@ namespace IndusBuilder.Player
         public bool IsVRMode { get; private set; }
         public bool IsPaused { get; private set; }
         public Transform HandAnchor => IsVRMode && _vrRig != null ? _vrRig.RightHand : (_desktopRig != null ? _desktopRig.HandAnchor : transform);
-        public void Configure(DesktopPlayerController desktopRig, VRPlayerController vrRig, ToolController tools, VoxelWorldManager voxelWorld, TutorialManager tutorial = null, DynamicPoolVolume poolVolume = null)
+        public void Configure(DesktopPlayerController desktopRig, VRPlayerController vrRig, ToolController tools, VoxelWorldManager voxelWorld, TutorialManager tutorial = null, DynamicPoolVolume poolVolume = null, PlayerInventory inventory = null)
         {
             _desktopRig = desktopRig;
             _vrRig = vrRig;
@@ -43,10 +76,22 @@ namespace IndusBuilder.Player
             _voxelWorld = voxelWorld;
             _tutorial = tutorial;
             _poolVolume = poolVolume;
+            _inventory = inventory != null ? inventory : GetComponent<PlayerInventory>();
+        }
+        private void Awake()
+        {
+            if (_inventory == null) _inventory = GetComponent<PlayerInventory>();
+        }
+        private void OnEnable()
+        {
+            if (_inventory != null) _inventory.OnChanged += SyncToolFromInventory;
+        }
+        private void OnDisable()
+        {
+            if (_inventory != null) _inventory.OnChanged -= SyncToolFromInventory;
         }
         private void Start()
         {
-            _spawnPosition = transform.position;
             bool xrRunning = false;
             SubsystemManager.GetSubsystems(_xrDisplays);
             for (int i = 0; i < _xrDisplays.Count; i++)
@@ -58,7 +103,13 @@ namespace IndusBuilder.Player
                 }
             }
             ApplyRigMode(xrRunning);
-            SelectTool(PlayerToolType.DiggingStick);
+            if (_voxelWorld != null)
+            {
+                Transform anchor = IsVRMode && _vrRig != null ? _vrRig.transform : (_desktopRig != null ? _desktopRig.transform : transform);
+                _voxelWorld.SetStreamAnchor(anchor);
+                _voxelWorld.ForceLoadAround(anchor.position);
+            }
+            SelectHotbarSlot(0);
         }
         public void ApplyRigMode(bool vrActive)
         {
@@ -66,10 +117,40 @@ namespace IndusBuilder.Player
             if (_vrRig != null) _vrRig.gameObject.SetActive(vrActive);
             if (_desktopRig != null) _desktopRig.gameObject.SetActive(!vrActive);
         }
+        public void SelectHotbarSlot(int slotIndex)
+        {
+            if (_inventory != null)
+            {
+                _inventory.SelectHotbar(slotIndex);
+                SyncToolFromInventory();
+            }
+        }
         public void SelectTool(PlayerToolType tool)
         {
             _activeTool = tool;
             if (_toolController != null) _toolController.SelectTool(tool);
+        }
+        private void SyncToolFromInventory()
+        {
+            if (_inventory == null || _toolController == null) return;
+            ItemType item = _inventory.ActiveHotbarSlot.Item;
+            _activeTool = ItemToTool(item);
+            _toolController.SelectItem(item);
+        }
+        private static PlayerToolType ItemToTool(ItemType item)
+        {
+            return item switch
+            {
+                ItemType.DiggingStick => PlayerToolType.DiggingStick,
+                ItemType.BambooShovel => PlayerToolType.BambooShovel,
+                ItemType.StoneAxe => PlayerToolType.StoneAxe,
+                ItemType.ClayBasket => PlayerToolType.ClayBasket,
+                ItemType.ClayJug => PlayerToolType.ClayJug,
+                ItemType.ResinTorch => PlayerToolType.ResinTorch,
+                ItemType.BambooTrough => PlayerToolType.BambooTrough,
+                ItemType.PlasterMix => PlayerToolType.ClayBasket,
+                _ => PlayerToolType.DiggingStick
+            };
         }
         public void ToggleBasketMode()
         {
@@ -90,16 +171,17 @@ namespace IndusBuilder.Player
             {
                 var cc = _desktopRig.GetComponent<CharacterController>();
                 if (cc != null) cc.enabled = false;
-                _desktopRig.transform.localPosition = Vector3.zero;
+                _desktopRig.transform.position = new Vector3(0f, VoxelWorldManager.EvaluateTerrainHeight(0f, -6.5f) + 1.2f, -6.5f);
                 if (cc != null) cc.enabled = true;
             }
             if (_vrRig != null)
             {
                 var cc = _vrRig.GetComponent<CharacterController>();
                 if (cc != null) cc.enabled = false;
-                _vrRig.transform.localPosition = Vector3.zero;
+                _vrRig.transform.position = new Vector3(0f, VoxelWorldManager.EvaluateTerrainHeight(0f, -6.5f) + 1.2f, -6.5f);
                 if (cc != null) cc.enabled = true;
             }
+            if (_voxelWorld != null) _voxelWorld.ForceLoadAround(new Vector3(0f, 0f, -6.5f));
             SetPaused(false);
         }
         public bool TryGetAimPoint(out RaycastHit hit, float maxDistance)

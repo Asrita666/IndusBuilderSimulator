@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -15,6 +15,7 @@ namespace IndusBuilder.VoxelWorld
         public Vector3Int ChunkCoord { get; private set; }
         public int VertexCount { get; private set; }
         public int TriangleCount { get; private set; }
+        public bool IsDirtyModified { get; set; }
         private NativeArray<float> _densities;
         private NativeArray<byte> _materials;
         private NativeArray<int> _edgeTable;
@@ -58,12 +59,26 @@ namespace IndusBuilder.VoxelWorld
         {
             return (VoxelMaterialType)_materials[GetIndex(x, y, z)];
         }
+        public void CopyData(out float[] densities, out byte[] materials)
+        {
+            densities = _densities.ToArray();
+            materials = _materials.ToArray();
+        }
+        public void LoadData(float[] densities, byte[] materials)
+        {
+            if (!_initialized || densities == null || materials == null) return;
+            if (densities.Length != _densities.Length || materials.Length != _materials.Length) return;
+            _densities.CopyFrom(densities);
+            _materials.CopyFrom(materials);
+            IsDirtyModified = true;
+        }
         public void RebuildMesh()
         {
             if (!_initialized) return;
             var verts = new NativeList<float3>(4096, Allocator.TempJob);
             var norms = new NativeList<float3>(4096, Allocator.TempJob);
             var cols = new NativeList<Color32>(4096, Allocator.TempJob);
+            var uvs = new NativeList<float2>(4096, Allocator.TempJob);
             var inds = new NativeList<int>(4096, Allocator.TempJob);
             var job = new MarchingCubesJob
             {
@@ -77,6 +92,7 @@ namespace IndusBuilder.VoxelWorld
                 Vertices = verts,
                 Normals = norms,
                 Colors = cols,
+                Uvs = uvs,
                 Indices = inds
             };
             job.Schedule().Complete();
@@ -88,6 +104,7 @@ namespace IndusBuilder.VoxelWorld
                 _mesh.SetVertices(verts.AsArray());
                 _mesh.SetNormals(norms.AsArray());
                 _mesh.SetColors(cols.AsArray());
+                _mesh.SetUVs(0, uvs.AsArray());
                 _mesh.SetIndices(inds.AsArray(), MeshTopology.Triangles, 0);
                 _mesh.RecalculateBounds();
                 _meshCollider.sharedMesh = null;
@@ -100,6 +117,7 @@ namespace IndusBuilder.VoxelWorld
             verts.Dispose();
             norms.Dispose();
             cols.Dispose();
+            uvs.Dispose();
             inds.Dispose();
         }
         private void OnDestroy()

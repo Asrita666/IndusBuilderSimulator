@@ -19,6 +19,7 @@ namespace IndusBuilder.VoxelWorld
         public NativeList<float3> Vertices;
         public NativeList<float3> Normals;
         public NativeList<Color32> Colors;
+        public NativeList<float2> Uvs;
         public NativeList<int> Indices;
         private int Index(int x, int y, int z)
         {
@@ -50,18 +51,60 @@ namespace IndusBuilder.VoxelWorld
             float lenSq = math.lengthsq(n);
             return lenSq > 1e-8f ? n * math.rsqrt(lenSq) : new float3(0f, 1f, 0f);
         }
-        private Color32 PickEdgeColor(byte m1, byte m2, float v1, float v2)
+        private static void MatToWeights(byte m, out float4 colW, out float2 uvW)
         {
-            byte m = v1 >= v2 ? m1 : m2;
-            if (m == (byte)VoxelMaterialType.Air) m = v1 >= v2 ? m2 : m1;
-            return m switch
+            colW = float4.zero;
+            uvW = float2.zero;
+            switch (m)
             {
-                (byte)VoxelMaterialType.Topsoil => new Color32(255, 0, 0, 0),
-                (byte)VoxelMaterialType.RawClay => new Color32(0, 255, 0, 0),
-                (byte)VoxelMaterialType.PlasteredClay => new Color32(0, 0, 255, 0),
-                (byte)VoxelMaterialType.FiredClay => new Color32(0, 0, 0, 255),
-                _ => new Color32(0, 0, 0, 0)
-            };
+                case (byte)VoxelMaterialType.Topsoil:
+                    colW = new float4(1f, 0f, 0f, 0f);
+                    break;
+                case (byte)VoxelMaterialType.RawClay:
+                    colW = new float4(0f, 1f, 0f, 0f);
+                    break;
+                case (byte)VoxelMaterialType.PlasteredClay:
+                    colW = new float4(0f, 0f, 1f, 0f);
+                    break;
+                case (byte)VoxelMaterialType.FiredClay:
+                    colW = new float4(0f, 0f, 0f, 1f);
+                    break;
+                case (byte)VoxelMaterialType.Sand:
+                    uvW = new float2(1f, 0f);
+                    break;
+                case (byte)VoxelMaterialType.Bedrock:
+                    uvW = new float2(0f, 1f);
+                    break;
+                default:
+                    colW = new float4(0f, 1f, 0f, 0f);
+                    break;
+            }
+        }
+        private void PickEdgeWeights(byte m1, byte m2, float v1, float v2, out Color32 colOut, out float2 uvOut)
+        {
+            bool a1 = m1 == (byte)VoxelMaterialType.Air;
+            bool a2 = m2 == (byte)VoxelMaterialType.Air;
+            float4 cw;
+            float2 uw;
+            if (!a1 && !a2)
+            {
+                float t = math.abs(v1 - v2) < 0.00001f ? 0.5f : math.saturate((IsoLevel - v1) / (v2 - v1));
+                MatToWeights(m1, out float4 c1, out float2 u1);
+                MatToWeights(m2, out float4 c2, out float2 u2);
+                cw = math.lerp(c1, c2, t);
+                uw = math.lerp(u1, u2, t);
+            }
+            else
+            {
+                byte m = !a1 ? m1 : (!a2 ? m2 : (byte)VoxelMaterialType.RawClay);
+                MatToWeights(m, out cw, out uw);
+            }
+            colOut = new Color32(
+                (byte)math.clamp((int)math.round(cw.x * 255f), 0, 255),
+                (byte)math.clamp((int)math.round(cw.y * 255f), 0, 255),
+                (byte)math.clamp((int)math.round(cw.z * 255f), 0, 255),
+                (byte)math.clamp((int)math.round(cw.w * 255f), 0, 255));
+            uvOut = uw;
         }
         public void Execute()
         {
@@ -72,6 +115,7 @@ namespace IndusBuilder.VoxelWorld
             var vertPos = new NativeArray<float3>(12, Allocator.Temp);
             var vertNorm = new NativeArray<float3>(12, Allocator.Temp);
             var vertCol = new NativeArray<Color32>(12, Allocator.Temp);
+            var vertUv = new NativeArray<float2>(12, Allocator.Temp);
             for (int z = 0; z < Size; z++)
             {
                 for (int y = 0; y < Size; y++)
@@ -121,18 +165,18 @@ namespace IndusBuilder.VoxelWorld
                         cubeMat[2] = Materials[i2]; cubeMat[3] = Materials[i3];
                         cubeMat[4] = Materials[i4]; cubeMat[5] = Materials[i5];
                         cubeMat[6] = Materials[i6]; cubeMat[7] = Materials[i7];
-                        if ((edgeMask & 1) != 0) { vertPos[0] = Interp(cubePos[0], cubePos[1], cubeVal[0], cubeVal[1]); vertNorm[0] = InterpNormal(cubeNorm[0], cubeNorm[1], cubeVal[0], cubeVal[1]); vertCol[0] = PickEdgeColor(cubeMat[0], cubeMat[1], cubeVal[0], cubeVal[1]); }
-                        if ((edgeMask & 2) != 0) { vertPos[1] = Interp(cubePos[1], cubePos[2], cubeVal[1], cubeVal[2]); vertNorm[1] = InterpNormal(cubeNorm[1], cubeNorm[2], cubeVal[1], cubeVal[2]); vertCol[1] = PickEdgeColor(cubeMat[1], cubeMat[2], cubeVal[1], cubeVal[2]); }
-                        if ((edgeMask & 4) != 0) { vertPos[2] = Interp(cubePos[2], cubePos[3], cubeVal[2], cubeVal[3]); vertNorm[2] = InterpNormal(cubeNorm[2], cubeNorm[3], cubeVal[2], cubeVal[3]); vertCol[2] = PickEdgeColor(cubeMat[2], cubeMat[3], cubeVal[2], cubeVal[3]); }
-                        if ((edgeMask & 8) != 0) { vertPos[3] = Interp(cubePos[3], cubePos[0], cubeVal[3], cubeVal[0]); vertNorm[3] = InterpNormal(cubeNorm[3], cubeNorm[0], cubeVal[3], cubeVal[0]); vertCol[3] = PickEdgeColor(cubeMat[3], cubeMat[0], cubeVal[3], cubeVal[0]); }
-                        if ((edgeMask & 16) != 0) { vertPos[4] = Interp(cubePos[4], cubePos[5], cubeVal[4], cubeVal[5]); vertNorm[4] = InterpNormal(cubeNorm[4], cubeNorm[5], cubeVal[4], cubeVal[5]); vertCol[4] = PickEdgeColor(cubeMat[4], cubeMat[5], cubeVal[4], cubeVal[5]); }
-                        if ((edgeMask & 32) != 0) { vertPos[5] = Interp(cubePos[5], cubePos[6], cubeVal[5], cubeVal[6]); vertNorm[5] = InterpNormal(cubeNorm[5], cubeNorm[6], cubeVal[5], cubeVal[6]); vertCol[5] = PickEdgeColor(cubeMat[5], cubeMat[6], cubeVal[5], cubeVal[6]); }
-                        if ((edgeMask & 64) != 0) { vertPos[6] = Interp(cubePos[6], cubePos[7], cubeVal[6], cubeVal[7]); vertNorm[6] = InterpNormal(cubeNorm[6], cubeNorm[7], cubeVal[6], cubeVal[7]); vertCol[6] = PickEdgeColor(cubeMat[6], cubeMat[7], cubeVal[6], cubeVal[7]); }
-                        if ((edgeMask & 128) != 0) { vertPos[7] = Interp(cubePos[7], cubePos[4], cubeVal[7], cubeVal[4]); vertNorm[7] = InterpNormal(cubeNorm[7], cubeNorm[4], cubeVal[7], cubeVal[4]); vertCol[7] = PickEdgeColor(cubeMat[7], cubeMat[4], cubeVal[7], cubeVal[4]); }
-                        if ((edgeMask & 256) != 0) { vertPos[8] = Interp(cubePos[0], cubePos[4], cubeVal[0], cubeVal[4]); vertNorm[8] = InterpNormal(cubeNorm[0], cubeNorm[4], cubeVal[0], cubeVal[4]); vertCol[8] = PickEdgeColor(cubeMat[0], cubeMat[4], cubeVal[0], cubeVal[4]); }
-                        if ((edgeMask & 512) != 0) { vertPos[9] = Interp(cubePos[1], cubePos[5], cubeVal[1], cubeVal[5]); vertNorm[9] = InterpNormal(cubeNorm[1], cubeNorm[5], cubeVal[1], cubeVal[5]); vertCol[9] = PickEdgeColor(cubeMat[1], cubeMat[5], cubeVal[1], cubeVal[5]); }
-                        if ((edgeMask & 1024) != 0) { vertPos[10] = Interp(cubePos[2], cubePos[6], cubeVal[2], cubeVal[6]); vertNorm[10] = InterpNormal(cubeNorm[2], cubeNorm[6], cubeVal[2], cubeVal[6]); vertCol[10] = PickEdgeColor(cubeMat[2], cubeMat[6], cubeVal[2], cubeVal[6]); }
-                        if ((edgeMask & 2048) != 0) { vertPos[11] = Interp(cubePos[3], cubePos[7], cubeVal[3], cubeVal[7]); vertNorm[11] = InterpNormal(cubeNorm[3], cubeNorm[7], cubeVal[3], cubeVal[7]); vertCol[11] = PickEdgeColor(cubeMat[3], cubeMat[7], cubeVal[3], cubeVal[7]); }
+                        if ((edgeMask & 1) != 0) { vertPos[0] = Interp(cubePos[0], cubePos[1], cubeVal[0], cubeVal[1]); vertNorm[0] = InterpNormal(cubeNorm[0], cubeNorm[1], cubeVal[0], cubeVal[1]); PickEdgeWeights(cubeMat[0], cubeMat[1], cubeVal[0], cubeVal[1], out var c0, out var u0); vertCol[0] = c0; vertUv[0] = u0; }
+                        if ((edgeMask & 2) != 0) { vertPos[1] = Interp(cubePos[1], cubePos[2], cubeVal[1], cubeVal[2]); vertNorm[1] = InterpNormal(cubeNorm[1], cubeNorm[2], cubeVal[1], cubeVal[2]); PickEdgeWeights(cubeMat[1], cubeMat[2], cubeVal[1], cubeVal[2], out var c1, out var u1); vertCol[1] = c1; vertUv[1] = u1; }
+                        if ((edgeMask & 4) != 0) { vertPos[2] = Interp(cubePos[2], cubePos[3], cubeVal[2], cubeVal[3]); vertNorm[2] = InterpNormal(cubeNorm[2], cubeNorm[3], cubeVal[2], cubeVal[3]); PickEdgeWeights(cubeMat[2], cubeMat[3], cubeVal[2], cubeVal[3], out var c2, out var u2); vertCol[2] = c2; vertUv[2] = u2; }
+                        if ((edgeMask & 8) != 0) { vertPos[3] = Interp(cubePos[3], cubePos[0], cubeVal[3], cubeVal[0]); vertNorm[3] = InterpNormal(cubeNorm[3], cubeNorm[0], cubeVal[3], cubeVal[0]); PickEdgeWeights(cubeMat[3], cubeMat[0], cubeVal[3], cubeVal[0], out var c3, out var u3); vertCol[3] = c3; vertUv[3] = u3; }
+                        if ((edgeMask & 16) != 0) { vertPos[4] = Interp(cubePos[4], cubePos[5], cubeVal[4], cubeVal[5]); vertNorm[4] = InterpNormal(cubeNorm[4], cubeNorm[5], cubeVal[4], cubeVal[5]); PickEdgeWeights(cubeMat[4], cubeMat[5], cubeVal[4], cubeVal[5], out var c4, out var u4); vertCol[4] = c4; vertUv[4] = u4; }
+                        if ((edgeMask & 32) != 0) { vertPos[5] = Interp(cubePos[5], cubePos[6], cubeVal[5], cubeVal[6]); vertNorm[5] = InterpNormal(cubeNorm[5], cubeNorm[6], cubeVal[5], cubeVal[6]); PickEdgeWeights(cubeMat[5], cubeMat[6], cubeVal[5], cubeVal[6], out var c5, out var u5); vertCol[5] = c5; vertUv[5] = u5; }
+                        if ((edgeMask & 64) != 0) { vertPos[6] = Interp(cubePos[6], cubePos[7], cubeVal[6], cubeVal[7]); vertNorm[6] = InterpNormal(cubeNorm[6], cubeNorm[7], cubeVal[6], cubeVal[7]); PickEdgeWeights(cubeMat[6], cubeMat[7], cubeVal[6], cubeVal[7], out var c6, out var u6); vertCol[6] = c6; vertUv[6] = u6; }
+                        if ((edgeMask & 128) != 0) { vertPos[7] = Interp(cubePos[7], cubePos[4], cubeVal[7], cubeVal[4]); vertNorm[7] = InterpNormal(cubeNorm[7], cubeNorm[4], cubeVal[7], cubeVal[4]); PickEdgeWeights(cubeMat[7], cubeMat[4], cubeVal[7], cubeVal[4], out var c7, out var u7); vertCol[7] = c7; vertUv[7] = u7; }
+                        if ((edgeMask & 256) != 0) { vertPos[8] = Interp(cubePos[0], cubePos[4], cubeVal[0], cubeVal[4]); vertNorm[8] = InterpNormal(cubeNorm[0], cubeNorm[4], cubeVal[0], cubeVal[4]); PickEdgeWeights(cubeMat[0], cubeMat[4], cubeVal[0], cubeVal[4], out var c8, out var u8); vertCol[8] = c8; vertUv[8] = u8; }
+                        if ((edgeMask & 512) != 0) { vertPos[9] = Interp(cubePos[1], cubePos[5], cubeVal[1], cubeVal[5]); vertNorm[9] = InterpNormal(cubeNorm[1], cubeNorm[5], cubeVal[1], cubeVal[5]); PickEdgeWeights(cubeMat[1], cubeMat[5], cubeVal[1], cubeVal[5], out var c9, out var u9); vertCol[9] = c9; vertUv[9] = u9; }
+                        if ((edgeMask & 1024) != 0) { vertPos[10] = Interp(cubePos[2], cubePos[6], cubeVal[2], cubeVal[6]); vertNorm[10] = InterpNormal(cubeNorm[2], cubeNorm[6], cubeVal[2], cubeVal[6]); PickEdgeWeights(cubeMat[2], cubeMat[6], cubeVal[2], cubeVal[6], out var c10, out var u10); vertCol[10] = c10; vertUv[10] = u10; }
+                        if ((edgeMask & 2048) != 0) { vertPos[11] = Interp(cubePos[3], cubePos[7], cubeVal[3], cubeVal[7]); vertNorm[11] = InterpNormal(cubeNorm[3], cubeNorm[7], cubeVal[3], cubeVal[7]); PickEdgeWeights(cubeMat[3], cubeMat[7], cubeVal[3], cubeVal[7], out var c11, out var u11); vertCol[11] = c11; vertUv[11] = u11; }
                         int triBase = cubeIndex * 16;
                         for (int t = 0; t < 16; t += 3)
                         {
@@ -154,6 +198,9 @@ namespace IndusBuilder.VoxelWorld
                             Colors.Add(vertCol[e0]);
                             Colors.Add(vertCol[e1]);
                             Colors.Add(vertCol[e2]);
+                            Uvs.Add(vertUv[e0]);
+                            Uvs.Add(vertUv[e1]);
+                            Uvs.Add(vertUv[e2]);
                             Indices.Add(baseVert);
                             Indices.Add(baseVert + 1);
                             Indices.Add(baseVert + 2);
@@ -168,6 +215,7 @@ namespace IndusBuilder.VoxelWorld
             vertPos.Dispose();
             vertNorm.Dispose();
             vertCol.Dispose();
+            vertUv.Dispose();
         }
     }
 }

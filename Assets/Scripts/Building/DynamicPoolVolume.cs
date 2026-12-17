@@ -58,7 +58,7 @@ namespace IndusBuilder.Building
             _fillHoldTimer = 0.4f;
             Vector3 probe = worldPos;
             probe.y = Mathf.Min(probe.y, _voxelWorld.SampleSurfaceY(probe.x, probe.z) + 0.1f);
-            for (float y = probe.y; y >= _voxelWorld.WorldOrigin.y + 0.5f; y -= _cellStep)
+            for (float y = probe.y; y >= VoxelWorldManager.EvaluateTerrainHeight(worldPos.x, worldPos.z) - 4.3f; y -= _cellStep)
             {
                 Vector3 test = new Vector3(worldPos.x, y, worldPos.z);
                 if (_voxelWorld.SampleDensity(test) > 0f)

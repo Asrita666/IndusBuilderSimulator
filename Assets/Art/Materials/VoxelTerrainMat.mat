@@ -71,6 +71,18 @@ Material:
         m_Texture: {fileID: 2800000, guid: bbda9bb216593654f9d487db2653c1ee, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SandAlbedo:
+        m_Texture: {fileID: 2800000, guid: a9e8b065baea39e4ea14ca56201e1be0, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SandNormal:
+        m_Texture: {fileID: 2800000, guid: e64dd3fd263f2d64c945b87b0cf5113a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SandRough:
+        m_Texture: {fileID: 2800000, guid: d3bb29bbaa9e82841905724ec0b56e8b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _TopsoilAlbedo:
         m_Texture: {fileID: 2800000, guid: 13adf2b96f5257b448a2a9602cb1c0d9, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -85,10 +97,11 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _BumpStrength: 1.65
-    - _DetailScale: 3.2
-    - _DetailStrength: 0.65
+    - _BumpStrength: 1.25
+    - _DetailScale: 2.1
+    - _DetailStrength: 0.42
     - _TexScale: 0.55
+    - _UseVoxelClip: 0
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -73,10 +73,10 @@ namespace IndusBuilder.Player
             if (_rig == null || _tools == null || _rightHand == null) return;
             if (rightDev.isValid && rightDev.TryGetFeatureValue(CommonUsages.primaryButton, out bool primBtn))
             {
-                if (primBtn && !_prevPrimaryBtn)
+                if (primBtn && !_prevPrimaryBtn && _rig.Inventory != null)
                 {
-                    int next = ((int)_rig.ActiveTool + 1) % 6;
-                    _rig.SelectTool((PlayerToolType)next);
+                    int next = (_rig.Inventory.SelectedHotbarIndex + 1) % 6;
+                    _rig.SelectHotbarSlot(next);
                 }
                 _prevPrimaryBtn = primBtn;
             }
