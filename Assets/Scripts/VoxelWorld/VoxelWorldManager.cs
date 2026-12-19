@@ -176,6 +176,12 @@ namespace IndusBuilder.VoxelWorld
         }
         public void RebuildDistantTerrainMesh()
         {
+            var legacy = GameObject.Find("SurroundingJungleTerrain");
+            if (legacy != null)
+            {
+                if (Application.isPlaying) Destroy(legacy);
+                else DestroyImmediate(legacy);
+            }
             var go = GameObject.Find("SurroundingJungleMesh");
             if (go == null)
             {
@@ -285,6 +291,12 @@ namespace IndusBuilder.VoxelWorld
         {
             if (_initialized) return;
             EnsureSeedData(_worldSeed);
+            var legacy = GameObject.Find("SurroundingJungleTerrain");
+            if (legacy != null)
+            {
+                if (Application.isPlaying) Destroy(legacy);
+                else DestroyImmediate(legacy);
+            }
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 var child = transform.GetChild(i).gameObject;
@@ -296,6 +308,10 @@ namespace IndusBuilder.VoxelWorld
             _initialized = true;
             Vector3 anchorPos = _streamAnchor != null ? _streamAnchor.position : new Vector3(SpawnCenter.x, 2f, SpawnCenter.y);
             ForceLoadAround(anchorPos);
+            if (Application.isPlaying || GameObject.Find("SurroundingJungleMesh") == null)
+            {
+                RebuildDistantTerrainMesh();
+            }
         }
         private void Update()
         {

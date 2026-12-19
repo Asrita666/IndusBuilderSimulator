@@ -116,8 +116,12 @@ namespace IndusBuilder.Player
             var tree = hit.collider.GetComponentInParent<HarvestableTree>();
             if (tree != null)
             {
-                float dmg = player.ActiveItem == ItemType.StoneAxe ? 36f : 12f;
-                tree.TakeChopDamage(dmg, hit.point, aimDir);
+                if (player.ActiveItem != ItemType.StoneAxe)
+                {
+                    if (player.Tutorial != null) player.Tutorial.ShowToast("Нужен каменный топор (крафт на [Q])", true);
+                    return false;
+                }
+                tree.TakeChopDamage(36f, hit.point, aimDir);
                 return true;
             }
             switch (player.ActiveItem)
@@ -196,7 +200,7 @@ namespace IndusBuilder.Player
                 default:
                     if (player.ActiveItem == ItemType.None && player.Tutorial != null)
                     {
-                        player.Tutorial.ShowToast("Соберите ветки, камни и лианы [E], затем скрафтите инструмент [Tab]", false);
+                        player.Tutorial.ShowToast("Соберите ветки, камни и лианы [E], затем скрафтите инструмент [Q]", false);
                     }
                     return false;
             }

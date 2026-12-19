@@ -167,8 +167,16 @@ namespace IndusBuilder.Player
                 var tree = hit.collider.GetComponentInParent<HarvestableTree>();
                 if (tree != null)
                 {
-                    _rig.HoverLabel = $"[ЛКМ] Рубить: {tree.TreeName} ({Mathf.CeilToInt(tree.CurrentHealth)}%)";
-                    _rig.HoverTone = CrosshairTone.Allowed;
+                    if (_rig.ActiveItem == ItemType.StoneAxe)
+                    {
+                        _rig.HoverLabel = $"[ЛКМ] Рубить: {tree.TreeName} ({Mathf.CeilToInt(tree.CurrentHealth)}%)";
+                        _rig.HoverTone = CrosshairTone.Allowed;
+                    }
+                    else
+                    {
+                        _rig.HoverLabel = $"{tree.TreeName} — нужен каменный топор [Q]";
+                        _rig.HoverTone = CrosshairTone.Blocked;
+                    }
                     _rig.ContextHint = _rig.HoverLabel;
                     return;
                 }

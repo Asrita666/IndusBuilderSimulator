@@ -568,8 +568,8 @@ namespace IndusBuilder.UI
                     if (_craftCatBgs[i] != null)
                     {
                         _craftCatBgs[i].color = i == _selectedCategory
-                            ? new Color(0.58f, 0.37f, 0.16f, 0.84f)
-                            : new Color(0.14f, 0.15f, 0.17f, 0.56f);
+                            ? new Color(0.62f, 0.39f, 0.16f, 0.92f)
+                            : new Color(0.13f, 0.14f, 0.16f, 0.78f);
                     }
                 }
             }
@@ -587,8 +587,8 @@ namespace IndusBuilder.UI
                     if (_craftRecipeBgs != null && i < _craftRecipeBgs.Length && _craftRecipeBgs[i] != null)
                     {
                         _craftRecipeBgs[i].color = selected
-                            ? new Color(0.46f, 0.31f, 0.15f, 0.78f)
-                            : new Color(0.14f, 0.15f, 0.17f, 0.52f);
+                            ? new Color(0.48f, 0.32f, 0.15f, 0.88f)
+                            : new Color(0.13f, 0.14f, 0.16f, 0.76f);
                     }
                     if (_craftRecipeIcons != null && i < _craftRecipeIcons.Length && _craftRecipeIcons[i] != null)
                     {
