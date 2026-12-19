@@ -338,6 +338,13 @@ namespace IndusBuilder.Player
                     _tools.RequestClaySmear(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 }
             }
+            else if (_rig.ActiveItem == ItemType.LimePlaster)
+            {
+                if (mouse.leftButton.isPressed)
+                {
+                    _tools.RequestLimeSmear(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+                }
+            }
             else if (mouse.leftButton.isPressed)
             {
                 _tools.RequestPrimary(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);

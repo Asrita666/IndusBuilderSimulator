@@ -1,6 +1,7 @@
 using UnityEngine;
 using IndusBuilder.Audio;
 using IndusBuilder.Inventory;
+using IndusBuilder.VoxelWorld;
 
 namespace IndusBuilder.World
 {
@@ -97,7 +98,13 @@ namespace IndusBuilder.World
             if (_kind == ResourceNodeKind.Boulder)
             {
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayChop(hitPoint);
-                WorldPickupItem.SpawnDrop(ItemType.Stone, 1, hitPoint + Vector3.up * 0.25f, Vector3.up * 1.4f + Random.insideUnitSphere * 0.7f);
+                bool isRocky = VoxelWorldManager.IsRockyRidgeZone(transform.position.x, transform.position.z);
+                ItemType mainDrop = (isRocky && Random.value < 0.65f) ? ItemType.Limestone : ItemType.Stone;
+                WorldPickupItem.SpawnDrop(mainDrop, 1, hitPoint + Vector3.up * 0.25f, Vector3.up * 1.4f + Random.insideUnitSphere * 0.7f);
+                if (VoxelWorldManager.IsSandyZone(transform.position.x, transform.position.z) || Random.value < 0.35f)
+                {
+                    WorldPickupItem.SpawnDrop(ItemType.Flint, 1, hitPoint + Vector3.up * 0.30f, Vector3.up * 1.5f + Random.insideUnitSphere * 0.7f);
+                }
             }
             else
             {
@@ -111,9 +118,15 @@ namespace IndusBuilder.World
                 if (_kind == ResourceNodeKind.Boulder)
                 {
                     int stones = Random.Range(1, 3);
+                    bool isRockyEnd = VoxelWorldManager.IsRockyRidgeZone(transform.position.x, transform.position.z);
                     for (int i = 0; i < stones; i++)
                     {
-                        WorldPickupItem.SpawnDrop(ItemType.Stone, 1, basePos + Random.insideUnitSphere * 0.3f, Vector3.up * 1.6f + Random.insideUnitSphere * 0.8f);
+                        ItemType dropT = (isRockyEnd && Random.value < 0.65f) ? ItemType.Limestone : ItemType.Stone;
+                        WorldPickupItem.SpawnDrop(dropT, 1, basePos + Random.insideUnitSphere * 0.3f, Vector3.up * 1.6f + Random.insideUnitSphere * 0.8f);
+                    }
+                    if (VoxelWorldManager.IsSandyZone(transform.position.x, transform.position.z) || Random.value < 0.45f)
+                    {
+                        WorldPickupItem.SpawnDrop(ItemType.Flint, 1, basePos + Vector3.up * 0.22f, Vector3.up * 1.5f + Random.insideUnitSphere * 0.7f);
                     }
                 }
                 else
@@ -122,6 +135,11 @@ namespace IndusBuilder.World
                     for (int i = 0; i < fibers; i++)
                     {
                         WorldPickupItem.SpawnDrop(ItemType.PlantFiber, 1, basePos + Random.insideUnitSphere * 0.3f, Vector3.up * 1.3f + Random.insideUnitSphere * 0.7f);
+                    }
+                    int straws = Random.Range(1, 3);
+                    for (int i = 0; i < straws; i++)
+                    {
+                        WorldPickupItem.SpawnDrop(ItemType.Straw, 1, basePos + Random.insideUnitSphere * 0.32f, Vector3.up * 1.35f + Random.insideUnitSphere * 0.7f);
                     }
                     int sticks = Random.Range(1, 3);
                     for (int i = 0; i < sticks; i++)

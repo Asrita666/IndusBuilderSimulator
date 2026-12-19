@@ -241,6 +241,43 @@ namespace IndusBuilder.Player
             }
             return false;
         }
+        public bool RequestLimeSmear(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (_handAnim == null) return ExecuteLimeSmear(player, aimOrigin, aimDir);
+            if (_handAnim.IsActionBusy) return false;
+            return _handAnim.TriggerAction(HandActionType.SmearClay, () => ExecuteLimeSmear(player, aimOrigin, aimDir));
+        }
+        public bool ExecuteLimeSmear(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (player == null || player.Inventory == null) return false;
+            if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 5.2f)) return false;
+            if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
+            if (_buildingSystem == null) return false;
+            if (_smearCharge <= 0)
+            {
+                if (player.Inventory.GetCount(ItemType.LimePlaster) <= 0)
+                {
+                    if (player.Tutorial != null) player.Tutorial.ShowToast("Нет белой извести", true);
+                    return false;
+                }
+                player.Inventory.RemoveItem(ItemType.LimePlaster, 1);
+                _smearCharge = 3;
+            }
+            bool didWork = false;
+            var hitFace = hit.collider.GetComponentInParent<FrameFacePanel>();
+            if (hitFace != null && hitFace.IsFullClay) didWork = hitFace.ApplyLimePlaster(_buildingSystem.LimePlasterMaterial);
+            var frame = hit.collider.GetComponentInParent<StickFramePiece>();
+            if (!didWork && frame != null && frame.IsFull) didWork = frame.ApplyLimePlaster(_buildingSystem.LimePlasterMaterial);
+            var piece = hit.collider.GetComponentInParent<ClayBuildPiece>();
+            if (!didWork && piece != null) didWork = piece.ApplyLimePlaster(_buildingSystem.LimePlasterMaterial);
+            if (didWork)
+            {
+                _smearCharge--;
+                if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
+                return true;
+            }
+            return false;
+        }
         public bool ExecuteClaySmear(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
             if (player == null || player.Inventory == null) return false;

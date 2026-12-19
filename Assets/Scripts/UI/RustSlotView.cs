@@ -49,15 +49,15 @@ namespace IndusBuilder.UI
         {
             if (_borderImage != null)
             {
-                if (_selected) _borderImage.color = new Color(0.86f, 0.56f, 0.24f, 0.98f);
-                else if (_hovered) _borderImage.color = new Color(0.74f, 0.78f, 0.80f, 0.80f);
-                else _borderImage.color = new Color(0.56f, 0.60f, 0.63f, 0.44f);
+                if (_selected) _borderImage.color = new Color(0.89f, 0.85f, 0.76f, 0.95f);
+                else if (_hovered) _borderImage.color = new Color(0.85f, 0.83f, 0.78f, 0.45f);
+                else _borderImage.color = new Color(0.88f, 0.86f, 0.80f, 0.14f);
             }
             if (_bgImage != null)
             {
-                if (_selected) _bgImage.color = new Color(0.34f, 0.24f, 0.14f, 0.86f);
-                else if (_hovered) _bgImage.color = new Color(0.21f, 0.23f, 0.25f, 0.84f);
-                else _bgImage.color = new Color(0.12f, 0.13f, 0.14f, 0.78f);
+                if (_selected) _bgImage.color = new Color(0.22f, 0.23f, 0.22f, 0.88f);
+                else if (_hovered) _bgImage.color = new Color(0.17f, 0.19f, 0.20f, 0.84f);
+                else _bgImage.color = new Color(0.09f, 0.10f, 0.11f, 0.76f);
             }
         }
         public void SetData(ItemSlotData slot, bool selected, string fallbackHint = "")

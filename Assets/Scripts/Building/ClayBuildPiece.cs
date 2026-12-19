@@ -19,7 +19,8 @@ namespace IndusBuilder.Building
     {
         RawWet = 0,
         Plastered = 1,
-        Fired = 2
+        Fired = 2,
+        LimeCoated = 3
     }
     public class ClayBuildPiece : MonoBehaviour
     {
@@ -150,6 +151,13 @@ namespace IndusBuilder.Building
             if (plasteredMat != null) ApplyMaterial(plasteredMat);
             return true;
         }
+        public bool ApplyLimePlaster(Material limeMat)
+        {
+            if (_cureState == ClayCureState.LimeCoated) return false;
+            _cureState = ClayCureState.LimeCoated;
+            if (limeMat != null) ApplyMaterial(limeMat);
+            return true;
+        }
         public bool ApplyFire(Material firedMat)
         {
             if (_cureState == ClayCureState.Fired) return false;
@@ -198,6 +206,7 @@ namespace IndusBuilder.Building
                 ClayCureState.RawWet => "Сырой",
                 ClayCureState.Plastered => "Обмазан",
                 ClayCureState.Fired => "Обожжён",
+                ClayCureState.LimeCoated => "Белая известь",
                 _ => string.Empty
             };
             return $"{GetDisplayName()} ({state}, прочн. {Mathf.RoundToInt(Stability * 100f)}%) — [X] Разобрать";

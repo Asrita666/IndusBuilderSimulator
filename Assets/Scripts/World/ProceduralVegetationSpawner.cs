@@ -12,14 +12,6 @@ namespace IndusBuilder.World
         public const int ActiveSectorRadius = 4;
         public const int UnloadSectorRadius = 5;
         [SerializeField] private VoxelWorldManager _voxelWorld;
-        [SerializeField] private float _spawnRadius = 132f;
-        [SerializeField] private int _palmCount = 72;
-        [SerializeField] private int _jungleTreeCount = 68;
-        [SerializeField] private int _bambooCount = 46;
-        [SerializeField] private int _rockCount = 36;
-        [SerializeField] private int _fernCount = 150;
-        [SerializeField] private int _bushCount = 170;
-        [SerializeField] private int _bushLargeCount = 95;
         [SerializeField] private GameObject _palmPrefab;
         [SerializeField] private GameObject _jungleTreePrefab;
         [SerializeField] private GameObject _bambooPrefab;
@@ -31,6 +23,10 @@ namespace IndusBuilder.World
         [SerializeField] private GameObject _stonePickupPrefab;
         [SerializeField] private GameObject _fiberPickupPrefab;
         [SerializeField] private GameObject _bambooPickupPrefab;
+        [SerializeField] private GameObject _flintPickupPrefab;
+        [SerializeField] private GameObject _resinPickupPrefab;
+        [SerializeField] private GameObject _strawPickupPrefab;
+        [SerializeField] private GameObject _limestonePickupPrefab;
         [SerializeField] private GameObject _treeStumpPrefab;
         [SerializeField] private GameObject _palmStumpPrefab;
         [SerializeField] private GameObject _trunkCutCapPrefab;
@@ -65,6 +61,13 @@ namespace IndusBuilder.World
             _stonePickupPrefab = stone;
             _fiberPickupPrefab = fiber;
             _bambooPickupPrefab = bambooLog;
+        }
+        public void ConfigureE1Pickups(GameObject flint, GameObject resin, GameObject straw, GameObject limestone)
+        {
+            _flintPickupPrefab = flint;
+            _resinPickupPrefab = resin;
+            _strawPickupPrefab = straw;
+            _limestonePickupPrefab = limestone;
         }
         public void ConfigureTreeCutAssets(GameObject treeStump, GameObject palmStump, GameObject trunkCutCap, Texture2D woodCutTexture)
         {
@@ -240,6 +243,10 @@ namespace IndusBuilder.World
             SpawnSectorPickup(root.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, rockyBiome ? 2 : 1);
             SpawnSectorPickup(root.transform, sec, 12, rng, _fiberPickupPrefab, ItemType.PlantFiber, 1);
             if (bambooBiome) SpawnSectorPickup(root.transform, sec, 13, rng, _bambooPickupPrefab, ItemType.BambooWood, 2);
+            if (rockyBiome) SpawnSectorPickup(root.transform, sec, 14, rng, _limestonePickupPrefab, ItemType.Limestone, 2);
+            if (sandyBiome || rockyBiome) SpawnSectorPickup(root.transform, sec, 15, rng, _flintPickupPrefab, ItemType.Flint, 1);
+            if (!rockyBiome) SpawnSectorPickup(root.transform, sec, 16, rng, _strawPickupPrefab, ItemType.Straw, sandyBiome ? 2 : 1);
+            if (trees >= 3) SpawnSectorPickup(root.transform, sec, 17, rng, _resinPickupPrefab, ItemType.TreeResin, 1);
         }
         private void SpawnSectorGroup(Transform parent, Vector2Int sec, int groupIdx, System.Random rng, List<Vector2> placed, GameObject prefab, int count, float minSpacing, float sinkDepth, float scaleMin, float scaleMax, bool choppable, string treeName, float hp, int woodCount, int biomeRule)
         {

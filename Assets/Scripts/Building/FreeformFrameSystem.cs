@@ -354,6 +354,13 @@ namespace IndusBuilder.Building
             if (plasteredMat != null) _mr.sharedMaterial = plasteredMat;
             return true;
         }
+        public bool ApplyLimePlaster(Material limeMat)
+        {
+            if (!IsFullClay || CureState == ClayCureState.LimeCoated) return false;
+            CureState = ClayCureState.LimeCoated;
+            if (limeMat != null) _mr.sharedMaterial = limeMat;
+            return true;
+        }
         public bool ApplyFire(Material firedMat)
         {
             if (!IsFullClay || CureState == ClayCureState.Fired) return false;
@@ -396,7 +403,7 @@ namespace IndusBuilder.Building
             if (IsThatch) return $"Пальмовая кровля ({sides} угл.) — [X] Снять листья";
             if (!IsFilled) return $"Грань каркаса ({sides} угл.) [0/{RequiredClay} глины] — [ПКМ] Глина / Лист";
             if (!IsFullClay) return $"Грань каркаса ({sides} угл.) [{FilledClay}/{RequiredClay} глины] — [ПКМ] Добавить глину | [X] Снять";
-            string st = CureState == ClayCureState.Fired ? "Обожжена" : (CureState == ClayCureState.Plastered ? "Обмазана" : "Сырая");
+            string st = CureState == ClayCureState.LimeCoated ? "Белая известь" : (CureState == ClayCureState.Fired ? "Обожжена" : (CureState == ClayCureState.Plastered ? "Обмазана" : "Сырая"));
             return $"Глиняная грань ({sides} угл., {st}) — [ЛКМ] Размазать / Факел | [X] Снять";
         }
         private void OnDestroy()

@@ -63,6 +63,17 @@ namespace IndusBuilder.Building
             }
             return true;
         }
+        public bool ApplyLimePlaster(Material limeMat)
+        {
+            if (_clayFillSteps < 3 || _cureState == ClayCureState.LimeCoated) return false;
+            _cureState = ClayCureState.LimeCoated;
+            if (_clayFill != null && limeMat != null)
+            {
+                var r = _clayFill.GetComponent<Renderer>();
+                if (r != null) r.sharedMaterial = limeMat;
+            }
+            return true;
+        }
         public bool ApplyFire(Material firedMat)
         {
             if (_clayFillSteps < 3 || _cureState == ClayCureState.Fired) return false;
@@ -82,7 +93,7 @@ namespace IndusBuilder.Building
         {
             string title = _kind == StickFrameKind.Wall ? "Каркас стены" : "Каркас крыши";
             if (_clayFillSteps < 3) return $"{title} [{_clayFillSteps}/3 глины] — [ПКМ] Заполнить глиной | [X] Убрать";
-            string st = _cureState == ClayCureState.Fired ? "Обожжён" : (_cureState == ClayCureState.Plastered ? "Обмазан" : "Заполнен");
+            string st = _cureState == ClayCureState.LimeCoated ? "Белая известь" : (_cureState == ClayCureState.Fired ? "Обожжён" : (_cureState == ClayCureState.Plastered ? "Обмазан" : "Заполнен"));
             return $"{title} ({st}) — [ЛКМ] Размазать | [X] Разобрать";
         }
         private void UpdateFillVisual()

@@ -39,7 +39,15 @@ namespace IndusBuilder.Inventory
         ClayArch = 30,
         ClayBucket = 31,
         StickFrameWall = 32,
-        StickFrameRoof = 33
+        StickFrameRoof = 33,
+        Flint = 34,
+        TreeResin = 35,
+        Straw = 36,
+        Limestone = 37,
+        Quicklime = 38,
+        LimePlaster = 39,
+        Charcoal = 40,
+        Rope = 41
     }
     public enum EquipSlotType
     {
@@ -123,7 +131,13 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Глиняный столб", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.ClayPillar, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 3, Req2 = ItemType.RawClay, Req2Count = 1 },
             new CraftRecipe { Title = "Глиняная арка", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.ClayArch, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 5, Req2 = ItemType.RawClay, Req2Count = 2 },
             new CraftRecipe { Title = "Каркас стены из палок", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.StickFrameWall, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 4, Req2 = ItemType.PlantFiber, Req2Count = 2 },
-            new CraftRecipe { Title = "Каркас крыши из палок", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.StickFrameRoof, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 4, Req2 = ItemType.BambooWood, Req2Count = 2 }
+            new CraftRecipe { Title = "Каркас крыши из палок", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.StickFrameRoof, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 4, Req2 = ItemType.BambooWood, Req2Count = 2 },
+            new CraftRecipe { Title = "Плетёная верёвка", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.Rope, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 3, Req2 = ItemType.None, Req2Count = 0 },
+            new CraftRecipe { Title = "Древесный уголь", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.Charcoal, OutputCount = 2, Req1 = ItemType.Stick, Req1Count = 4, Req2 = ItemType.None, Req2Count = 0 },
+            new CraftRecipe { Title = "Обожжённая известь", Category = "Стройка", CraftTime = 3.5f, OutputItem = ItemType.Quicklime, OutputCount = 2, Req1 = ItemType.Limestone, Req1Count = 2, Req2 = ItemType.Charcoal, Req2Count = 1 },
+            new CraftRecipe { Title = "Белая известь", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.LimePlaster, OutputCount = 4, Req1 = ItemType.Quicklime, Req1Count = 2, Req2 = ItemType.Sand, Req2Count = 1 },
+            new CraftRecipe { Title = "Саманный раствор", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.PlasterMix, OutputCount = 6, Req1 = ItemType.RawClay, Req1Count = 2, Req2 = ItemType.Straw, Req2Count = 2 },
+            new CraftRecipe { Title = "Факел из смолы (смола)", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.ResinTorch, OutputCount = 2, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.TreeResin, Req2Count = 1 }
         };
         static ItemRegistry()
         {
@@ -160,6 +174,14 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.ClayBucket, "Ведро для глины", "Деревянное ведро. Одним нажатием [ЛКМ] собирает все куски глины и земли вокруг и слепляет их в один ком.", 1, EquipSlotType.None, 0f, 0f, true);
             AddDef(ItemType.StickFrameWall, "Каркас стены из палок", "Армирует стены и удерживает глину. Заполняйте глиной [ПКМ], размазывайте [ЛКМ].", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.StickFrameRoof, "Каркас крыши из палок", "Опора для нависающей глины, навесов и перекрытий. Без него глина падает.", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Flint, "Кремень", "Острый скол речного камня для инструментов тир-2.", 24, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.TreeResin, "Древесная смола", "Липкий янтарный сгусток со стволов деревьев для факелов и гидроизоляции.", 24, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Straw, "Тростник и солома", "Сухие стебли для саманного раствора и лёгких крыш.", 32, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Limestone, "Известняк", "Светлый камень со скальных уступов для обжига белой извести.", 24, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Quicklime, "Обожжённая известь", "Сырьё из известняка для приготовления белой водостойкой штукатурки.", 24, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.LimePlaster, "Белая известь", "Водостойкая белая штукатурка для стен и бассейнов ([ЛКМ] по стене).", 32, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Charcoal, "Древесный уголь", "Топливо для обжига кирпичей и получения извести.", 32, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Rope, "Плетёная верёвка", "Прочная верёвка, свитая из растительных волокон.", 16, EquipSlotType.None, 0f, 0f, false);
         }
         public static bool IsStickFrameItem(ItemType type)
         {

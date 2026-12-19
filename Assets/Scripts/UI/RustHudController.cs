@@ -382,13 +382,18 @@ namespace IndusBuilder.UI
             if (_basketModeText != null)
             {
                 bool showClay = _player.ActiveItem == ItemType.RawClay || _player.ActiveItem == ItemType.PlasterMix;
+                bool showLime = _player.ActiveItem == ItemType.LimePlaster;
                 bool showDig = _player.ActiveItem == ItemType.BambooShovel || _player.ActiveItem == ItemType.DiggingStick;
                 bool showBucket = _player.ActiveItem == ItemType.ClayBucket;
                 bool showPole = IndusBuilder.Building.FreeformFrameSystem.IsFramePoleItem(_player.ActiveItem);
                 bool showLeaf = _player.ActiveItem == ItemType.PalmLeaf;
                 bool toastVisible = _toastPanel != null && _toastPanel.activeSelf;
-                _basketModeText.gameObject.SetActive((showClay || showDig || showBucket || showPole || showLeaf) && !anyMenu && !toastVisible);
-                if (showPole && IndusBuilder.Building.FreeformFrameSystem.Instance != null)
+                _basketModeText.gameObject.SetActive((showClay || showLime || showDig || showBucket || showPole || showLeaf) && !anyMenu && !toastVisible);
+                if (showLime)
+                {
+                    _basketModeText.text = "[ЛКМ] Нанести белую известь на стену или грань";
+                }
+                else if (showPole && IndusBuilder.Building.FreeformFrameSystem.Instance != null)
                 {
                     var ff = IndusBuilder.Building.FreeformFrameSystem.Instance;
                     _basketModeText.text = ff.IsStretching
@@ -622,8 +627,8 @@ namespace IndusBuilder.UI
                     if (_craftCatBgs[i] != null)
                     {
                         _craftCatBgs[i].color = i == _selectedCategory
-                            ? new Color(0.62f, 0.39f, 0.16f, 0.92f)
-                            : new Color(0.13f, 0.14f, 0.16f, 0.78f);
+                            ? new Color(0.89f, 0.87f, 0.82f, 0.18f)
+                            : new Color(0.10f, 0.11f, 0.12f, 0.55f);
                     }
                 }
             }
@@ -641,8 +646,8 @@ namespace IndusBuilder.UI
                     if (_craftRecipeBgs != null && i < _craftRecipeBgs.Length && _craftRecipeBgs[i] != null)
                     {
                         _craftRecipeBgs[i].color = selected
-                            ? new Color(0.48f, 0.32f, 0.15f, 0.88f)
-                            : new Color(0.13f, 0.14f, 0.16f, 0.76f);
+                            ? new Color(0.24f, 0.25f, 0.24f, 0.92f)
+                            : new Color(0.10f, 0.11f, 0.12f, 0.65f);
                     }
                     if (_craftRecipeIcons != null && i < _craftRecipeIcons.Length && _craftRecipeIcons[i] != null)
                     {

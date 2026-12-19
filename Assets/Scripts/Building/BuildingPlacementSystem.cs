@@ -26,6 +26,7 @@ namespace IndusBuilder.Building
         [SerializeField] private Material _firedClayMat;
         private Material _ghostValidMat;
         private Material _ghostInvalidMat;
+        private Material _limePlasterMat;
         private GameObject _digBoxGhost;
         private GameObject _digSphereGhost;
         private GameObject _bucketScoopGhost;
@@ -40,6 +41,22 @@ namespace IndusBuilder.Building
         public Material RawClayMaterial => _rawClayMat;
         public Material PlasteredMaterial => _plasteredClayMat;
         public Material FiredMaterial => _firedClayMat;
+        public Material LimePlasterMaterial
+        {
+            get
+            {
+                if (_limePlasterMat == null)
+                {
+                    var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                    _limePlasterMat = new Material(sh);
+                    Color c = new Color(0.925f, 0.914f, 0.878f, 1f);
+                    _limePlasterMat.SetColor("_BaseColor", c);
+                    _limePlasterMat.color = c;
+                    _limePlasterMat.SetFloat("_Smoothness", 0.18f);
+                }
+                return _limePlasterMat;
+            }
+        }
         public Material GhostValidMaterial
         {
             get

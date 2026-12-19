@@ -430,6 +430,15 @@ namespace IndusBuilder.World
                     WorldPickupItem.SpawnDrop(ItemType.PalmLeaf, 1, dropPos, Random.insideUnitSphere * 0.6f + Vector3.up * 1.1f);
                 }
             }
+            else if (_resourceKind == TreeResourceKind.TimberTree)
+            {
+                int resinCount = Random.Range(1, 3);
+                for (int i = 0; i < resinCount; i++)
+                {
+                    Vector3 dropPos = transform.position + trunkAxis * (1.8f + i * 1.1f) + Vector3.up * 0.55f + Random.insideUnitSphere * 0.35f;
+                    WorldPickupItem.SpawnDrop(ItemType.TreeResin, 1, dropPos, Random.insideUnitSphere * 0.55f + Vector3.up * 1.15f);
+                }
+            }
         }
         private IEnumerator FallRoutine(Vector3 fallDir)
         {

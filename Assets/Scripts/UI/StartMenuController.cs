@@ -373,7 +373,7 @@ namespace IndusBuilder.UI
             {
                 int seed = VoxelWorldManager.ActiveWorldSeed;
                 int sz = VoxelWorldManager.ActiveIslandSize;
-                _statusText.text = started ? $"ПАУЗА   •   Сид: {seed}   •   {sz}м" : $"ГЛАВНОЕ МЕНЮ   •   Сид: {seed}   •   {sz}м";
+                _statusText.text = started ? $"Пауза  ·  Сид {seed}  ·  {sz}м" : $"Сид {seed}  ·  {sz}м";
             }
             if (show)
             {
@@ -436,7 +436,7 @@ namespace IndusBuilder.UI
                 bool active = _activeSection == order[i];
                 if (_navBgs != null && i < _navBgs.Length && _navBgs[i] != null)
                 {
-                    _navBgs[i].color = active ? new Color(0.56f, 0.34f, 0.14f, 0.28f) : new Color(1f, 1f, 1f, 0.03f);
+                    _navBgs[i].color = active ? new Color(0.94f, 0.92f, 0.88f, 0.06f) : new Color(0f, 0f, 0f, 0f);
                 }
                 if (_navAccents != null && i < _navAccents.Length && _navAccents[i] != null)
                 {
@@ -450,7 +450,12 @@ namespace IndusBuilder.UI
                     bool active = i == (int)_activeSettingsTab;
                     if (_settingsTabBgs[i] != null)
                     {
-                        _settingsTabBgs[i].color = active ? new Color(0.56f, 0.34f, 0.14f, 0.90f) : new Color(0.14f, 0.16f, 0.18f, 0.85f);
+                        _settingsTabBgs[i].color = active ? new Color(0.89f, 0.87f, 0.82f, 1f) : new Color(0.89f, 0.87f, 0.82f, 0f);
+                    }
+                    if (_settingsTabBtns != null && i < _settingsTabBtns.Length && _settingsTabBtns[i] != null)
+                    {
+                        var lbl = _settingsTabBtns[i].GetComponentInChildren<TextMeshProUGUI>();
+                        if (lbl != null) lbl.color = active ? new Color(0.94f, 0.925f, 0.894f, 1f) : new Color(0.68f, 0.66f, 0.62f, 0.90f);
                     }
                 }
             }
