@@ -276,9 +276,10 @@ namespace IndusBuilder.Player
             {
                 return _mixPit.Interact(player);
             }
-            bool nearCreek = (_waterSourcePoint != null && Vector3.Distance(targetPoint, _waterSourcePoint.position) < 6.5f)
-                || (Mathf.Abs(targetPoint.z - VoxelWorldManager.EvaluateCreekCenterZ(targetPoint.x)) < 2.6f && targetPoint.y > 1.0f);
-            if (nearCreek)
+            bool nearWater = (_waterSourcePoint != null && Vector3.Distance(targetPoint, _waterSourcePoint.position) < 6.5f)
+                || VoxelWorldManager.IsUnderwater(targetPoint.x, targetPoint.z)
+                || VoxelWorldManager.EvaluateTerrainHeight(targetPoint.x, targetPoint.z) < VoxelWorldManager.WaterLevelY + 0.45f;
+            if (nearWater)
             {
                 player.WaterInJug = player.MaxJugWater;
                 if (player.Inventory != null) player.Inventory.HydrateAndHeal(35f, 5f);

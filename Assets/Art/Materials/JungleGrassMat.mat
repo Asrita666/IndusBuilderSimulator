@@ -29,11 +29,13 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Cutoff: 0.34
-    - _WindSpeed: 1.65
-    - _WindStrength: 0.16
+    - _Cutoff: 0.32
+    - _FadeEnd: 36
+    - _FadeStart: 24
+    - _WindSpeed: 1.35
+    - _WindStrength: 0.12
     m_Colors:
-    - _BaseColor: {r: 0.16, g: 0.22, b: 0.1, a: 1}
-    - _TipColor: {r: 0.42, g: 0.48, b: 0.2, a: 1}
+    - _BaseColor: {r: 0.24, g: 0.27, b: 0.16, a: 1}
+    - _TipColor: {r: 0.46, g: 0.5, b: 0.27, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -20,9 +20,16 @@ namespace IndusBuilder.VoxelWorld
         public int PlasteredVoxels;
         public int FiredVoxels;
     }
+    public struct LakeSpec
+    {
+        public Vector2 Center;
+        public float Radius;
+        public float Depth;
+    }
     [ExecuteAlways]
     public class VoxelWorldManager : MonoBehaviour
     {
+        public const float WaterLevelY = 0.0f;
         private sealed class SavedChunkData
         {
             public float[] Densities;
@@ -33,10 +40,25 @@ namespace IndusBuilder.VoxelWorld
                 Materials = materials;
             }
         }
+        [SerializeField] private int _worldSeed = 42069;
         [SerializeField] private int _streamRadiusChunks = 4;
-        [SerializeField] private int _verticalChunksPerColumn = 3;
+        [SerializeField] private int _verticalChunksPerColumn = 4;
         [SerializeField] private Material _terrainMaterial;
+        [SerializeField] private Material _distantTerrainMaterial;
         [SerializeField] private Transform _streamAnchor;
+        private static int _activeSeed = int.MinValue;
+        private static float _offX;
+        private static float _offZ;
+        private static float _riverBaseZ = 10.5f;
+        private static float _riverAmp = 4.2f;
+        private static float _riverFreq = 0.075f;
+        private static float _riverPhase;
+        private static float _riverPhase2;
+        private static float _riverWidthBase = 5.6f;
+        private static Vector2 _quarryCenter = new Vector2(16.5f, -5.0f);
+        private static Vector2 _rockyCenter = new Vector2(-18.0f, 18.0f);
+        private static LakeSpec[] _lakes = Array.Empty<LakeSpec>();
+        private static readonly Vector2 SpawnCenter = new Vector2(0.0f, -6.5f);
         private readonly Dictionary<Vector3Int, VoxelChunk> _chunks = new Dictionary<Vector3Int, VoxelChunk>();
         private readonly Dictionary<Vector3Int, SavedChunkData> _savedChunks = new Dictionary<Vector3Int, SavedChunkData>();
         private readonly List<Vector3Int> _toRemove = new List<Vector3Int>();
@@ -46,12 +68,178 @@ namespace IndusBuilder.VoxelWorld
         private Vector3Int _currentAnchorChunk = new Vector3Int(int.MinValue, 0, int.MinValue);
         private bool _initialized;
         public event Action<Vector3, float> OnTerrainModified;
+        public event Action<int> OnWorldRegenerated;
+        public static int ActiveWorldSeed
+        {
+            get
+            {
+                if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+                return _activeSeed;
+            }
+        }
+        public static Vector2 ClayQuarryCenter
+        {
+            get
+            {
+                if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+                return _quarryCenter;
+            }
+        }
+        public static LakeSpec[] GetLakes()
+        {
+            if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            return _lakes;
+        }
+        public int WorldSeed => _worldSeed;
         public Material TerrainMaterial
         {
             get => _terrainMaterial;
             set => _terrainMaterial = value;
         }
+        public Material DistantTerrainMaterial
+        {
+            get => _distantTerrainMaterial;
+            set => _distantTerrainMaterial = value;
+        }
+        private static float SmoothStep01(float edge0, float edge1, float x)
+        {
+            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(edge0, edge1, x));
+        }
         public int StreamRadiusChunks => _streamRadiusChunks;
+        public static void EnsureSeedData(int seed)
+        {
+            if (_activeSeed == seed && _lakes != null && _lakes.Length > 0) return;
+            _activeSeed = seed;
+            var rng = new System.Random(seed);
+            _offX = (float)(rng.NextDouble() * 400.0 - 200.0);
+            _offZ = (float)(rng.NextDouble() * 400.0 - 200.0);
+            _riverBaseZ = 8.5f + (float)rng.NextDouble() * 5.0f;
+            _riverAmp = 3.2f + (float)rng.NextDouble() * 3.8f;
+            _riverFreq = 0.055f + (float)rng.NextDouble() * 0.042f;
+            _riverPhase = (float)(rng.NextDouble() * Mathf.PI * 2.0);
+            _riverPhase2 = (float)(rng.NextDouble() * Mathf.PI * 2.0);
+            _riverWidthBase = 4.6f + (float)rng.NextDouble() * 2.6f;
+            float qAng = (float)(rng.NextDouble() * Mathf.PI * 0.65 - Mathf.PI * 0.32);
+            float qDist = 15.5f + (float)rng.NextDouble() * 5.5f;
+            _quarryCenter = SpawnCenter + new Vector2(Mathf.Cos(qAng) * qDist, Mathf.Sin(qAng) * qDist * 0.55f);
+            float rAng = (float)(Mathf.PI * 0.65 + rng.NextDouble() * Mathf.PI * 0.5);
+            _rockyCenter = new Vector2(Mathf.Cos(rAng) * 26.0f, 18.0f + Mathf.Sin(rAng) * 14.0f);
+            int lakeCount = 4 + rng.Next(2);
+            _lakes = new LakeSpec[lakeCount];
+            for (int i = 0; i < lakeCount; i++)
+            {
+                if (i == 0)
+                {
+                    float side = rng.NextDouble() < 0.5 ? -1f : 1f;
+                    float ang = side * (0.52f + (float)rng.NextDouble() * 0.65f) - Mathf.PI * 0.5f;
+                    if (side < 0f) ang = Mathf.PI + (float)(rng.NextDouble() * 0.9 - 0.45);
+                    else ang = (float)(rng.NextDouble() * 0.85 - 0.45);
+                    float d = 26.0f + (float)rng.NextDouble() * 9.0f;
+                    float rad = 11.5f + (float)rng.NextDouble() * 4.5f;
+                    Vector2 c = SpawnCenter + new Vector2(Mathf.Cos(ang) * d, Mathf.Sin(ang) * d);
+                    if (Mathf.Abs(c.y - _riverBaseZ) < 6.0f) c.y = _riverBaseZ - 14.0f;
+                    if (Vector2.Distance(c, _quarryCenter) < rad + 7.5f) c.x = -Mathf.Abs(c.x) - 10.0f;
+                    _lakes[i] = new LakeSpec { Center = c, Radius = rad, Depth = 1.95f + (float)rng.NextDouble() * 0.75f };
+                }
+                else
+                {
+                    float ang = (i / (float)lakeCount) * Mathf.PI * 2.0f + (float)(rng.NextDouble() * 0.7 - 0.35);
+                    float d = 42.0f + (float)rng.NextDouble() * 42.0f;
+                    float rad = 11.0f + (float)rng.NextDouble() * 9.0f;
+                    Vector2 c = new Vector2(Mathf.Cos(ang) * d, Mathf.Sin(ang) * d);
+                    if (Vector2.Distance(c, SpawnCenter) < rad + 12.0f) c += (c - SpawnCenter).normalized * 14.0f;
+                    if (Vector2.Distance(c, _quarryCenter) < rad + 8.0f) c += (c - _quarryCenter).normalized * 10.0f;
+                    _lakes[i] = new LakeSpec { Center = c, Radius = rad, Depth = 1.80f + (float)rng.NextDouble() * 1.0f };
+                }
+            }
+        }
+        public void ConfigureWorldSeed(int seed)
+        {
+            _worldSeed = seed;
+            EnsureSeedData(seed);
+        }
+        public void RegenerateWorld(int newSeed)
+        {
+            _worldSeed = newSeed;
+            _activeSeed = int.MinValue;
+            EnsureSeedData(newSeed);
+            DisposeWorld();
+            InitializeWorld();
+            RebuildDistantTerrainMesh();
+            var waterGo = GameObject.Find("WorldWaterPlane");
+            if (waterGo != null)
+            {
+                Vector3 wp = waterGo.transform.position;
+                waterGo.transform.position = new Vector3(wp.x, WaterLevelY, wp.z);
+            }
+            OnWorldRegenerated?.Invoke(_worldSeed);
+        }
+        public void RebuildDistantTerrainMesh()
+        {
+            var go = GameObject.Find("SurroundingJungleMesh");
+            if (go == null)
+            {
+                go = new GameObject("SurroundingJungleMesh");
+                go.AddComponent<MeshFilter>();
+                go.AddComponent<MeshRenderer>();
+            }
+            var mf = go.GetComponent<MeshFilter>();
+            var mr = go.GetComponent<MeshRenderer>();
+            if (_distantTerrainMaterial != null) mr.sharedMaterial = _distantTerrainMaterial;
+            else if (_terrainMaterial != null) mr.sharedMaterial = _terrainMaterial;
+            int segs = 128;
+            float size = 260f;
+            float half = size * 0.5f;
+            int vCount = (segs + 1) * (segs + 1);
+            var verts = new Vector3[vCount];
+            var uvs = new Vector2[vCount];
+            var cols = new Color[vCount];
+            var tris = new int[segs * segs * 6];
+            for (int z = 0; z <= segs; z++)
+            {
+                for (int x = 0; x <= segs; x++)
+                {
+                    float wx = -half + (x / (float)segs) * size;
+                    float wz = -half + (z / (float)segs) * size;
+                    float wy = EvaluateTerrainHeight(wx, wz) - 0.02f;
+                    int idx = z * (segs + 1) + x;
+                    verts[idx] = new Vector3(wx, wy, wz);
+                    bool isRock = IsRockyRidgeZone(wx, wz);
+                    bool isSand = !isRock && IsSandyZone(wx, wz);
+                    bool isClay = !isRock && !isSand && IsClayQuarryZone(wx, wz);
+                    bool isTop = !isRock && !isSand && !isClay;
+                    cols[idx] = new Color(isTop ? 1f : 0f, isClay ? 1f : 0f, 0f, 0f);
+                    uvs[idx] = new Vector2(isSand ? 1f : 0f, isRock ? 1f : 0f);
+                }
+            }
+            int ti = 0;
+            for (int z = 0; z < segs; z++)
+            {
+                for (int x = 0; x < segs; x++)
+                {
+                    int a = z * (segs + 1) + x;
+                    int b = a + segs + 1;
+                    tris[ti++] = a;
+                    tris[ti++] = b;
+                    tris[ti++] = a + 1;
+                    tris[ti++] = a + 1;
+                    tris[ti++] = b;
+                    tris[ti++] = b + 1;
+                }
+            }
+            var mesh = new Mesh();
+            mesh.name = "SurroundingJungleMeshData";
+            if (vCount > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetColors(cols);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            if (mf.sharedMesh != null && !Application.isPlaying) DestroyImmediate(mf.sharedMesh);
+            else if (mf.sharedMesh != null) Destroy(mf.sharedMesh);
+            mf.sharedMesh = mesh;
+        }
         public void SetStreamAnchor(Transform anchor)
         {
             _streamAnchor = anchor;
@@ -65,6 +253,7 @@ namespace IndusBuilder.VoxelWorld
         }
         private void OnEnable()
         {
+            EnsureSeedData(_worldSeed);
             InitializeWorld();
         }
         private void OnDisable()
@@ -95,6 +284,7 @@ namespace IndusBuilder.VoxelWorld
         public void InitializeWorld()
         {
             if (_initialized) return;
+            EnsureSeedData(_worldSeed);
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 var child = transform.GetChild(i).gameObject;
@@ -104,7 +294,7 @@ namespace IndusBuilder.VoxelWorld
             _edgeTable = MarchingCubesTables.CreateEdgeTableNative(Allocator.Persistent);
             _triTable = MarchingCubesTables.CreateTriTableNative(Allocator.Persistent);
             _initialized = true;
-            Vector3 anchorPos = _streamAnchor != null ? _streamAnchor.position : Vector3.zero;
+            Vector3 anchorPos = _streamAnchor != null ? _streamAnchor.position : new Vector3(SpawnCenter.x, 2f, SpawnCenter.y);
             ForceLoadAround(anchorPos);
         }
         private void Update()
@@ -141,7 +331,7 @@ namespace IndusBuilder.VoxelWorld
                     float colCenterX = (cx + 0.5f) * chunkWorld;
                     float colCenterZ = (cz + 0.5f) * chunkWorld;
                     float minH = EstimateColumnMinHeight(colCenterX, colCenterZ, chunkWorld);
-                    int baseCy = Mathf.FloorToInt((minH - 4.2f) / chunkWorld);
+                    int baseCy = Mathf.FloorToInt((minH - 4.4f) / chunkWorld);
                     for (int dy = 0; dy < _verticalChunksPerColumn; dy++)
                     {
                         var coord = new Vector3Int(cx, baseCy + dy, cz);
@@ -171,7 +361,7 @@ namespace IndusBuilder.VoxelWorld
                         float colCenterX = (cx + 0.5f) * chunkWorld;
                         float colCenterZ = (cz + 0.5f) * chunkWorld;
                         float minH = EstimateColumnMinHeight(colCenterX, colCenterZ, chunkWorld);
-                        int baseCy = Mathf.FloorToInt((minH - 4.2f) / chunkWorld);
+                        int baseCy = Mathf.FloorToInt((minH - 4.4f) / chunkWorld);
                         if (!_chunks.ContainsKey(new Vector3Int(cx, baseCy, cz)) || !_chunks.ContainsKey(new Vector3Int(cx, baseCy + 1, cz)))
                         {
                             allPresent = false;
@@ -306,45 +496,92 @@ namespace IndusBuilder.VoxelWorld
         }
         public static float EvaluateCreekCenterZ(float x)
         {
-            return 12.0f - Mathf.Sin(x * 0.14f) * 2.1f;
+            if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            return _riverBaseZ + Mathf.Sin(x * _riverFreq + _riverPhase) * _riverAmp + Mathf.Sin(x * 0.032f + _riverPhase2) * 2.1f;
+        }
+        public static float EvaluateRiverHalfWidth(float x)
+        {
+            if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            float w = _riverWidthBase + Mathf.Sin(x * 0.09f + _riverPhase2) * 1.45f;
+            return Mathf.Clamp(w, 4.5f, 8.5f) * 0.5f;
+        }
+        public static bool IsUnderwater(float x, float z)
+        {
+            return EvaluateTerrainHeight(x, z) < WaterLevelY - 0.05f;
         }
         public static bool IsSandyZone(float x, float z)
         {
-            float creekDist = Mathf.Abs(z - EvaluateCreekCenterZ(x));
-            if (creekDist < 3.4f) return true;
-            float n = Mathf.PerlinNoise(x * 0.065f + 13.7f, z * 0.065f + 5.3f);
-            return n > 0.72f && !IsClayQuarryZone(x, z);
+            float h = EvaluateTerrainHeight(x, z);
+            if (h < WaterLevelY + 0.65f) return true;
+            if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            float n = Mathf.PerlinNoise(x * 0.065f + _offX + 13.7f, z * 0.065f + _offZ + 5.3f);
+            return n > 0.78f && !IsClayQuarryZone(x, z);
         }
         public static bool IsClayQuarryZone(float x, float z)
         {
-            float dx = (x - 16.5f) / 7.5f;
-            float dz = (z + 2.0f) / 6.5f;
+            if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            float dx = (x - _quarryCenter.x) / 6.8f;
+            float dz = (z - _quarryCenter.y) / 6.0f;
             return dx * dx + dz * dz < 1.0f;
         }
         public static bool IsRockyRidgeZone(float x, float z)
         {
-            if (z > 25.0f && Mathf.PerlinNoise(x * 0.08f + 3.2f, z * 0.08f + 1.9f) > 0.42f) return true;
-            float d = Vector2.Distance(new Vector2(x, z), new Vector2(-18.0f, 18.0f));
-            return d < 5.5f;
+            if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            if (z > 32.0f && Mathf.PerlinNoise(x * 0.08f + _offX + 3.2f, z * 0.08f + _offZ + 1.9f) > 0.48f) return true;
+            return Vector2.Distance(new Vector2(x, z), _rockyCenter) < 6.0f;
         }
         public static float EvaluateTerrainHeight(float x, float z)
         {
-            float terraceBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3.5f, 7.5f, z));
-            float baseH = terraceBlend * 2.2f;
-            float dist = Mathf.Sqrt(x * x + z * z);
-            float farBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(18f, 44f, dist));
-            float rolling = (Mathf.PerlinNoise(x * 0.028f + 4.1f, z * 0.028f + 9.2f) - 0.35f) * 10.5f
-                          + (Mathf.PerlinNoise(x * 0.085f + 1.3f, z * 0.085f + 7.7f) - 0.5f) * 2.4f;
-            float micro = (Mathf.PerlinNoise(x * 0.18f + 2.5f, z * 0.18f + 6.1f) - 0.5f) * 0.38f;
-            float creekDist = Mathf.Abs(z - EvaluateCreekCenterZ(x));
-            float creekCut = creekDist < 1.85f ? -0.78f * (1f - creekDist / 1.85f) : 0f;
-            float qdx = (x - 16.5f) / 7.5f;
-            float qdz = (z + 2.0f) / 6.5f;
+            if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            float distFromSpawn = Vector2.Distance(new Vector2(x, z), SpawnCenter);
+            float spawnFlat = 1.0f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(6.0f, 16.0f, distFromSpawn));
+            float rolling = Mathf.PerlinNoise(x * 0.022f + _offX, z * 0.022f + _offZ) * 4.8f
+                          + (Mathf.PerlinNoise(x * 0.062f + _offX * 0.7f, z * 0.062f + _offZ * 0.7f) - 0.5f) * 1.9f;
+            float edgeDist = Mathf.Sqrt(x * x + z * z);
+            float rimHills = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(58f, 122f, edgeDist)) * 6.2f;
+            float micro = (Mathf.PerlinNoise(x * 0.16f + _offX + 2.5f, z * 0.16f + _offZ + 6.1f) - 0.5f) * 0.28f;
+            float landH = 1.55f + rolling * 0.78f + rimHills + micro * (1f - spawnFlat * 0.65f);
+            landH = Mathf.Lerp(landH, 1.72f, spawnFlat * 0.85f);
+            float qdx = (x - _quarryCenter.x) / 6.8f;
+            float qdz = (z - _quarryCenter.y) / 6.0f;
             float qd2 = qdx * qdx + qdz * qdz;
-            float quarryDip = qd2 < 1.2f ? -1.15f * Mathf.SmoothStep(1f, 0f, qd2 / 1.2f) : 0f;
-            float ridgeLift = z > 22.0f ? Mathf.SmoothStep(0f, 1f, (z - 22.0f) / 14.0f) * 5.2f : 0f;
-            float clearKeep = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.5f, 10.0f, dist)) * 0.35f;
-            return baseH + rolling * farBlend + micro * clearKeep + creekCut + quarryDip + ridgeLift;
+            if (qd2 < 1.25f)
+            {
+                float qBlend = 1f - SmoothStep01(0f, 1.25f, qd2);
+                landH = Mathf.Lerp(landH, 1.25f, qBlend * 0.75f);
+            }
+            float waterCut = 0f;
+            float rDist = Mathf.Abs(z - EvaluateCreekCenterZ(x));
+            float rHalf = EvaluateRiverHalfWidth(x);
+            float rBank = rHalf + 4.8f;
+            if (rDist < rBank)
+            {
+                float bt = 1f - SmoothStep01(rHalf * 0.45f, rBank, rDist);
+                float targetBed = WaterLevelY - 1.35f;
+                waterCut = Mathf.Max(waterCut, bt);
+                landH = Mathf.Lerp(landH, targetBed, bt);
+            }
+            for (int i = 0; i < _lakes.Length; i++)
+            {
+                var lk = _lakes[i];
+                float dx = x - lk.Center.x;
+                float dz = z - lk.Center.y;
+                float wobble = 1.0f + (Mathf.PerlinNoise(x * 0.09f + i * 17.3f + _offX, z * 0.09f - i * 11.7f + _offZ) - 0.5f) * 0.34f;
+                float d = Mathf.Sqrt(dx * dx + dz * dz) / wobble;
+                float outer = lk.Radius + 6.5f;
+                if (d < outer)
+                {
+                    float lt = 1f - SmoothStep01(lk.Radius * 0.35f, outer, d);
+                    float lakeBed = WaterLevelY - lk.Depth;
+                    landH = Mathf.Lerp(landH, lakeBed, lt);
+                }
+            }
+            if (distFromSpawn < 8.5f)
+            {
+                float safeKeep = 1f - SmoothStep01(4.5f, 8.5f, distFromSpawn);
+                landH = Mathf.Max(landH, Mathf.Lerp(landH, 1.55f, safeKeep));
+            }
+            return Mathf.Clamp(landH, -3.2f, 12.2f);
         }
         public static float EvaluateValleyHeight(float x, float z)
         {

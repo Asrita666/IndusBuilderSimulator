@@ -1,12 +1,13 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using IndusBuilder.Inventory;
 
 namespace IndusBuilder.UI
 {
-    public class RustSlotView : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
+    public class RustSlotView : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
     {
         [SerializeField] private int _containerType;
         [SerializeField] private int _slotIndex;
@@ -16,8 +17,20 @@ namespace IndusBuilder.UI
         [SerializeField] private TextMeshProUGUI _countText;
         [SerializeField] private TextMeshProUGUI _hintText;
         private RustHudController _owner;
+        private bool _selected;
+        private bool _hovered;
         public int ContainerType => _containerType;
         public int SlotIndex => _slotIndex;
+        private void Awake()
+        {
+            DisableChildRaycasts();
+        }
+        private void DisableChildRaycasts()
+        {
+            if (_iconImage != null) _iconImage.raycastTarget = false;
+            if (_countText != null) _countText.raycastTarget = false;
+            if (_hintText != null) _hintText.raycastTarget = false;
+        }
         public void Configure(RustHudController owner, int containerType, int slotIndex, Image border, Image bg, Image icon, TextMeshProUGUI countText, TextMeshProUGUI hintText)
         {
             _owner = owner;
@@ -28,21 +41,27 @@ namespace IndusBuilder.UI
             _iconImage = icon;
             _countText = countText;
             _hintText = hintText;
+            DisableChildRaycasts();
         }
-        public void SetData(ItemSlotData slot, bool selected, string fallbackHint = "")
+        private void ApplyColors()
         {
             if (_borderImage != null)
             {
-                _borderImage.color = selected
-                    ? new Color(0.28f, 0.62f, 0.88f, 1f)
-                    : new Color(0.24f, 0.27f, 0.24f, 0.90f);
+                if (_selected) _borderImage.color = new Color(0.82f, 0.54f, 0.23f, 1.0f);
+                else if (_hovered) _borderImage.color = new Color(0.45f, 0.49f, 0.52f, 0.98f);
+                else _borderImage.color = new Color(0.24f, 0.27f, 0.28f, 0.92f);
             }
             if (_bgImage != null)
             {
-                _bgImage.color = selected
-                    ? new Color(0.14f, 0.22f, 0.27f, 0.92f)
-                    : new Color(0.11f, 0.12f, 0.11f, 0.85f);
+                if (_selected) _bgImage.color = new Color(0.16f, 0.17f, 0.18f, 0.95f);
+                else if (_hovered) _bgImage.color = new Color(0.14f, 0.15f, 0.16f, 0.93f);
+                else _bgImage.color = new Color(0.105f, 0.118f, 0.125f, 0.90f);
             }
+        }
+        public void SetData(ItemSlotData slot, bool selected, string fallbackHint = "")
+        {
+            _selected = selected;
+            ApplyColors();
             if (slot.IsEmpty)
             {
                 if (_iconImage != null) _iconImage.enabled = false;
@@ -65,12 +84,26 @@ namespace IndusBuilder.UI
                 _hintText.text = _containerType == 0 ? (_slotIndex + 1).ToString() : string.Empty;
             }
         }
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            _hovered = true;
+            ApplyColors();
+        }
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            _hovered = false;
+            ApplyColors();
+        }
         public void OnPointerClick(PointerEventData eventData)
         {
             if (_owner == null) return;
             if (eventData.button == PointerEventData.InputButton.Right)
             {
                 _owner.HandleSlotRightClick(_containerType, _slotIndex);
+            }
+            else if (Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed)
+            {
+                _owner.HandleSlotSplit(_containerType, _slotIndex);
             }
             else
             {
@@ -87,7 +120,7 @@ namespace IndusBuilder.UI
         }
         public void OnEndDrag(PointerEventData eventData)
         {
-            if (_owner != null) _owner.EndDragSlot();
+            if (_owner != null) _owner.EndDragSlot(eventData);
         }
         public void OnDrop(PointerEventData eventData)
         {

@@ -12,7 +12,7 @@ BARK_ALB = r"C:\IndusBuilderSimulator\Assets\Art\Textures\Environment\Bark_Albed
 BARK_NRM = r"C:\IndusBuilderSimulator\Assets\Art\Textures\Environment\Bark_Normal.png"
 ROCK_ALB = r"C:\IndusBuilderSimulator\Assets\Art\Textures\Terrain\Bedrock_Albedo.jpg"
 ROCK_NRM = r"C:\IndusBuilderSimulator\Assets\Art\Textures\Terrain\Bedrock_Normal.png"
-PREVIEW_PNG = r"C:\IndusBuilderSimulator\Temp\foliage_preview.png"
+PREVIEW_PNG = r"C:\IndusBuilderSimulator\Temp\foliage_v2_preview.png"
 def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 def set_mat(obj, mat):
@@ -20,13 +20,26 @@ def set_mat(obj, mat):
         obj.data.materials[0] = mat
     else:
         obj.data.materials.append(mat)
-def ensure_uv_and_export_obj(name, bm, mat, smooth=True):
+def ensure_uv_and_export_obj(name, bm, mat, smooth=True, force_up_normals=False, radial_normal_center=None):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     for f in bm.faces:
         f.smooth = smooth
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
+    if force_up_normals and len(me.vertices) > 0:
+        me.normals_split_custom_set_from_vertices([(0.0, 0.0, 1.0)] * len(me.vertices))
+    elif radial_normal_center is not None and len(me.vertices) > 0:
+        c = Vector(radial_normal_center)
+        nrms = []
+        for v in me.vertices:
+            d = (v.co - c)
+            if d.length < 1e-4:
+                nrms.append((0.0, 0.0, 1.0))
+            else:
+                d = (d.normalized() * 0.55 + Vector((0.0, 0.0, 0.85))).normalized()
+                nrms.append((d.x, d.y, d.z))
+        me.normals_split_custom_set_from_vertices(nrms)
     obj = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(obj)
     set_mat(obj, mat)
@@ -203,33 +216,74 @@ def render_fern_atlas():
             add_leaf_blade(bm_l, Vector((0.0, y, 0.002)), dv, sv, llen, 0.030 * (1.0 - t * 0.35), 0.008, 4)
     ensure_uv_and_export_obj("FernLeaves", bm_l, leaf_mat)
     bpy.ops.render.render(write_still=True)
+def render_bush_leaf_atlas():
+    clear_scene()
+    os.makedirs(FOL_DIR, exist_ok=True)
+    out = os.path.join(FOL_DIR, "bush_leaf_atlas.png")
+    setup_atlas_render(out, 1024, 1.05)
+    stem_mat = make_color_mat("BushTwig", (0.14, 0.11, 0.065, 1.0), 0.78)
+    leaf_dark = make_color_mat("BushLeafDark", (0.095, 0.165, 0.052, 1.0), 0.62)
+    leaf_mid = make_color_mat("BushLeafMid", (0.145, 0.235, 0.075, 1.0), 0.56)
+    leaf_tip = make_color_mat("BushLeafTip", (0.215, 0.295, 0.105, 1.0), 0.54)
+    bm_s = bmesh.new()
+    rng = random.Random(108)
+    add_leaf_blade(bm_s, Vector((0.0, -0.48, -0.01)), Vector((0.02, 1.0, 0.0)).normalized(), Vector((1.0, 0.0, 0.0)), 0.86, 0.012, 0.0, 7)
+    for side, sy, ang_d, ln in ((-1.0, -0.26, 36.0, 0.44), (1.0, -0.18, 38.0, 0.42), (-1.0, 0.04, 42.0, 0.36), (1.0, 0.10, 40.0, 0.34)):
+        ang = math.radians(side * ang_d)
+        dv = Vector((math.sin(ang), math.cos(ang), 0.0)).normalized()
+        sv = Vector((-dv.y, dv.x, 0.0)).normalized()
+        add_leaf_blade(bm_s, Vector((0.0, sy, -0.008)), dv, sv, ln, 0.008, 0.0, 5)
+    ensure_uv_and_export_obj("BushTwigStems", bm_s, stem_mat)
+    bms = [bmesh.new(), bmesh.new(), bmesh.new()]
+    clusters = [
+        (0.0, -0.26, 6, 0.20, 0.095),
+        (-0.20, -0.04, 7, 0.21, 0.092),
+        (0.20, 0.02, 7, 0.21, 0.092),
+        (0.0, 0.08, 8, 0.22, 0.098),
+        (-0.14, 0.25, 7, 0.19, 0.086),
+        (0.14, 0.28, 7, 0.19, 0.086),
+        (0.0, 0.38, 6, 0.17, 0.080),
+    ]
+    for cx, cy, cnt, llen_base, lw_base in clusters:
+        for k in range(cnt):
+            m_idx = (k + int((cy + 0.5) * 3.0)) % 3
+            ang = math.radians(rng.uniform(-78.0, 78.0))
+            dv = Vector((math.sin(ang), math.cos(ang), 0.0)).normalized()
+            sv = Vector((-dv.y, dv.x, 0.0)).normalized()
+            ox = cx + rng.uniform(-0.06, 0.06)
+            oy = cy + rng.uniform(-0.05, 0.05)
+            oz = m_idx * 0.012 + rng.uniform(0.0, 0.01)
+            add_leaf_blade(bms[m_idx], Vector((ox, oy, oz)), dv, sv, llen_base * rng.uniform(0.82, 1.15), lw_base * rng.uniform(0.78, 1.12), 0.014, 5)
+    for idx, (bm_l, mat_l) in enumerate(zip(bms, (leaf_dark, leaf_mid, leaf_tip))):
+        ensure_uv_and_export_obj(f"BushLeaves_{idx}", bm_l, mat_l)
+    bpy.ops.render.render(write_still=True)
 def render_grass_atlas():
     clear_scene()
     out = os.path.join(FOL_DIR, "jungle_grass_atlas.png")
     setup_atlas_render(out, 1024, 1.0)
     scene = bpy.context.scene
-    scene.camera.location = (0.0, -3.0, 0.48)
+    scene.camera.location = (0.0, -3.0, 0.44)
     scene.camera.rotation_euler = (math.radians(90.0), 0.0, 0.0)
-    mat_a = make_color_mat("GrassRich", (0.09, 0.25, 0.055, 1.0), 0.60)
-    mat_b = make_color_mat("GrassDry", (0.20, 0.31, 0.075, 1.0), 0.65)
-    mat_c = make_color_mat("GrassDark", (0.055, 0.17, 0.04, 1.0), 0.62)
+    mat_dark = make_color_mat("GrassDark", (0.105, 0.145, 0.055, 1.0), 0.68)
+    mat_mid = make_color_mat("GrassOlive", (0.175, 0.220, 0.082, 1.0), 0.64)
+    mat_dry = make_color_mat("GrassDry", (0.275, 0.275, 0.115, 1.0), 0.70)
     rng = random.Random(77)
-    for m_idx, mat in enumerate((mat_c, mat_a, mat_b)):
+    for m_idx, mat in enumerate((mat_dark, mat_mid, mat_dry)):
         bm = bmesh.new()
-        cnt = 16 if m_idx < 2 else 10
+        cnt = 14 if m_idx == 0 else (15 if m_idx == 1 else 7)
         for _ in range(cnt):
-            bx = rng.uniform(-0.38, 0.38)
-            h = rng.uniform(0.42, 0.90) if m_idx > 0 else rng.uniform(0.32, 0.68)
-            lean = rng.uniform(-0.22, 0.22)
-            w_base = rng.uniform(0.020, 0.036)
+            bx = rng.uniform(-0.34, 0.34)
+            h = rng.uniform(0.30, 0.64) if m_idx == 0 else (rng.uniform(0.40, 0.80) if m_idx == 1 else rng.uniform(0.48, 0.88))
+            lean = rng.uniform(-0.24, 0.24)
+            w_base = rng.uniform(0.011, 0.020)
             prev_l = prev_r = None
             segs = 6
             for s in range(segs + 1):
                 t = s / float(segs)
                 w = w_base * (1.0 - t * 0.94)
                 cx = bx + lean * (t * t)
-                cz = h * t - abs(lean) * 0.18 * (t * t)
-                cy = m_idx * 0.04 + rng.uniform(-0.005, 0.005)
+                cz = h * t - abs(lean) * 0.22 * (t * t)
+                cy = m_idx * 0.035 + rng.uniform(-0.005, 0.005)
                 vl = bm.verts.new((cx - w, cy, cz))
                 vr = bm.verts.new((cx + w, cy, cz))
                 if prev_l is not None:
@@ -416,39 +470,73 @@ def build_fern(export_path=None, offset=(0, 0, 0)):
     if export_path:
         bpy.ops.export_scene.gltf(filepath=export_path, export_format='GLB', export_materials='EXPORT', export_yup=True)
     return [obj]
-def build_bush(export_path=None, offset=(0, 0, 0)):
-    mat = make_alpha_card_mat("BushCard", os.path.join(FOL_DIR, "bamboo_leaf_atlas.png"), 0.60)
-    bm = bmesh.new()
-    uv = bm.loops.layers.uv.new("UVMap")
+def build_bush_variant(export_path, offset, card_count, height_range, width_range, spread, twig_count, seed, obj_name):
+    leaf_mat = make_alpha_card_mat("BushLeafMat", os.path.join(FOL_DIR, "bush_leaf_atlas.png"), 0.60, 0.32)
+    bark_mat = make_textured_pbr_mat("BushBarkMat", BARK_ALB, BARK_NRM, 0.90)
     ox, oy, oz = offset
-    rng = random.Random(42)
-    for k in range(14):
-        yaw = (k / 14.0) * 6.28 + rng.uniform(-0.2, 0.2)
-        pitch = rng.uniform(0.25, 0.95)
-        add_arched_frond_card(bm, uv, Vector((ox + rng.uniform(-0.25, 0.25), oy + rng.uniform(-0.25, 0.25), oz)), yaw, pitch, rng.uniform(0.9, 1.4), rng.uniform(0.8, 1.25), 0.35, 4)
-    obj = ensure_uv_and_export_obj("JungleBush", bm, mat)
+    rng = random.Random(seed)
+    bm_t = bmesh.new()
+    uv_t = bm_t.loops.layers.uv.new("UVMap")
+    for k in range(twig_count):
+        ang = (k / float(twig_count)) * 6.28 + rng.uniform(-0.25, 0.25)
+        r_top = spread * rng.uniform(0.55, 1.05)
+        h_top = rng.uniform(height_range[0] * 0.45, height_range[1] * 0.68)
+        p0 = Vector((ox + math.cos(ang) * 0.04, oy + math.sin(ang) * 0.04, oz - 0.04))
+        p1 = Vector((ox + math.cos(ang) * r_top * 0.55, oy + math.sin(ang) * r_top * 0.55, oz + h_top * 0.55))
+        p2 = Vector((ox + math.cos(ang) * r_top, oy + math.sin(ang) * r_top, oz + h_top))
+        add_tube_with_uv(bm_t, uv_t, [p0, p1, p2], [0.028, 0.018, 0.008], 6, 1.2, 0.0)
+    twigs = ensure_uv_and_export_obj(obj_name + "_Twigs", bm_t, bark_mat)
+    bm_l = bmesh.new()
+    uv_l = bm_l.loops.layers.uv.new("UVMap")
+    for k in range(card_count):
+        ring_t = 0.0 if k < card_count // 2 else 1.0
+        yaw = (k / float(card_count)) * 6.28 * (1.0 + ring_t * 0.5) + rng.uniform(-0.28, 0.28)
+        pitch = rng.uniform(0.18, 0.52) if ring_t == 0.0 else rng.uniform(0.56, 1.08)
+        dist = spread * rng.uniform(0.08, 0.48)
+        orig = Vector((ox + math.cos(yaw) * dist, oy + math.sin(yaw) * dist, oz + rng.uniform(0.02, 0.22 + ring_t * 0.28)))
+        ln = rng.uniform(height_range[0], height_range[1])
+        wd = rng.uniform(width_range[0], width_range[1])
+        droop = rng.uniform(0.24, 0.44)
+        add_arched_frond_card(bm_l, uv_l, orig, yaw, pitch, ln, wd, droop, 4)
+    leaves = ensure_uv_and_export_obj(obj_name, bm_l, leaf_mat, smooth=True, force_up_normals=False, radial_normal_center=(ox, oy, oz + 0.18))
     if export_path:
         bpy.ops.export_scene.gltf(filepath=export_path, export_format='GLB', export_materials='EXPORT', export_yup=True)
-    return [obj]
+    return [twigs, leaves]
+def build_bush(export_path=None, offset=(0, 0, 0)):
+    return build_bush_variant(export_path, offset, 18, (0.72, 1.05), (0.68, 0.98), 0.34, 6, 42, "JungleBush")
+def build_bush_large(export_path=None, offset=(0, 0, 0)):
+    return build_bush_variant(export_path, offset, 26, (1.05, 1.55), (0.95, 1.38), 0.52, 9, 88, "JungleBushLarge")
 def build_grass_tuft(export_path=None, offset=(0, 0, 0)):
-    mat = make_alpha_card_mat("GrassCard", os.path.join(FOL_DIR, "jungle_grass_atlas.png"), 0.65)
+    mat = make_alpha_card_mat("GrassCard", os.path.join(FOL_DIR, "jungle_grass_atlas.png"), 0.68, 0.32)
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
     ox, oy, oz = offset
-    h = 0.78
-    hw = 0.42
-    for k in range(3):
-        ang = k * (math.pi / 3.0)
-        dx = math.cos(ang) * hw
-        dy = math.sin(ang) * hw
-        v0 = bm.verts.new((ox - dx, oy - dy, oz))
-        v1 = bm.verts.new((ox + dx, oy + dy, oz))
-        v2 = bm.verts.new((ox + dx, oy + dy, oz + h))
-        v3 = bm.verts.new((ox - dx, oy - dy, oz + h))
-        f = bm.faces.new((v0, v1, v2, v3))
-        for loop, uvc in zip(f.loops, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))):
-            loop[uv].uv = uvc
-    obj = ensure_uv_and_export_obj("GrassTuft", bm, mat)
+    rng = random.Random(31)
+    for k in range(5):
+        ang = (k / 5.0) * math.pi * 2.0 + rng.uniform(-0.18, 0.18)
+        ca = math.cos(ang)
+        sa = math.sin(ang)
+        side = Vector((-sa, ca, 0.0))
+        out = Vector((ca, sa, 0.0))
+        hw = rng.uniform(0.20, 0.27)
+        h = rng.uniform(0.32, 0.48)
+        base_r = rng.uniform(0.02, 0.08)
+        bend = rng.uniform(0.09, 0.17)
+        prev_l = prev_r = None
+        segs = 3
+        for s in range(segs + 1):
+            t = s / float(segs)
+            c = Vector((ox, oy, oz)) + out * (base_r + bend * (t * t)) + Vector((0.0, 0.0, h * t))
+            vl = bm.verts.new(c - side * hw)
+            vr = bm.verts.new(c + side * hw)
+            if prev_l is not None:
+                f = bm.faces.new((prev_l, prev_r, vr, vl))
+                t0 = (s - 1) / float(segs)
+                for loop, uvc in zip(f.loops, ((0.0, t0), (1.0, t0), (1.0, t), (0.0, t))):
+                    loop[uv].uv = uvc
+            prev_l = vl
+            prev_r = vr
+    obj = ensure_uv_and_export_obj("GrassTuft", bm, mat, smooth=True, force_up_normals=True)
     if export_path:
         bpy.ops.export_scene.gltf(filepath=export_path, export_format='GLB', export_materials='EXPORT', export_yup=True)
     return [obj]
@@ -534,62 +622,57 @@ def render_icon_current(icon_name):
 def render_preview_collage():
     clear_scene()
     os.makedirs(os.path.dirname(PREVIEW_PNG), exist_ok=True)
-    build_palm_tree(None, (-5.2, 0.0, 0.0))
-    build_jungle_tree(None, (0.5, 1.0, 0.0))
-    build_bamboo_clump(None, (5.5, 0.0, 0.0))
-    build_fern(None, (-2.3, -2.5, 0.0))
-    build_grass_tuft(None, (2.2, -2.8, 0.0))
-    build_grass_tuft(None, (2.9, -2.5, 0.0))
+    ground_mat = make_color_mat("PreviewGround", (0.14, 0.12, 0.08, 1.0), 0.95)
+    bm_g = bmesh.new()
+    bmesh.ops.create_grid(bm_g, x_segments=1, y_segments=1, size=10.0)
+    ensure_uv_and_export_obj("Ground", bm_g, ground_mat, False)
+    build_bush(None, (-1.8, 0.4, 0.0))
+    build_bush_large(None, (1.6, 0.8, 0.0))
+    build_fern(None, (-0.1, 0.2, 0.0))
+    build_grass_tuft(None, (-1.1, -1.3, 0.0))
+    build_grass_tuft(None, (-0.5, -1.1, 0.0))
+    build_grass_tuft(None, (0.2, -1.4, 0.0))
+    build_grass_tuft(None, (0.8, -1.1, 0.0))
+    build_grass_tuft(None, (1.4, -1.3, 0.0))
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
-    scene.cycles.samples = 16
+    scene.cycles.samples = 18
     scene.cycles.use_denoising = True
     scene.render.resolution_x = 1280
     scene.render.resolution_y = 720
     cam_d = bpy.data.cameras.new("PCam")
-    cam_d.lens = 35
+    cam_d.lens = 38
     cam_o = bpy.data.objects.new("PCam", cam_d)
     bpy.context.collection.objects.link(cam_o)
-    cam_o.location = (0.0, -16.5, 4.6)
-    direction = Vector((0.0, 0.0, 3.2)) - cam_o.location
+    cam_o.location = (0.0, -5.6, 1.85)
+    direction = Vector((0.0, 0.2, 0.55)) - cam_o.location
     cam_o.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
     scene.camera = cam_o
     world = bpy.data.worlds.new("PW")
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
-    bg.inputs["Color"].default_value = (0.55, 0.72, 0.88, 1.0)
-    bg.inputs["Strength"].default_value = 0.85
+    bg.inputs["Color"].default_value = (0.58, 0.68, 0.78, 1.0)
+    bg.inputs["Strength"].default_value = 0.75
     scene.world = world
     sun_d = bpy.data.lights.new("PSun", type='SUN')
-    sun_d.energy = 3.2
+    sun_d.energy = 3.0
     sun_o = bpy.data.objects.new("PSun", sun_d)
     bpy.context.collection.objects.link(sun_o)
-    sun_o.rotation_euler = (math.radians(48), math.radians(-20), math.radians(32))
+    sun_o.rotation_euler = (math.radians(46), math.radians(-22), math.radians(30))
     scene.render.filepath = PREVIEW_PNG
     bpy.ops.render.render(write_still=True)
 def main():
     os.makedirs(ENV_DIR, exist_ok=True)
-    render_palm_frond_atlas()
-    render_bamboo_leaf_atlas()
-    render_fern_atlas()
+    render_bush_leaf_atlas()
     render_grass_atlas()
-    clear_scene()
-    build_palm_tree(os.path.join(ENV_DIR, "palm_tree.glb"))
-    clear_scene()
-    build_jungle_tree(os.path.join(ENV_DIR, "jungle_tree.glb"))
-    clear_scene()
-    build_bamboo_clump(os.path.join(ENV_DIR, "bamboo_clump.glb"))
-    clear_scene()
-    build_fern(os.path.join(ENV_DIR, "jungle_fern.glb"))
     clear_scene()
     build_bush(os.path.join(ENV_DIR, "jungle_bush.glb"))
     clear_scene()
-    build_grass_tuft(os.path.join(ENV_DIR, "grass_tuft.glb"))
+    build_bush_large(os.path.join(ENV_DIR, "jungle_bush_large.glb"))
     clear_scene()
-    build_rock(os.path.join(ENV_DIR, "mossy_rock.glb"))
-    build_starter_pickups()
+    build_grass_tuft(os.path.join(ENV_DIR, "grass_tuft.glb"))
     render_preview_collage()
-    print("REALISTIC_FOLIAGE_COMPLETE")
+    print("FOLIAGE_V2_COMPLETE")
 if __name__ == "__main__":
     main()

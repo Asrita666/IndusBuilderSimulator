@@ -44,7 +44,7 @@ namespace IndusBuilder.Building
         }
         public bool IsPointInWater(Vector3 worldPos)
         {
-            if (Mathf.Abs(worldPos.z - VoxelWorldManager.EvaluateCreekCenterZ(worldPos.x)) < 1.35f && worldPos.y <= 2.25f && worldPos.y >= 1.2f)
+            if (VoxelWorldManager.IsUnderwater(worldPos.x, worldPos.z) && worldPos.y <= VoxelWorldManager.WaterLevelY + 0.15f)
             {
                 return true;
             }

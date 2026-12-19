@@ -7,25 +7,33 @@ namespace IndusBuilder.World
 {
     public class ProceduralVegetationSpawner : MonoBehaviour
     {
-        [SerializeField] private int _worldSeed = 2026;
-        [SerializeField] private float _spawnRadius = 92f;
-        [SerializeField] private int _palmCount = 46;
-        [SerializeField] private int _jungleTreeCount = 42;
+        [SerializeField] private VoxelWorldManager _voxelWorld;
+        [SerializeField] private float _spawnRadius = 108f;
+        [SerializeField] private int _palmCount = 48;
+        [SerializeField] private int _jungleTreeCount = 46;
         [SerializeField] private int _bambooCount = 34;
-        [SerializeField] private int _rockCount = 28;
-        [SerializeField] private int _fernCount = 72;
-        [SerializeField] private int _bushCount = 48;
+        [SerializeField] private int _rockCount = 32;
+        [SerializeField] private int _fernCount = 130;
+        [SerializeField] private int _bushCount = 140;
+        [SerializeField] private int _bushLargeCount = 75;
         [SerializeField] private GameObject _palmPrefab;
         [SerializeField] private GameObject _jungleTreePrefab;
         [SerializeField] private GameObject _bambooPrefab;
         [SerializeField] private GameObject _rockPrefab;
         [SerializeField] private GameObject _fernPrefab;
         [SerializeField] private GameObject _bushPrefab;
+        [SerializeField] private GameObject _bushLargePrefab;
         [SerializeField] private GameObject _stickPickupPrefab;
         [SerializeField] private GameObject _stonePickupPrefab;
         [SerializeField] private GameObject _fiberPickupPrefab;
         [SerializeField] private GameObject _bambooPickupPrefab;
-        public void ConfigurePrefabs(GameObject palm, GameObject jungleTree, GameObject bamboo, GameObject rock, GameObject fern, GameObject bush)
+        public void ConfigureWorld(VoxelWorldManager voxelWorld)
+        {
+            if (_voxelWorld != null) _voxelWorld.OnWorldRegenerated -= HandleWorldRegenerated;
+            _voxelWorld = voxelWorld;
+            if (_voxelWorld != null) _voxelWorld.OnWorldRegenerated += HandleWorldRegenerated;
+        }
+        public void ConfigurePrefabs(GameObject palm, GameObject jungleTree, GameObject bamboo, GameObject rock, GameObject fern, GameObject bush, GameObject bushLarge = null)
         {
             _palmPrefab = palm;
             _jungleTreePrefab = jungleTree;
@@ -33,6 +41,7 @@ namespace IndusBuilder.World
             _rockPrefab = rock;
             _fernPrefab = fern;
             _bushPrefab = bush;
+            _bushLargePrefab = bushLarge;
         }
         public void ConfigureStarterPickups(GameObject stick, GameObject stone, GameObject fiber, GameObject bambooLog)
         {
@@ -40,6 +49,19 @@ namespace IndusBuilder.World
             _stonePickupPrefab = stone;
             _fiberPickupPrefab = fiber;
             _bambooPickupPrefab = bambooLog;
+        }
+        private void OnEnable()
+        {
+            if (_voxelWorld == null) _voxelWorld = Object.FindAnyObjectByType<VoxelWorldManager>();
+            if (_voxelWorld != null) _voxelWorld.OnWorldRegenerated += HandleWorldRegenerated;
+        }
+        private void OnDisable()
+        {
+            if (_voxelWorld != null) _voxelWorld.OnWorldRegenerated -= HandleWorldRegenerated;
+        }
+        private void HandleWorldRegenerated(int seed)
+        {
+            SpawnAll();
         }
         private void Start()
         {
@@ -53,33 +75,40 @@ namespace IndusBuilder.World
                 if (Application.isPlaying) Destroy(c);
                 else DestroyImmediate(c);
             }
-            var rng = new System.Random(_worldSeed);
+            int seed = _voxelWorld != null ? _voxelWorld.WorldSeed : VoxelWorldManager.ActiveWorldSeed;
+            VoxelWorldManager.EnsureSeedData(seed);
+            var rng = new System.Random(seed ^ 0x5A3C);
             var placed = new List<Vector2>();
-            SpawnGroup(rng, placed, _palmPrefab, _palmCount, 5.2f, 0.50f, 0.90f, 1.32f, true, "Пальма", 100f, 3, 0);
-            SpawnGroup(rng, placed, _jungleTreePrefab, _jungleTreeCount, 6.2f, 0.55f, 0.88f, 1.28f, true, "Тропическое дерево", 120f, 4, 1);
-            SpawnGroup(rng, placed, _bambooPrefab, _bambooCount, 3.8f, 0.34f, 0.88f, 1.28f, true, "Бамбук", 65f, 4, 2);
-            SpawnGroup(rng, placed, _rockPrefab, _rockCount, 4.4f, 0.38f, 0.85f, 1.65f, false, string.Empty, 0f, 0, 3);
-            SpawnGroup(rng, placed, _fernPrefab, _fernCount, 1.6f, 0.14f, 0.85f, 1.35f, false, string.Empty, 0f, 0, 0);
-            SpawnGroup(rng, placed, _bushPrefab, _bushCount, 2.2f, 0.16f, 0.88f, 1.38f, false, string.Empty, 0f, 0, 0);
-            SpawnStarterScatter(rng, _stickPickupPrefab, ItemType.Stick, 14, 2.5f, 11.5f);
-            SpawnStarterScatter(rng, _stonePickupPrefab, ItemType.Stone, 12, 2.8f, 13.0f);
-            SpawnStarterScatter(rng, _fiberPickupPrefab, ItemType.PlantFiber, 12, 2.6f, 12.5f);
-            SpawnStarterScatter(rng, _bambooPickupPrefab, ItemType.BambooWood, 6, 4.0f, 14.5f);
+            var treeAnchors = new List<Vector2>();
+            SpawnGroup(rng, placed, treeAnchors, _palmPrefab, _palmCount, 5.2f, 0.45f, 0.90f, 1.32f, true, "Пальма", 100f, 3, 0, false);
+            SpawnGroup(rng, placed, treeAnchors, _jungleTreePrefab, _jungleTreeCount, 6.2f, 0.50f, 0.88f, 1.28f, true, "Тропическое дерево", 120f, 4, 1, false);
+            SpawnGroup(rng, placed, treeAnchors, _bambooPrefab, _bambooCount, 3.8f, 0.30f, 0.88f, 1.28f, true, "Бамбук", 65f, 4, 2, false);
+            SpawnGroup(rng, placed, treeAnchors, _rockPrefab, _rockCount, 4.4f, 0.36f, 0.85f, 1.65f, false, string.Empty, 0f, 0, 3, false);
+            SpawnGroup(rng, placed, treeAnchors, _bushLargePrefab, _bushLargeCount, 2.2f, 0.14f, 0.86f, 1.28f, false, string.Empty, 0f, 0, 0, true);
+            SpawnGroup(rng, placed, treeAnchors, _bushPrefab, _bushCount, 1.45f, 0.12f, 0.84f, 1.32f, false, string.Empty, 0f, 0, 0, true);
+            SpawnGroup(rng, placed, treeAnchors, _fernPrefab, _fernCount, 1.15f, 0.10f, 0.80f, 1.30f, false, string.Empty, 0f, 0, 0, true);
+            SpawnStarterScatter(rng, _stickPickupPrefab, ItemType.Stick, 14, 2.4f, 10.5f);
+            SpawnStarterScatter(rng, _stonePickupPrefab, ItemType.Stone, 12, 2.6f, 12.0f);
+            SpawnStarterScatter(rng, _fiberPickupPrefab, ItemType.PlantFiber, 12, 2.4f, 11.5f);
+            SpawnStarterScatter(rng, _bambooPickupPrefab, ItemType.BambooWood, 6, 3.8f, 13.5f);
         }
         private void SpawnStarterScatter(System.Random rng, GameObject prefab, ItemType itemType, int count, float minR, float maxR)
         {
             if (prefab == null || count <= 0) return;
-            for (int i = 0; i < count; i++)
+            int placedCount = 0;
+            int tries = 0;
+            while (placedCount < count && tries < count * 16)
             {
+                tries++;
                 float angle = (float)(rng.NextDouble() * Mathf.PI * 2.0);
                 float dist = Mathf.Lerp(minR, maxR, (float)rng.NextDouble());
                 float x = Mathf.Cos(angle) * dist;
-                float z = -3.0f + Mathf.Sin(angle) * dist;
-                if (Mathf.Abs(z - VoxelWorldManager.EvaluateCreekCenterZ(x)) < 1.8f) z -= 2.6f;
-                float y = VoxelWorldManager.EvaluateTerrainHeight(x, z) + 0.01f;
+                float z = -6.5f + Mathf.Sin(angle) * dist;
+                float h = VoxelWorldManager.EvaluateTerrainHeight(x, z);
+                if (h < VoxelWorldManager.WaterLevelY + 0.45f) continue;
                 var go = Instantiate(prefab, transform);
-                go.name = $"Starter_{itemType}_{i}";
-                go.transform.position = new Vector3(x, y, z);
+                go.name = $"Starter_{itemType}_{placedCount}";
+                go.transform.position = new Vector3(x, h + 0.04f, z);
                 go.transform.rotation = Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f);
                 foreach (var c in go.GetComponentsInChildren<Collider>())
                 {
@@ -93,29 +122,44 @@ namespace IndusBuilder.World
                 rb.isKinematic = false;
                 var pickup = go.AddComponent<WorldPickupItem>();
                 pickup.Initialize(itemType, 1);
+                placedCount++;
             }
         }
-        private void SpawnGroup(System.Random rng, List<Vector2> placed, GameObject prefab, int count, float minSpacing, float sinkDepth, float scaleMin, float scaleMax, bool choppable, string treeName, float hp, int woodCount, int biomeRule)
+        private void SpawnGroup(System.Random rng, List<Vector2> placed, List<Vector2> treeAnchors, GameObject prefab, int count, float minSpacing, float sinkDepth, float scaleMin, float scaleMax, bool choppable, string treeName, float hp, int woodCount, int biomeRule, bool clusterNearTrees)
         {
             if (prefab == null || count <= 0) return;
             int attempts = 0;
             int spawned = 0;
-            while (spawned < count && attempts < count * 24)
+            while (spawned < count && attempts < count * 30)
             {
                 attempts++;
-                float angle = (float)(rng.NextDouble() * Mathf.PI * 2.0);
-                float rNorm = Mathf.Sqrt((float)rng.NextDouble());
-                float dist = Mathf.Lerp(7.2f, _spawnRadius, rNorm);
-                float x = Mathf.Cos(angle) * dist;
-                float z = Mathf.Sin(angle) * dist;
-                if (biomeRule == 1 && x > 6f && z > -6f && z < 8f) continue;
-                if (biomeRule == 2 && !(x > -6f && z > 10f && z < 32f) && rng.NextDouble() < 0.7) continue;
+                float x;
+                float z;
+                if (clusterNearTrees && treeAnchors.Count > 0 && rng.NextDouble() < 0.62)
+                {
+                    Vector2 anchor = treeAnchors[rng.Next(treeAnchors.Count)];
+                    float a = (float)(rng.NextDouble() * Mathf.PI * 2.0);
+                    float d = Mathf.Lerp(1.6f, 5.8f, (float)rng.NextDouble());
+                    x = anchor.x + Mathf.Cos(a) * d;
+                    z = anchor.y + Mathf.Sin(a) * d;
+                }
+                else
+                {
+                    float angle = (float)(rng.NextDouble() * Mathf.PI * 2.0);
+                    float rNorm = Mathf.Sqrt((float)rng.NextDouble());
+                    float minSpawnR = (!choppable && biomeRule == 0) ? 4.8f : 7.5f;
+                    float dist = Mathf.Lerp(minSpawnR, _spawnRadius, rNorm);
+                    x = Mathf.Cos(angle) * dist;
+                    z = Mathf.Sin(angle) * dist;
+                }
+                if (biomeRule == 2 && z < 4f && rng.NextDouble() < 0.65) continue;
                 if (biomeRule == 3 && !VoxelWorldManager.IsRockyRidgeZone(x, z) && rng.NextDouble() < 0.45) continue;
                 if (VoxelWorldManager.IsClayQuarryZone(x, z) && biomeRule != 3) continue;
-                if (Mathf.Sqrt(x * x + (z + 3.0f) * (z + 3.0f)) < 6.8f) continue;
+                float campClearR = (!choppable && biomeRule == 0) ? 4.2f : 6.8f;
+                if (Mathf.Sqrt(x * x + (z + 6.5f) * (z + 6.5f)) < campClearR) continue;
                 if (Mathf.Sqrt((x - 3.2f) * (x - 3.2f) + (z + 2.0f) * (z + 2.0f)) < 3.6f) continue;
-                float creekDist = Mathf.Abs(z - VoxelWorldManager.EvaluateCreekCenterZ(x));
-                if (creekDist < 2.4f) continue;
+                float h = VoxelWorldManager.EvaluateTerrainHeight(x, z);
+                if (h < VoxelWorldManager.WaterLevelY + 0.35f) continue;
                 var candidate = new Vector2(x, z);
                 bool tooClose = false;
                 for (int i = 0; i < placed.Count; i++)
@@ -128,7 +172,8 @@ namespace IndusBuilder.World
                 }
                 if (tooClose) continue;
                 placed.Add(candidate);
-                float y = VoxelWorldManager.EvaluateTerrainHeight(x, z) - sinkDepth;
+                if (choppable) treeAnchors.Add(candidate);
+                float y = h - sinkDepth;
                 var go = Instantiate(prefab, transform);
                 go.name = $"{prefab.name}_{spawned}";
                 go.transform.position = new Vector3(x, y, z);

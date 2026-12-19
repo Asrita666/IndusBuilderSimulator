@@ -211,6 +211,38 @@ namespace IndusBuilder.Inventory
             dstArr[dstIdx] = src;
             OnChanged?.Invoke();
         }
+        public bool SplitSlot(int containerType, int idx)
+        {
+            if (containerType == 2) return false;
+            var arr = GetContainerArray(containerType);
+            if (arr == null || idx < 0 || idx >= arr.Length) return false;
+            var src = arr[idx];
+            if (src.IsEmpty || src.Count < 2) return false;
+            int half = src.Count / 2;
+            var emptyMain = -1;
+            for (int i = 0; i < _main.Length; i++)
+            {
+                if (_main[i].IsEmpty) { emptyMain = i; break; }
+            }
+            if (emptyMain >= 0)
+            {
+                src.Count -= half;
+                arr[idx] = src;
+                _main[emptyMain] = new ItemSlotData { Item = src.Item, Count = half };
+                OnChanged?.Invoke();
+                return true;
+            }
+            for (int i = 0; i < _hotbar.Length; i++)
+            {
+                if (!_hotbar[i].IsEmpty) continue;
+                src.Count -= half;
+                arr[idx] = src;
+                _hotbar[i] = new ItemSlotData { Item = src.Item, Count = half };
+                OnChanged?.Invoke();
+                return true;
+            }
+            return false;
+        }
         public bool ToggleEquip(int containerType, int idx)
         {
             var arr = GetContainerArray(containerType);
