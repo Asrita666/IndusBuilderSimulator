@@ -11,22 +11,39 @@ namespace IndusBuilder.Player
     [RequireComponent(typeof(CharacterController))]
     public class DesktopPlayerController : MonoBehaviour
     {
-        [SerializeField] private float _moveSpeed = 4.8f;
-        [SerializeField] private float _sprintMultiplier = 1.55f;
-        [SerializeField] private float _jumpHeight = 1.25f;
-        [SerializeField] private float _gravity = -18f;
+        [SerializeField] private float _moveSpeed = 4.6f;
+        [SerializeField] private float _sprintMultiplier = 1.48f;
+        [SerializeField] private float _jumpHeight = 1.15f;
+        [SerializeField] private float _gravity = -18.5f;
         [SerializeField] private float _mouseSensitivity = 0.14f;
         [SerializeField] private Camera _playerCamera;
         [SerializeField] private Transform _handAnchor;
+        [SerializeField] private FirstPersonHandAnimator _handAnim;
         private CharacterController _cc;
         private PlayerRigSwitcher _rig;
         private ToolController _tools;
         private float _pitch;
         private float _verticalVelocity;
-        private float _actionCooldown;
+        private Vector3 _horizVel;
+        private float _takeoffSpeed;
+        private bool _wasGrounded = true;
+        private float _airTime;
+        private float _peakFallSpeed;
+        private float _jumpCooldownTimer;
+        private float _landingSlowTimer;
+        private float _landDip;
+        private float _landDipVel;
+        private float _headBobPhase;
+        private float _baseEyeY = 1.62f;
+        private float _currentEyeY = 1.62f;
+        private bool _isCrouching;
         private float _stepTimer;
         public Camera PlayerCamera => _playerCamera;
         public Transform HandAnchor => _handAnchor;
+        public FirstPersonHandAnimator HandAnimator => _handAnim;
+        public float JumpCooldownTimer => _jumpCooldownTimer;
+        public bool IsCrouching => _isCrouching;
+        public float HorizontalSpeed => new Vector2(_horizVel.x, _horizVel.z).magnitude;
         public void SetupReferences(Camera cam, Transform handAnchor, PlayerRigSwitcher rig, ToolController tools)
         {
             _playerCamera = cam;
@@ -34,15 +51,28 @@ namespace IndusBuilder.Player
             _rig = rig;
             _tools = tools;
         }
+        public void BindHandAnimator(FirstPersonHandAnimator anim)
+        {
+            _handAnim = anim;
+            if (_tools != null && _handAnim != null) _tools.BindHandAnimator(_handAnim);
+        }
         private void Awake()
         {
             _cc = GetComponent<CharacterController>();
             if (_rig == null) _rig = GetComponentInParent<PlayerRigSwitcher>();
             if (_tools == null) _tools = GetComponentInParent<ToolController>();
+            if (_handAnim == null && _playerCamera != null) _handAnim = _playerCamera.GetComponent<FirstPersonHandAnimator>();
+            if (_playerCamera != null)
+            {
+                _baseEyeY = _playerCamera.transform.localPosition.y;
+                if (_baseEyeY < 0.8f) _baseEyeY = 1.62f;
+                _currentEyeY = _baseEyeY;
+            }
         }
         private void OnEnable()
         {
-            if (_tools != null && _handAnchor != null) _tools.BindHandAnchor(_handAnchor);
+            if (_handAnim != null && _tools != null) _tools.BindHandAnimator(_handAnim);
+            else if (_tools != null && _handAnchor != null) _tools.BindHandAnchor(_handAnchor);
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }
@@ -84,13 +114,25 @@ namespace IndusBuilder.Player
                 Cursor.visible = false;
                 return;
             }
+            Vector2 lookDelta = Vector2.zero;
             if (Cursor.lockState == CursorLockMode.Locked)
             {
-                Vector2 delta = mouse.delta.ReadValue();
-                transform.Rotate(Vector3.up, delta.x * _mouseSensitivity);
-                _pitch = Mathf.Clamp(_pitch - delta.y * _mouseSensitivity, -82f, 82f);
-                if (_playerCamera != null) _playerCamera.transform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+                lookDelta = mouse.delta.ReadValue();
+                transform.Rotate(Vector3.up, lookDelta.x * _mouseSensitivity);
+                _pitch = Mathf.Clamp(_pitch - lookDelta.y * _mouseSensitivity, -82f, 82f);
             }
+            float dt = Time.deltaTime;
+            _isCrouching = kb.leftCtrlKey.isPressed || kb.cKey.isPressed;
+            float targetHeight = _isCrouching ? 1.15f : 1.80f;
+            float targetEye = _isCrouching ? 1.02f : _baseEyeY;
+            if (Mathf.Abs(_cc.height - targetHeight) > 0.005f)
+            {
+                _cc.height = Mathf.Lerp(_cc.height, targetHeight, dt * 10f);
+                _cc.center = new Vector3(0f, _cc.height * 0.5f, 0f);
+            }
+            _currentEyeY = Mathf.Lerp(_currentEyeY, targetEye, dt * 10f);
+            if (_jumpCooldownTimer > 0f) _jumpCooldownTimer = Mathf.Max(0f, _jumpCooldownTimer - dt);
+            if (_landingSlowTimer > 0f) _landingSlowTimer = Mathf.Max(0f, _landingSlowTimer - dt);
             Vector2 move = Vector2.zero;
             if (kb.wKey.isPressed) move.y += 1f;
             if (kb.sKey.isPressed) move.y -= 1f;
@@ -98,17 +140,74 @@ namespace IndusBuilder.Player
             if (kb.aKey.isPressed) move.x -= 1f;
             if (move.sqrMagnitude > 1f) move.Normalize();
             bool inWater = _rig != null && _rig.PoolVolume != null && _rig.PoolVolume.IsPointInWater(transform.position);
-            float waterSlow = inWater ? 0.62f : 1f;
-            float speed = _moveSpeed * waterSlow * (kb.leftShiftKey.isPressed ? _sprintMultiplier : 1f);
-            Vector3 worldMove = (transform.right * move.x + transform.forward * move.y) * speed;
-            if (_cc.isGrounded && _verticalVelocity < 0f) _verticalVelocity = -2f;
-            if (_cc.isGrounded && kb.spaceKey.wasPressedThisFrame) _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity) * (inWater ? 0.78f : 1f);
-            _verticalVelocity += _gravity * Time.deltaTime;
-            worldMove.y = _verticalVelocity;
-            _cc.Move(worldMove * Time.deltaTime);
-            if (_cc.isGrounded && move.sqrMagnitude > 0.1f)
+            bool deepWater = VoxelWorldManager.IsUnderwater(transform.position.x, transform.position.z) && transform.position.y < VoxelWorldManager.WaterLevelY - 0.35f;
+            bool sprinting = kb.leftShiftKey.isPressed && !_isCrouching && move.y > 0.1f && !inWater;
+            float waterSlow = inWater ? 0.58f : 1f;
+            float crouchSlow = _isCrouching ? 0.55f : 1f;
+            float landSlow = _landingSlowTimer > 0f ? 0.68f : 1f;
+            float targetSpeed = _moveSpeed * waterSlow * crouchSlow * landSlow * (sprinting ? _sprintMultiplier : 1f);
+            Vector3 wishDir = (transform.right * move.x + transform.forward * move.y);
+            Vector3 targetHoriz = wishDir * targetSpeed;
+            if (_cc.isGrounded)
             {
-                _stepTimer -= Time.deltaTime * (kb.leftShiftKey.isPressed ? 1.45f : 1.0f);
+                float accel = move.sqrMagnitude > 0.01f ? 16f : 13f;
+                _horizVel = Vector3.MoveTowards(_horizVel, targetHoriz, accel * dt);
+                _takeoffSpeed = Mathf.Max(_horizVel.magnitude, _moveSpeed * 0.6f);
+            }
+            else
+            {
+                if (move.sqrMagnitude > 0.01f)
+                {
+                    _horizVel += wishDir * (2.6f * dt);
+                    float maxAir = Mathf.Max(1.0f, _takeoffSpeed);
+                    if (_horizVel.magnitude > maxAir) _horizVel = _horizVel.normalized * maxAir;
+                }
+            }
+            if (_cc.isGrounded)
+            {
+                if (!_wasGrounded && _airTime > 0.12f)
+                {
+                    float impact01 = Mathf.Clamp01((_peakFallSpeed - 2.5f) / 9.5f);
+                    _jumpCooldownTimer = Mathf.Lerp(0.36f, 0.58f, impact01);
+                    _landingSlowTimer = Mathf.Lerp(0.24f, 0.44f, impact01);
+                    _horizVel *= Mathf.Lerp(0.75f, 0.60f, impact01);
+                    _landDipVel -= Mathf.Lerp(1.6f, 3.2f, impact01);
+                    if (_handAnim != null) _handAnim.TriggerLand(impact01);
+                    if (JungleAudioManager.Instance != null)
+                    {
+                        int surf = inWater ? 2 : (VoxelWorldManager.IsSandyZone(transform.position.x, transform.position.z) ? 1 : 0);
+                        JungleAudioManager.Instance.PlayFootstep(surf);
+                    }
+                }
+                _airTime = 0f;
+                _peakFallSpeed = 0f;
+                if (_verticalVelocity < 0f) _verticalVelocity = -2f;
+                if (kb.spaceKey.wasPressedThisFrame && _jumpCooldownTimer <= 0f)
+                {
+                    _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity) * (inWater ? 0.72f : 1f);
+                    _takeoffSpeed = Mathf.Min(_horizVel.magnitude, targetSpeed);
+                    _jumpCooldownTimer = 0.25f;
+                }
+            }
+            else
+            {
+                _airTime += dt;
+                if (-_verticalVelocity > _peakFallSpeed) _peakFallSpeed = -_verticalVelocity;
+                if (deepWater && kb.spaceKey.isPressed)
+                {
+                    _verticalVelocity = Mathf.Lerp(_verticalVelocity, 2.2f, dt * 6f);
+                }
+            }
+            _wasGrounded = _cc.isGrounded;
+            _verticalVelocity += (deepWater ? _gravity * 0.28f : _gravity) * dt;
+            Vector3 finalMove = _horizVel;
+            finalMove.y = _verticalVelocity;
+            _cc.Move(finalMove * dt);
+            float hSpeed = HorizontalSpeed;
+            if (_cc.isGrounded && hSpeed > 0.3f)
+            {
+                _headBobPhase += dt * (sprinting ? 11.5f : (_isCrouching ? 5.8f : 8.2f));
+                _stepTimer -= dt * (sprinting ? 1.45f : (_isCrouching ? 0.7f : 1.0f));
                 if (_stepTimer <= 0f)
                 {
                     _stepTimer = 0.44f;
@@ -118,10 +217,33 @@ namespace IndusBuilder.Player
             }
             else
             {
-                _stepTimer = 0.12f;
+                _stepTimer = 0.14f;
+            }
+            _landDipVel += (-75f * _landDip - 12f * _landDipVel) * dt;
+            _landDip += _landDipVel * dt;
+            _landDip = Mathf.Clamp(_landDip, -0.26f, 0.05f);
+            if (_handAnim != null)
+            {
+                _handAnim.UpdateLocomotion(hSpeed, _moveSpeed * _sprintMultiplier, _cc.isGrounded, sprinting, _isCrouching, lookDelta);
+            }
+            if (_playerCamera != null)
+            {
+                float bobY = (_cc.isGrounded && hSpeed > 0.3f) ? Mathf.Sin(_headBobPhase) * (sprinting ? 0.048f : 0.026f) : 0f;
+                Vector3 kick = _handAnim != null ? _handAnim.CameraKickEuler : Vector3.zero;
+                _playerCamera.transform.localPosition = new Vector3(0f, _currentEyeY + bobY + _landDip, 0f);
+                _playerCamera.transform.localRotation = Quaternion.Euler(_pitch + kick.x, kick.y, kick.z);
             }
             HandleToolInputs(kb, mouse);
             UpdateHoverInfo();
+        }
+        public void ForceLandingTest(float fallSpeed)
+        {
+            float impact01 = Mathf.Clamp01((fallSpeed - 2.5f) / 9.5f);
+            _jumpCooldownTimer = Mathf.Lerp(0.36f, 0.58f, impact01);
+            _landingSlowTimer = Mathf.Lerp(0.24f, 0.44f, impact01);
+            _horizVel *= Mathf.Lerp(0.75f, 0.60f, impact01);
+            _landDipVel -= Mathf.Lerp(1.6f, 3.2f, impact01);
+            if (_handAnim != null) _handAnim.TriggerLand(impact01);
         }
         private void HandleToolInputs(Keyboard kb, Mouse mouse)
         {
@@ -140,15 +262,13 @@ namespace IndusBuilder.Player
                 _rig.SelectHotbarSlot(next);
             }
             if (mouse.rightButton.wasPressedThisFrame) _rig.ToggleBasketMode();
-            if (_actionCooldown > 0f) _actionCooldown -= Time.deltaTime;
-            if (mouse.leftButton.isPressed && _actionCooldown <= 0f)
+            if (mouse.leftButton.isPressed)
             {
-                _tools.ExecutePrimary(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
-                _actionCooldown = 0.24f;
+                _tools.RequestPrimary(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
             }
             if (kb.eKey.wasPressedThisFrame)
             {
-                _tools.ExecuteInteract(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+                _tools.RequestInteract(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
             }
         }
         private void UpdateHoverInfo()
@@ -169,13 +289,38 @@ namespace IndusBuilder.Player
                 {
                     if (_rig.ActiveItem == ItemType.StoneAxe)
                     {
-                        _rig.HoverLabel = $"[ЛКМ] Рубить: {tree.TreeName} ({Mathf.CeilToInt(tree.CurrentHealth)}%)";
+                        string act = tree.IsFallenTrunk ? "Разделать на брёвна" : "Рубить";
+                        _rig.HoverLabel = $"[ЛКМ] {act}: {tree.TreeName} ({Mathf.CeilToInt(tree.CurrentHealth)}%)";
                         _rig.HoverTone = CrosshairTone.Allowed;
                     }
                     else
                     {
                         _rig.HoverLabel = $"{tree.TreeName} — нужен каменный топор [Q]";
                         _rig.HoverTone = CrosshairTone.Blocked;
+                    }
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
+                var node = hit.collider.GetComponentInParent<HarvestableResourceNode>();
+                if (node != null)
+                {
+                    if (node.Kind == ResourceNodeKind.Boulder)
+                    {
+                        if (_rig.ActiveItem == ItemType.StoneAxe)
+                        {
+                            _rig.HoverLabel = $"[ЛКМ] Колоть: {node.DisplayName}";
+                            _rig.HoverTone = CrosshairTone.Allowed;
+                        }
+                        else
+                        {
+                            _rig.HoverLabel = $"{node.DisplayName} — нужен каменный топор [Q]";
+                            _rig.HoverTone = CrosshairTone.Blocked;
+                        }
+                    }
+                    else
+                    {
+                        _rig.HoverLabel = $"[E / ЛКМ] Собрать: {node.DisplayName}";
+                        _rig.HoverTone = CrosshairTone.Interact;
                     }
                     _rig.ContextHint = _rig.HoverLabel;
                     return;

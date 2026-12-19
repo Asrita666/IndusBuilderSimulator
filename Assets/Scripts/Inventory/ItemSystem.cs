@@ -26,7 +26,9 @@ namespace IndusBuilder.Inventory
         ClothSandals = 17,
         ClothBambooPack = 18,
         Stick = 19,
-        PlantFiber = 20
+        PlantFiber = 20,
+        TimberLog = 21,
+        PalmLeaf = 22
     }
     public enum EquipSlotType
     {
@@ -100,7 +102,8 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Жилет из волокон", Category = "Одежда", CraftTime = 4.0f, OutputItem = ItemType.ClothFiberVest, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 4, Req2 = ItemType.BambooWood, Req2Count = 1 },
             new CraftRecipe { Title = "Тканевые бриджи", Category = "Одежда", CraftTime = 3.5f, OutputItem = ItemType.ClothWraps, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 4, Req2 = ItemType.None, Req2Count = 0 },
             new CraftRecipe { Title = "Плетёные сандалии", Category = "Одежда", CraftTime = 2.0f, OutputItem = ItemType.ClothSandals, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 2, Req2 = ItemType.None, Req2Count = 0 },
-            new CraftRecipe { Title = "Бамбуковый рюкзак", Category = "Одежда", CraftTime = 4.5f, OutputItem = ItemType.ClothBambooPack, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 3 }
+            new CraftRecipe { Title = "Бамбуковый рюкзак", Category = "Одежда", CraftTime = 4.5f, OutputItem = ItemType.ClothBambooPack, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 3 },
+            new CraftRecipe { Title = "Наколоть палки", Category = "Стройка", CraftTime = 1.5f, OutputItem = ItemType.Stick, OutputCount = 4, Req1 = ItemType.TimberLog, Req1Count = 1, Req2 = ItemType.None, Req2Count = 0 }
         };
         static ItemRegistry()
         {
@@ -124,6 +127,8 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.ClothBambooPack, "Бамбуковый рюкзак", "Традиционная заплечная корзина выжившего строителя.", 1, EquipSlotType.Back, 2f, 2f, false);
             AddDef(ItemType.Stick, "Сухая ветка", "Подбирается на земле. Нужна для первых инструментов и факела.", 24, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.PlantFiber, "Лианы и волокна", "Прочные растительные волокна для связок, одежды и инструментов.", 32, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.TimberLog, "Бревно", "Массивное бревно со срубленного дерева или пальмы для стройки и расколки на палки.", 8, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.PalmLeaf, "Пальмовый лист", "Крупный тропический лист для крыши, укрытий и одежды.", 24, EquipSlotType.None, 0f, 0f, false);
         }
         private static void AddDef(ItemType type, string name, string desc, int maxStack, EquipSlotType slot, float armor, float warmth, bool isTool)
         {

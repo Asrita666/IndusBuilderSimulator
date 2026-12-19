@@ -80,13 +80,13 @@ namespace IndusBuilder.World
             var rng = new System.Random(seed ^ 0x5A3C);
             var placed = new List<Vector2>();
             var treeAnchors = new List<Vector2>();
-            SpawnGroup(rng, placed, treeAnchors, _palmPrefab, _palmCount, 5.2f, 0.45f, 0.90f, 1.32f, true, "Пальма", 100f, 3, 0, false);
-            SpawnGroup(rng, placed, treeAnchors, _jungleTreePrefab, _jungleTreeCount, 6.2f, 0.50f, 0.88f, 1.28f, true, "Тропическое дерево", 120f, 4, 1, false);
+            SpawnGroup(rng, placed, treeAnchors, _palmPrefab, _palmCount, 5.2f, 0.45f, 0.90f, 1.32f, true, "Пальма", 125f, 3, 0, false);
+            SpawnGroup(rng, placed, treeAnchors, _jungleTreePrefab, _jungleTreeCount, 6.2f, 0.50f, 0.88f, 1.28f, true, "Тропическое дерево", 160f, 4, 1, false);
             SpawnGroup(rng, placed, treeAnchors, _bambooPrefab, _bambooCount, 3.8f, 0.30f, 0.88f, 1.28f, true, "Бамбук", 65f, 4, 2, false);
-            SpawnGroup(rng, placed, treeAnchors, _rockPrefab, _rockCount, 4.4f, 0.36f, 0.85f, 1.65f, false, string.Empty, 0f, 0, 3, false);
-            SpawnGroup(rng, placed, treeAnchors, _bushLargePrefab, _bushLargeCount, 2.2f, 0.14f, 0.86f, 1.28f, false, string.Empty, 0f, 0, 0, true);
-            SpawnGroup(rng, placed, treeAnchors, _bushPrefab, _bushCount, 1.45f, 0.12f, 0.84f, 1.32f, false, string.Empty, 0f, 0, 0, true);
-            SpawnGroup(rng, placed, treeAnchors, _fernPrefab, _fernCount, 1.15f, 0.10f, 0.80f, 1.30f, false, string.Empty, 0f, 0, 0, true);
+            SpawnGroup(rng, placed, treeAnchors, _rockPrefab, _rockCount, 4.4f, 0.36f, 0.85f, 1.65f, false, string.Empty, 90f, 0, 3, false);
+            SpawnGroup(rng, placed, treeAnchors, _bushLargePrefab, _bushLargeCount, 2.2f, 0.14f, 0.86f, 1.28f, false, string.Empty, 55f, 0, 0, true);
+            SpawnGroup(rng, placed, treeAnchors, _bushPrefab, _bushCount, 1.45f, 0.12f, 0.84f, 1.32f, false, string.Empty, 40f, 0, 0, true);
+            SpawnGroup(rng, placed, treeAnchors, _fernPrefab, _fernCount, 1.15f, 0.10f, 0.80f, 1.30f, false, string.Empty, 30f, 0, 0, true);
             SpawnStarterScatter(rng, _stickPickupPrefab, ItemType.Stick, 14, 2.4f, 10.5f);
             SpawnStarterScatter(rng, _stonePickupPrefab, ItemType.Stone, 12, 2.6f, 12.0f);
             SpawnStarterScatter(rng, _fiberPickupPrefab, ItemType.PlantFiber, 12, 2.4f, 11.5f);
@@ -194,7 +194,19 @@ namespace IndusBuilder.World
                     col.height = 4.6f;
                     var tree = go.GetComponent<HarvestableTree>();
                     if (tree == null) tree = go.AddComponent<HarvestableTree>();
-                    tree.Configure(treeName, hp, woodCount);
+                    TreeResourceKind kind = biomeRule == 2 ? TreeResourceKind.BambooClump : (biomeRule == 0 ? TreeResourceKind.PalmTree : TreeResourceKind.TimberTree);
+                    tree.Configure(treeName, hp, woodCount, kind);
+                }
+                else
+                {
+                    var col = go.GetComponent<SphereCollider>();
+                    if (col == null) col = go.AddComponent<SphereCollider>();
+                    col.center = new Vector3(0f, 0.45f, 0f);
+                    col.radius = biomeRule == 3 ? 0.72f : 0.56f;
+                    var node = go.GetComponent<HarvestableResourceNode>();
+                    if (node == null) node = go.AddComponent<HarvestableResourceNode>();
+                    ResourceNodeKind nk = biomeRule == 3 ? ResourceNodeKind.Boulder : (prefab.name.Contains("fern") ? ResourceNodeKind.Fern : ResourceNodeKind.Bush);
+                    node.Configure(nk, hp);
                 }
                 spawned++;
             }

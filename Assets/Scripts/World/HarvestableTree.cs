@@ -6,13 +6,27 @@ using IndusBuilder.VoxelWorld;
 
 namespace IndusBuilder.World
 {
+    public enum TreeResourceKind
+    {
+        TimberTree = 0,
+        PalmTree = 1,
+        BambooClump = 2
+    }
+    public enum TreeState
+    {
+        Standing = 0,
+        Falling = 1,
+        FallenTrunk = 2
+    }
     public class HarvestableTree : MonoBehaviour
     {
         [SerializeField] private string _treeName = "Пальма";
-        [SerializeField] private float _maxHealth = 100f;
+        [SerializeField] private float _maxHealth = 125f;
         [SerializeField] private int _woodDropCount = 3;
+        [SerializeField] private TreeResourceKind _resourceKind = TreeResourceKind.PalmTree;
         private float _currentHealth;
-        private bool _isFalling;
+        private float _trunkHealth = 70f;
+        private TreeState _state = TreeState.Standing;
         private float _wobbleTimer;
         private Vector3 _wobbleAxis;
         private Quaternion _baseRotation;
@@ -22,26 +36,32 @@ namespace IndusBuilder.World
         private static Material _stumpTopMat;
         private static Material _stumpBarkMat;
         public string TreeName => _treeName;
-        public float CurrentHealth => _currentHealth;
-        public float MaxHealth => _maxHealth;
-        public bool IsFalling => _isFalling;
+        public TreeResourceKind ResourceKind => _resourceKind;
+        public TreeState State => _state;
+        public float CurrentHealth => _state == TreeState.FallenTrunk ? _trunkHealth : _currentHealth;
+        public float MaxHealth => _state == TreeState.FallenTrunk ? 70f : _maxHealth;
+        public bool IsFalling => _state == TreeState.Falling;
+        public bool IsFallenTrunk => _state == TreeState.FallenTrunk;
         public bool HasNotch => _notchObj != null && _notchObj.activeSelf;
         private void Awake()
         {
             _currentHealth = _maxHealth;
             _baseRotation = transform.localRotation;
         }
-        public void Configure(string treeName, float maxHealth, int woodDropCount)
+        public void Configure(string treeName, float maxHealth, int woodDropCount, TreeResourceKind kind = TreeResourceKind.TimberTree)
         {
             _treeName = treeName;
+            _resourceKind = kind;
             _maxHealth = Mathf.Max(10f, maxHealth);
             _currentHealth = _maxHealth;
+            _trunkHealth = 70f;
             _woodDropCount = Mathf.Max(1, woodDropCount);
+            _state = TreeState.Standing;
             _baseRotation = transform.localRotation;
         }
         private void Update()
         {
-            if (_isFalling) return;
+            if (_state != TreeState.Standing) return;
             if (_wobbleTimer > 0f)
             {
                 _wobbleTimer = Mathf.Max(0f, _wobbleTimer - Time.deltaTime * 5f);
@@ -136,7 +156,7 @@ namespace IndusBuilder.World
             body.name = "StumpBody";
             body.transform.SetParent(stump.transform, false);
             body.transform.localPosition = new Vector3(0f, 0.28f, 0f);
-            float rad = _treeName.Contains("Бамбук") ? 0.26f : 0.36f;
+            float rad = _resourceKind == TreeResourceKind.BambooClump ? 0.22f : 0.36f;
             body.transform.localScale = new Vector3(rad * 2f, 0.30f, rad * 2f);
             body.GetComponent<MeshRenderer>().sharedMaterial = _stumpBarkMat;
             var top = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -150,63 +170,110 @@ namespace IndusBuilder.World
         }
         public bool TakeChopDamage(float dmg, Vector3 hitPoint, Vector3 hitDir)
         {
-            if (_isFalling) return false;
-            _currentHealth -= Mathf.Max(1f, dmg);
+            if (_state == TreeState.Falling) return false;
             Vector3 flatDir = new Vector3(hitDir.x, 0f, hitDir.z);
             if (flatDir.sqrMagnitude < 0.01f) flatDir = Vector3.forward;
             flatDir.Normalize();
+            SpawnWoodChips(hitPoint, flatDir);
+            if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayChop(hitPoint);
+            if (_state == TreeState.FallenTrunk)
+            {
+                _trunkHealth -= Mathf.Max(1f, dmg);
+                if (_trunkHealth <= 0f)
+                {
+                    SpawnFallenDrops();
+                    Destroy(gameObject);
+                    return true;
+                }
+                return false;
+            }
+            _currentHealth -= Mathf.Max(1f, dmg);
             _wobbleAxis = Vector3.Cross(Vector3.up, flatDir).normalized;
             _wobbleTimer = 1f;
             UpdateChopNotch(hitPoint, flatDir);
-            SpawnWoodChips(hitPoint, flatDir);
-            if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayChop(hitPoint);
             if (_currentHealth <= 0f)
             {
-                _isFalling = true;
+                _state = TreeState.Falling;
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayTreeFall(transform.position);
-                StartCoroutine(FallAndDropRoutine(flatDir));
+                StartCoroutine(FallRoutine(flatDir));
                 return true;
             }
             return false;
         }
-        private IEnumerator FallAndDropRoutine(Vector3 fallDir)
+        private void SpawnFallenDrops()
         {
-            Vector3 basePos = transform.position;
-            float groundY = VoxelWorldManager.EvaluateTerrainHeight(basePos.x, basePos.z);
-            SpawnStump(new Vector3(basePos.x, groundY, basePos.z));
-            transform.position = basePos + Vector3.up * 0.55f + fallDir * 0.25f;
-            var oldCols = GetComponentsInChildren<Collider>();
-            foreach (var c in oldCols) c.enabled = false;
-            var fallCol = gameObject.AddComponent<CapsuleCollider>();
-            fallCol.center = new Vector3(0f, 2.4f, 0f);
-            fallCol.radius = _treeName.Contains("Бамбук") ? 0.22f : 0.30f;
-            fallCol.height = 4.8f;
-            var rb = gameObject.AddComponent<Rigidbody>();
-            rb.mass = 120f;
-            rb.angularDamping = 0.6f;
-            rb.linearDamping = 0.25f;
-            rb.centerOfMass = new Vector3(0f, 2.2f, 0f);
-            Vector3 tipAxis = Vector3.Cross(Vector3.up, fallDir).normalized;
-            if (tipAxis.sqrMagnitude < 0.01f) tipAxis = Vector3.right;
-            rb.AddTorque(tipAxis * 95f, ForceMode.Impulse);
-            rb.AddForce(fallDir * 35f + Vector3.up * 15f, ForceMode.Impulse);
-            yield return new WaitForSeconds(1.85f);
             Vector3 trunkAxis = transform.up;
             int logCount = Mathf.Max(3, _woodDropCount);
             for (int i = 0; i < logCount; i++)
             {
-                Vector3 dropPos = transform.position + trunkAxis * (0.8f + i * 1.15f) + Vector3.up * 0.45f;
-                Vector3 imp = Random.insideUnitSphere * 0.7f + Vector3.up * 1.2f;
-                WorldPickupItem.SpawnDrop(ItemType.BambooWood, 1, dropPos, imp);
+                Vector3 dropPos = transform.position + trunkAxis * (0.65f + i * 1.05f) + Vector3.up * 0.45f;
+                Vector3 imp = Random.insideUnitSphere * 0.55f + Vector3.up * 1.0f;
+                WorldPickupItem.SpawnDrop(ItemType.TimberLog, 1, dropPos, imp);
             }
-            int stickCount = Random.Range(2, 4);
-            for (int i = 0; i < stickCount; i++)
+            for (int i = 0; i < 2; i++)
             {
-                Vector3 dropPos = transform.position + trunkAxis * (2.6f + i * 0.9f) + Vector3.up * 0.55f + Random.insideUnitSphere * 0.4f;
-                Vector3 imp = Random.insideUnitSphere * 0.9f + Vector3.up * 1.5f;
-                WorldPickupItem.SpawnDrop(ItemType.Stick, 1, dropPos, imp);
+                Vector3 dropPos = transform.position + trunkAxis * (2.2f + i * 0.9f) + Vector3.up * 0.55f + Random.insideUnitSphere * 0.35f;
+                WorldPickupItem.SpawnDrop(ItemType.Stick, 1, dropPos, Random.insideUnitSphere * 0.7f + Vector3.up * 1.2f);
             }
-            Destroy(gameObject);
+            if (_resourceKind == TreeResourceKind.PalmTree)
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    Vector3 dropPos = transform.position + trunkAxis * (3.2f + i * 0.7f) + Vector3.up * 0.55f + Random.insideUnitSphere * 0.35f;
+                    WorldPickupItem.SpawnDrop(ItemType.PalmLeaf, 1, dropPos, Random.insideUnitSphere * 0.6f + Vector3.up * 1.1f);
+                }
+            }
+        }
+        private IEnumerator FallRoutine(Vector3 fallDir)
+        {
+            Vector3 basePos = transform.position;
+            float groundY = VoxelWorldManager.EvaluateTerrainHeight(basePos.x, basePos.z);
+            SpawnStump(new Vector3(basePos.x, groundY, basePos.z));
+            float trunkSampleDist = 4.2f;
+            float tipGroundY = VoxelWorldManager.EvaluateTerrainHeight(basePos.x + fallDir.x * trunkSampleDist, basePos.z + fallDir.z * trunkSampleDist);
+            float slopeDeg = Mathf.Clamp(Mathf.Atan2(tipGroundY - groundY, trunkSampleDist) * Mathf.Rad2Deg, -22f, 22f);
+            float targetAngle = Mathf.Clamp(88f - slopeDeg, 66f, 112f);
+            float trunkRadius = _resourceKind == TreeResourceKind.BambooClump ? 0.22f : 0.30f;
+            Vector3 pivot = new Vector3(basePos.x, groundY + 0.56f, basePos.z) + fallDir * 0.14f;
+            transform.position = pivot;
+            Quaternion startRot = transform.rotation;
+            Vector3 tipAxis = Vector3.Cross(Vector3.up, fallDir).normalized;
+            if (tipAxis.sqrMagnitude < 0.01f) tipAxis = Vector3.right;
+            var oldCols = GetComponentsInChildren<Collider>();
+            foreach (var c in oldCols) c.enabled = false;
+            var fallCol = gameObject.AddComponent<CapsuleCollider>();
+            fallCol.center = new Vector3(0f, 2.4f, 0f);
+            fallCol.radius = trunkRadius;
+            fallCol.height = 4.8f;
+            float duration = _resourceKind == TreeResourceKind.BambooClump ? 1.05f : 1.55f;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float u = Mathf.Clamp01(elapsed / duration);
+                float eased = u < 0.86f ? (u / 0.86f) * (u / 0.86f) : 1f - Mathf.Sin(((u - 0.86f) / 0.14f) * Mathf.PI) * 0.045f;
+                float ang = eased * targetAngle;
+                transform.position = Vector3.Lerp(pivot, new Vector3(basePos.x, groundY + trunkRadius * 1.05f, basePos.z) + fallDir * 0.35f, u);
+                transform.rotation = Quaternion.AngleAxis(ang, tipAxis) * startRot;
+                yield return null;
+            }
+            transform.position = new Vector3(basePos.x, groundY + trunkRadius * 1.05f, basePos.z) + fallDir * 0.35f;
+            transform.rotation = Quaternion.AngleAxis(targetAngle, tipAxis) * startRot;
+            if (_resourceKind == TreeResourceKind.BambooClump)
+            {
+                Vector3 axis = transform.up;
+                int count = Mathf.Max(3, _woodDropCount);
+                for (int i = 0; i < count; i++)
+                {
+                    Vector3 dropPos = transform.position + axis * (0.6f + i * 0.85f) + Vector3.up * 0.35f;
+                    WorldPickupItem.SpawnDrop(ItemType.BambooWood, 1, dropPos, Random.insideUnitSphere * 0.5f + Vector3.up * 1.0f);
+                }
+                Destroy(gameObject);
+                yield break;
+            }
+            _state = TreeState.FallenTrunk;
+            _trunkHealth = 70f;
+            if (_notchObj != null) _notchObj.SetActive(false);
         }
     }
 }

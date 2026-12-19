@@ -17,9 +17,9 @@ namespace IndusBuilder.Player
         private readonly GameObject[] _spawnedModels = new GameObject[7];
         private Light _torchLight;
         private Transform _handAnchor;
-        private float _swingTimer;
+        private FirstPersonHandAnimator _handAnim;
         private PlayerToolType _currentTool;
-        private ItemType _currentItem = ItemType.DiggingStick;
+        private ItemType _currentItem = ItemType.None;
         private int _dirtAccum;
         private int _clayAccum;
         private int _sandAccum;
@@ -36,6 +36,17 @@ namespace IndusBuilder.Player
             RebuildHandModels();
             SelectItem(_currentItem);
         }
+        public void BindHandAnimator(FirstPersonHandAnimator anim)
+        {
+            _handAnim = anim;
+            if (_handAnim != null)
+            {
+                _handAnim.EnsureArmsBuilt();
+                _handAnchor = _handAnim.ToolMount;
+                RebuildHandModels();
+                SelectItem(_currentItem);
+            }
+        }
         private void RebuildHandModels()
         {
             if (_handAnchor == null) return;
@@ -45,10 +56,17 @@ namespace IndusBuilder.Player
                 if (_toolPrefabs != null && i < _toolPrefabs.Length && _toolPrefabs[i] != null)
                 {
                     var go = Instantiate(_toolPrefabs[i], _handAnchor);
-                    go.transform.localPosition = new Vector3(0f, -0.08f, 0.15f);
-                    go.transform.localRotation = Quaternion.Euler(70f, 0f, 0f);
-                    go.transform.localScale = i == (int)PlayerToolType.BambooTrough ? Vector3.one * 0.25f : Vector3.one * 0.55f;
+                    go.transform.localPosition = new Vector3(0f, -0.02f, 0.04f);
+                    go.transform.localRotation = Quaternion.Euler(8f, 180f, 0f);
+                    go.transform.localScale = i == (int)PlayerToolType.BambooTrough ? Vector3.one * 0.25f : Vector3.one * 0.62f;
+                    if (i == (int)PlayerToolType.StoneAxe)
+                    {
+                        go.transform.localPosition = new Vector3(0.028f, -0.15f, -0.01f);
+                        go.transform.localRotation = Quaternion.Euler(16f, -32f, 10f);
+                        go.transform.localScale = Vector3.one * 0.72f;
+                    }
                     foreach (var col in go.GetComponentsInChildren<Collider>()) Destroy(col);
+                    foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     if (i == (int)PlayerToolType.ResinTorch)
                     {
                         var lgo = new GameObject("TorchFlameLight");
@@ -75,6 +93,7 @@ namespace IndusBuilder.Player
         }
         public void SelectItem(ItemType item)
         {
+            bool changed = item != _currentItem;
             _currentItem = item;
             int toolIdx = item switch
             {
@@ -93,24 +112,75 @@ namespace IndusBuilder.Player
             {
                 if (_spawnedModels[i] != null) _spawnedModels[i].SetActive(i == toolIdx);
             }
+            if (changed && _handAnim != null && Application.isPlaying)
+            {
+                _handAnim.TriggerAction(HandActionType.Equip);
+            }
         }
-        private void Update()
+        public bool RequestPrimary(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
-            if (_handAnchor == null) return;
-            if (_swingTimer > 0f)
+            if (_handAnim == null) return ExecutePrimary(player, aimOrigin, aimDir);
+            if (_handAnim.IsActionBusy) return false;
+            HandActionType action = ResolvePrimaryAction(player, aimOrigin, aimDir);
+            if (action == HandActionType.None) return false;
+            return _handAnim.TriggerAction(action, () => PerformPrimaryImpact(player, aimOrigin, aimDir));
+        }
+        private HandActionType ResolvePrimaryAction(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 4.6f))
             {
-                _swingTimer = Mathf.Max(0f, _swingTimer - Time.deltaTime * 4.5f);
-                float angle = Mathf.Sin(_swingTimer * Mathf.PI) * 38f;
-                _handAnchor.localRotation = Quaternion.Euler(angle, 0f, 0f);
+                var tree = hit.collider.GetComponentInParent<HarvestableTree>();
+                if (tree != null)
+                {
+                    if (player.ActiveItem != ItemType.StoneAxe)
+                    {
+                        if (player.Tutorial != null) player.Tutorial.ShowToast("Нужен каменный топор (крафт на [Q])", true);
+                        return HandActionType.None;
+                    }
+                    return HandActionType.AxeChop;
+                }
+                var node = hit.collider.GetComponentInParent<HarvestableResourceNode>();
+                if (node != null)
+                {
+                    if (node.Kind == ResourceNodeKind.Boulder)
+                    {
+                        if (player.ActiveItem != ItemType.StoneAxe)
+                        {
+                            if (player.Tutorial != null) player.Tutorial.ShowToast("Нужен каменный топор для колки камня [Q]", true);
+                            return HandActionType.None;
+                        }
+                        return HandActionType.RockMine;
+                    }
+                    return player.ActiveItem == ItemType.StoneAxe ? HandActionType.AxeChop : HandActionType.BareHandGather;
+                }
             }
-            else
+            return player.ActiveItem switch
             {
-                _handAnchor.localRotation = Quaternion.identity;
+                ItemType.StoneAxe => HandActionType.AxeChop,
+                ItemType.BambooShovel => HandActionType.DigShovel,
+                ItemType.DiggingStick => HandActionType.DigStick,
+                ItemType.ClayBasket => HandActionType.SculptClay,
+                ItemType.PlasterMix => HandActionType.SculptClay,
+                ItemType.ClayJug => HandActionType.ScoopWater,
+                ItemType.ResinTorch => HandActionType.SculptClay,
+                ItemType.BambooTrough => HandActionType.SculptClay,
+                _ => HandActionType.BareHandGather
+            };
+        }
+        private bool PerformPrimaryImpact(IPlayerInteractor player, Vector3 fallbackOrigin, Vector3 fallbackDir)
+        {
+            Vector3 origin = fallbackOrigin;
+            Vector3 dir = fallbackDir;
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                origin = cam.transform.position;
+                dir = cam.transform.forward;
             }
+            return ExecutePrimary(player, origin, dir);
         }
         public bool ExecutePrimary(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
-            _swingTimer = 1.0f;
             if (player.VoxelWorld == null) return false;
             if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 4.6f)) return false;
             var tree = hit.collider.GetComponentInParent<HarvestableTree>();
@@ -121,7 +191,18 @@ namespace IndusBuilder.Player
                     if (player.Tutorial != null) player.Tutorial.ShowToast("Нужен каменный топор (крафт на [Q])", true);
                     return false;
                 }
-                tree.TakeChopDamage(36f, hit.point, aimDir);
+                float dmg = tree.IsFallenTrunk ? 35f : 32f;
+                tree.TakeChopDamage(dmg, hit.point, aimDir);
+                return true;
+            }
+            var node = hit.collider.GetComponentInParent<HarvestableResourceNode>();
+            if (node != null)
+            {
+                if (!node.TryHarvest(player.ActiveItem, hit.point, aimDir, out string failReason))
+                {
+                    if (player.Tutorial != null && !string.IsNullOrEmpty(failReason)) player.Tutorial.ShowToast(failReason, true);
+                    return false;
+                }
                 return true;
             }
             switch (player.ActiveItem)
@@ -229,6 +310,15 @@ namespace IndusBuilder.Player
                 spawnedThisStrike++;
             }
         }
+        public bool RequestInteract(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            bool ok = ExecuteInteract(player, aimOrigin, aimDir);
+            if (ok && _handAnim != null)
+            {
+                _handAnim.TriggerAction(player.ActiveItem == ItemType.ClayJug ? HandActionType.ScoopWater : HandActionType.Pickup);
+            }
+            return ok;
+        }
         public bool ExecuteInteract(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
             if (Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 4.4f))
@@ -239,6 +329,11 @@ namespace IndusBuilder.Player
                     bool ok = pickup.Collect(player.Inventory);
                     if (ok && JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
                     return ok;
+                }
+                var node = hit.collider.GetComponentInParent<HarvestableResourceNode>();
+                if (node != null && node.Kind != ResourceNodeKind.Boulder)
+                {
+                    return node.TryHarvest(player.ActiveItem, hit.point, aimDir, out _);
                 }
                 var pit = hit.collider.GetComponentInParent<ClayMixPit>();
                 if (pit != null) return pit.Interact(player);
