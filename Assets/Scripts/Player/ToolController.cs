@@ -352,8 +352,8 @@ namespace IndusBuilder.Player
                         return anyFilled;
                     }
                 }
-                Vector3 scoopPos = TryRaycastTerrain(aimOrigin, aimDir, 5.2f, out RaycastHit sHit) ? sHit.point : (aimOrigin + aimDir * 2.2f);
-                return ScoopNearbyClumps(player, scoopPos, 3.8f);
+                if (!TryRaycastTerrain(aimOrigin, aimDir, 5.2f, out RaycastHit sHit)) return false;
+                return ScoopNearbyClumps(player, sHit.point, BuildingPlacementSystem.BucketScoopRadius);
             }
             if (player.VoxelWorld == null) return false;
             RaycastHit hit;
@@ -553,7 +553,8 @@ namespace IndusBuilder.Player
             }
             if (player.ActiveItem == ItemType.ClayBucket)
             {
-                if (ScoopNearbyClumps(player, aimOrigin + aimDir * 1.6f, 3.8f)) return true;
+                Vector3 eCenter = TryRaycastTerrain(aimOrigin, aimDir, 5.2f, out RaycastHit eHit) ? eHit.point : (aimOrigin + aimDir * 1.8f);
+                if (ScoopNearbyClumps(player, eCenter, BuildingPlacementSystem.BucketScoopRadius)) return true;
             }
             var nearby = FindClosestPickup(aimOrigin + aimDir * 1.4f, 2.4f);
             if (nearby != null && player.Inventory != null)

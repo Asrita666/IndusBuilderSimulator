@@ -320,8 +320,11 @@ namespace IndusBuilder.UI
             _lastMenuMode = mode;
             bool invOpen = mode == UiMenuMode.Inventory;
             bool craftOpen = mode == UiMenuMode.Crafting;
+            bool isStart = mode == UiMenuMode.StartMenu;
             if (_inventoryOverlay != null) _inventoryOverlay.SetActive(invOpen);
             if (_craftingOverlay != null) _craftingOverlay.SetActive(craftOpen);
+            if (_hotbarRect != null) _hotbarRect.gameObject.SetActive(!isStart);
+            if (isStart && _controlsPanel != null) _controlsPanel.SetActive(false);
             if (_previewRig != null) _previewRig.SetPreviewActive(invOpen);
             if (invOpen || craftOpen) RefreshAll();
         }
@@ -334,7 +337,7 @@ namespace IndusBuilder.UI
         private void Update()
         {
             if (_player == null) return;
-            if (Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame && _controlsPanel != null)
+            if (Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame && _controlsPanel != null && _player.ActiveMenu != UiMenuMode.StartMenu)
             {
                 _controlsPanel.SetActive(!_controlsPanel.activeSelf);
             }
@@ -355,7 +358,8 @@ namespace IndusBuilder.UI
             {
                 bool showClay = _player.ActiveItem == ItemType.RawClay || _player.ActiveItem == ItemType.PlasterMix;
                 bool showDig = _player.ActiveItem == ItemType.BambooShovel || _player.ActiveItem == ItemType.DiggingStick;
-                _basketModeText.gameObject.SetActive((showClay || showDig) && !anyMenu);
+                bool showBucket = _player.ActiveItem == ItemType.ClayBucket;
+                _basketModeText.gameObject.SetActive((showClay || showDig || showBucket) && !anyMenu);
                 if (showClay)
                 {
                     _basketModeText.text = "[ПКМ] Поставить глину  |  [ЛКМ] Размазать руками";
@@ -364,6 +368,10 @@ namespace IndusBuilder.UI
                 {
                     string modeName = _player.DigMode == ShovelDigMode.FlatCut ? "РОВНЫЙ СРЕЗ" : "ПРИРОДНАЯ ЯМА";
                     _basketModeText.text = $"Копание [ПКМ]: {modeName}";
+                }
+                else if (showBucket)
+                {
+                    _basketModeText.text = "[ЛКМ] Собрать в зоне  |  [ПКМ] Высыпать кучей";
                 }
             }
             if (_pickupFeedText != null)

@@ -9,6 +9,7 @@ namespace IndusBuilder.Building
 {
     public class BuildingPlacementSystem : MonoBehaviour
     {
+        public const float BucketScoopRadius = 1.65f;
         [SerializeField] private PlayerRigSwitcher _rig;
         [SerializeField] private GameObject _moldBrickPrefab;
         [SerializeField] private GameObject _moldBlockPrefab;
@@ -27,6 +28,7 @@ namespace IndusBuilder.Building
         private Material _ghostInvalidMat;
         private GameObject _digBoxGhost;
         private GameObject _digSphereGhost;
+        private GameObject _bucketScoopGhost;
         private GameObject _pieceGhost;
         private ItemType _pieceGhostType = ItemType.None;
         private float _yawOffset;
@@ -38,6 +40,9 @@ namespace IndusBuilder.Building
         public Material PlasteredMaterial => _plasteredClayMat;
         public Material FiredMaterial => _firedClayMat;
         public bool IsDigPreviewActive => (_digBoxGhost != null && _digBoxGhost.activeSelf) || (_digSphereGhost != null && _digSphereGhost.activeSelf);
+        public bool IsBucketPreviewActive => _bucketScoopGhost != null && _bucketScoopGhost.activeSelf;
+        public Vector3 BucketPreviewCenter => _bucketScoopGhost != null ? _bucketScoopGhost.transform.position : Vector3.zero;
+        public Color ValidGhostColor => _ghostValidMat != null ? _ghostValidMat.color : Color.clear;
         public bool HasValidPlacement => _hasValidPlacement;
         public void Configure(PlayerRigSwitcher rig, GameObject moldBrick, GameObject moldBlock, GameObject brick, GameObject wallBlock, GameObject slab, GameObject stairs, GameObject pillar, GameObject arch, Material rawClay, Material plastered, Material fired)
         {
@@ -64,26 +69,46 @@ namespace IndusBuilder.Building
             var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
             if (_ghostValidMat == null)
             {
-                _ghostValidMat = MakeGhostMat(sh, new Color(0.28f, 0.88f, 0.42f, 0.36f));
+                _ghostValidMat = MakeGhostMat(sh, new Color(0.36f, 0.78f, 0.98f, 0.18f));
             }
             if (_ghostInvalidMat == null)
             {
-                _ghostInvalidMat = MakeGhostMat(sh, new Color(0.92f, 0.25f, 0.22f, 0.38f));
+                _ghostInvalidMat = MakeGhostMat(sh, new Color(0.92f, 0.30f, 0.26f, 0.22f));
             }
         }
         private static Material MakeGhostMat(Shader sh, Color col)
         {
             var m = new Material(sh);
+            m.SetOverrideTag("RenderType", "Transparent");
             m.SetFloat("_Surface", 1f);
             m.SetFloat("_Blend", 0f);
+            m.SetFloat("_AlphaClip", 0f);
             m.SetFloat("_ZWrite", 0f);
             m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
             m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetInt("_SrcBlendAlpha", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetInt("_DstBlendAlpha", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.DisableKeyword("_ALPHATEST_ON");
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            m.renderQueue = 3100;
+            m.renderQueue = 3000;
             m.SetColor("_BaseColor", col);
             m.color = col;
             return m;
+        }
+        private void EnsureBucketGhost()
+        {
+            EnsureGhostMaterials();
+            if (_bucketScoopGhost == null)
+            {
+                _bucketScoopGhost = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                _bucketScoopGhost.name = "BucketScoopPreview";
+                var c = _bucketScoopGhost.GetComponent<Collider>();
+                if (c != null) Destroy(c);
+                var r = _bucketScoopGhost.GetComponent<Renderer>();
+                r.sharedMaterial = _ghostValidMat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _bucketScoopGhost.SetActive(false);
+            }
         }
         private void EnsureDigGhosts()
         {
@@ -142,14 +167,35 @@ namespace IndusBuilder.Building
         {
             ItemType item = player.ActiveItem;
             bool isDigTool = item == ItemType.BambooShovel || item == ItemType.DiggingStick;
+            bool isBucket = item == ItemType.ClayBucket;
             bool isBuild = ItemRegistry.IsPlaceableBuildItem(item);
-            if (!isDigTool && !isBuild)
+            if (!isDigTool && !isBucket && !isBuild)
             {
                 HideAllPreviews();
                 return;
             }
+            if (isBucket)
+            {
+                HideDigGhosts();
+                HidePieceGhost();
+                _hasValidPlacement = false;
+                if (!TryRaycastSkippingPickups(aimOrigin, aimDir, 5.2f, out RaycastHit bucketHit) || bucketHit.collider.GetComponentInParent<ClayMoldStation>() != null)
+                {
+                    HideBucketGhost();
+                    return;
+                }
+                EnsureBucketGhost();
+                _bucketScoopGhost.transform.position = bucketHit.point + Vector3.up * 0.10f;
+                Vector3 upN = bucketHit.normal.y > 0.35f ? bucketHit.normal : Vector3.up;
+                _bucketScoopGhost.transform.rotation = Quaternion.FromToRotation(Vector3.up, upN);
+                _bucketScoopGhost.transform.localScale = new Vector3(BucketScoopRadius * 2f, 0.14f, BucketScoopRadius * 2f);
+                _bucketScoopGhost.GetComponent<Renderer>().sharedMaterial = _ghostValidMat;
+                _bucketScoopGhost.SetActive(true);
+                return;
+            }
             if (isDigTool)
             {
+                HideBucketGhost();
                 HidePieceGhost();
                 _hasValidPlacement = false;
                 if (!TryRaycastSkippingPickups(aimOrigin, aimDir, 5.2f, out RaycastHit digHit) || digHit.collider.GetComponentInParent<VoxelChunk>() == null || player.VoxelWorld == null)
@@ -189,6 +235,7 @@ namespace IndusBuilder.Building
                 return;
             }
             HideDigGhosts();
+            HideBucketGhost();
             EnsurePieceGhost(item);
             if (_pieceGhost == null)
             {
@@ -318,6 +365,10 @@ namespace IndusBuilder.Building
             if (_digBoxGhost != null) _digBoxGhost.SetActive(false);
             if (_digSphereGhost != null) _digSphereGhost.SetActive(false);
         }
+        private void HideBucketGhost()
+        {
+            if (_bucketScoopGhost != null) _bucketScoopGhost.SetActive(false);
+        }
         private void HidePieceGhost()
         {
             if (_pieceGhost != null) _pieceGhost.SetActive(false);
@@ -343,6 +394,7 @@ namespace IndusBuilder.Building
         private void HideAllPreviews()
         {
             HideDigGhosts();
+            HideBucketGhost();
             HidePieceGhost();
             _hasValidPlacement = false;
         }

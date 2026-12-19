@@ -21,6 +21,7 @@ namespace IndusBuilder.Inventory
         private readonly ItemSlotData[] _main = new ItemSlotData[MainSize];
         private readonly ItemSlotData[] _equipment = new ItemSlotData[EquipSize];
         private readonly List<CraftQueueEntry> _craftQueue = new List<CraftQueueEntry>();
+        private IndusBuilder.Player.PlayerRigSwitcher _rig;
         private int _selectedHotbarIndex;
         private float _health = 100f;
         private float _hunger = 88f;
@@ -73,11 +74,13 @@ namespace IndusBuilder.Inventory
         }
         private void Awake()
         {
+            _rig = GetComponent<IndusBuilder.Player.PlayerRigSwitcher>();
             ItemRegistry.RegisterVisuals(_visuals);
             SeedStarterLoadout();
         }
         private void Update()
         {
+            if (_rig != null && _rig.ActiveMenu == IndusBuilder.Player.UiMenuMode.StartMenu) return;
             _hunger = Mathf.Max(15f, _hunger - Time.deltaTime * 0.04f);
             _thirst = Mathf.Max(15f, _thirst - Time.deltaTime * 0.055f);
             if (_craftQueue.Count > 0)
@@ -362,6 +365,15 @@ namespace IndusBuilder.Inventory
             }
             OnChanged?.Invoke();
             return true;
+        }
+        public void ResetForNewGame()
+        {
+            _craftQueue.Clear();
+            _health = 100f;
+            _hunger = 88f;
+            _thirst = 82f;
+            _jugWater = 0f;
+            SeedStarterLoadout();
         }
         public void HydrateAndHeal(float thirstAdd, float healthAdd)
         {

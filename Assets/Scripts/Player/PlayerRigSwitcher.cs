@@ -12,7 +12,8 @@ namespace IndusBuilder.Player
     {
         None = 0,
         Inventory = 1,
-        Crafting = 2
+        Crafting = 2,
+        StartMenu = 3
     }
     public class PlayerRigSwitcher : MonoBehaviour, IPlayerInteractor
     {
@@ -24,6 +25,7 @@ namespace IndusBuilder.Player
         [SerializeField] private DynamicPoolVolume _poolVolume;
         [SerializeField] private PlayerInventory _inventory;
         [SerializeField] private float _maxJugWater = 4.0f;
+        [SerializeField] private bool _openStartMenuOnLaunch = true;
         private readonly List<XRDisplaySubsystem> _xrDisplays = new List<XRDisplaySubsystem>();
         private PlayerToolType _activeTool = PlayerToolType.DiggingStick;
         private ClayBasketMode _basketMode = ClayBasketMode.AddClay;
@@ -68,6 +70,7 @@ namespace IndusBuilder.Player
         public CrosshairTone HoverTone { get; set; } = CrosshairTone.Neutral;
         public event System.Action<UiMenuMode> OnMenuModeChanged;
         public bool IsVRMode { get; private set; }
+        public bool HasStartedSession { get; private set; }
         public UiMenuMode ActiveMenu { get; private set; } = UiMenuMode.None;
         public bool IsPaused => ActiveMenu != UiMenuMode.None;
         public Transform HandAnchor => IsVRMode && _vrRig != null ? _vrRig.RightHand : (_desktopRig != null ? _desktopRig.HandAnchor : transform);
@@ -114,6 +117,14 @@ namespace IndusBuilder.Player
             }
             SelectHotbarSlot(0);
             SyncToolFromInventory();
+            if (_openStartMenuOnLaunch && !xrRunning)
+            {
+                SetMenuMode(UiMenuMode.StartMenu);
+            }
+            else
+            {
+                HasStartedSession = true;
+            }
         }
         public void ApplyRigMode(bool vrActive)
         {
@@ -184,6 +195,32 @@ namespace IndusBuilder.Player
         {
             SetMenuMode(paused ? UiMenuMode.Inventory : UiMenuMode.None);
         }
+        public void ResumeFromMenu()
+        {
+            HasStartedSession = true;
+            SetMenuMode(UiMenuMode.None);
+        }
+        public void StartNewWorld(int seed)
+        {
+            HasStartedSession = true;
+            if (_inventory != null) _inventory.ResetForNewGame();
+            ClearDynamicWorldObjects();
+            if (_voxelWorld != null) _voxelWorld.RegenerateWorld(seed);
+            ReturnToCamp();
+            SelectHotbarSlot(0);
+            SyncToolFromInventory();
+        }
+        private static void ClearDynamicWorldObjects()
+        {
+            var pieces = Object.FindObjectsByType<ClayBuildPiece>();
+            for (int i = 0; i < pieces.Length; i++) Destroy(pieces[i].gameObject);
+            var frames = Object.FindObjectsByType<StickFramePiece>();
+            for (int i = 0; i < frames.Length; i++) Destroy(frames[i].gameObject);
+            var molds = Object.FindObjectsByType<ClayMoldStation>();
+            for (int i = 0; i < molds.Length; i++) Destroy(molds[i].gameObject);
+            var pickups = Object.FindObjectsByType<WorldPickupItem>();
+            for (int i = 0; i < pickups.Length; i++) Destroy(pickups[i].gameObject);
+        }
         public void ReturnToCamp()
         {
             if (_desktopRig != null)
@@ -192,6 +229,7 @@ namespace IndusBuilder.Player
                 if (cc != null) cc.enabled = false;
                 _desktopRig.transform.position = new Vector3(0f, VoxelWorldManager.EvaluateTerrainHeight(0f, -6.5f) + 1.2f, -6.5f);
                 if (cc != null) cc.enabled = true;
+                _desktopRig.ResetMotion();
             }
             if (_vrRig != null)
             {
@@ -201,7 +239,7 @@ namespace IndusBuilder.Player
                 if (cc != null) cc.enabled = true;
             }
             if (_voxelWorld != null) _voxelWorld.ForceLoadAround(new Vector3(0f, 0f, -6.5f));
-            SetPaused(false);
+            SetMenuMode(UiMenuMode.None);
         }
         public bool TryGetAimPoint(out RaycastHit hit, float maxDistance)
         {

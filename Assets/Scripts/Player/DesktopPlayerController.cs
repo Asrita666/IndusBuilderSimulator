@@ -83,33 +83,49 @@ namespace IndusBuilder.Player
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
+        public void ResetMotion()
+        {
+            _verticalVelocity = 0f;
+            _horizVel = Vector3.zero;
+            _airTime = 0f;
+            _peakFallSpeed = 0f;
+            _jumpCooldownTimer = 0f;
+            _landingSlowTimer = 0f;
+            _landDip = 0f;
+            _landDipVel = 0f;
+            _pitch = 0f;
+        }
         private void Update()
         {
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             if (kb == null || mouse == null) return;
-            if (kb.tabKey.wasPressedThisFrame && _rig != null)
+            if (kb.tabKey.wasPressedThisFrame && _rig != null && _rig.ActiveMenu != UiMenuMode.StartMenu)
             {
                 _rig.SetMenuMode(_rig.ActiveMenu == UiMenuMode.Inventory ? UiMenuMode.None : UiMenuMode.Inventory);
                 return;
             }
-            if (kb.qKey.wasPressedThisFrame && _rig != null)
+            if (kb.qKey.wasPressedThisFrame && _rig != null && _rig.ActiveMenu != UiMenuMode.StartMenu)
             {
                 _rig.SetMenuMode(_rig.ActiveMenu == UiMenuMode.Crafting ? UiMenuMode.None : UiMenuMode.Crafting);
                 return;
             }
-            if (kb.escapeKey.wasPressedThisFrame && _rig != null && _rig.IsPaused)
+            if (kb.escapeKey.wasPressedThisFrame && _rig != null)
             {
-                _rig.SetMenuMode(UiMenuMode.None);
+                if (_rig.ActiveMenu == UiMenuMode.Inventory || _rig.ActiveMenu == UiMenuMode.Crafting)
+                {
+                    _rig.SetMenuMode(UiMenuMode.None);
+                    return;
+                }
+                if (_rig.ActiveMenu == UiMenuMode.StartMenu)
+                {
+                    if (_rig.HasStartedSession) _rig.SetMenuMode(UiMenuMode.None);
+                    return;
+                }
+                _rig.SetMenuMode(UiMenuMode.StartMenu);
                 return;
             }
             if (_rig != null && _rig.IsPaused) return;
-            if (kb.escapeKey.wasPressedThisFrame)
-            {
-                bool locked = Cursor.lockState == CursorLockMode.Locked;
-                Cursor.lockState = locked ? CursorLockMode.None : CursorLockMode.Locked;
-                Cursor.visible = locked;
-            }
             if (Cursor.lockState != CursorLockMode.Locked && mouse.leftButton.wasPressedThisFrame)
             {
                 Cursor.lockState = CursorLockMode.Locked;
