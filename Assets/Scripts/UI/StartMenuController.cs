@@ -38,6 +38,8 @@ namespace IndusBuilder.UI
         private static readonly string[] CrosshairLabels = { "Точка", "Крупный", "Скрыть" };
         private static readonly string[] TimeLabels = { "Утро 08:00", "День 11:00", "Вечер 17:00" };
         private static readonly float[] TimeHours = { 8.0f, 11.0f, 17.0f };
+        private static readonly string[] IslandSizeLabels = { "Малый (512м)", "Средний (1024м)", "Большой (1536м)", "Огромный (2048м)" };
+        private static readonly int[] IslandSizes = { 512, 1024, 1536, 2048 };
         [SerializeField] private PlayerRigSwitcher _player;
         [SerializeField] private VoxelWorldManager _voxelWorld;
         [SerializeField] private GameObject _menuRoot;
@@ -64,6 +66,9 @@ namespace IndusBuilder.UI
         [SerializeField] private Button _timePrevBtn;
         [SerializeField] private Button _timeNextBtn;
         [SerializeField] private TextMeshProUGUI _timeValueText;
+        [SerializeField] private Button _sizePrevBtn;
+        [SerializeField] private Button _sizeNextBtn;
+        [SerializeField] private TextMeshProUGUI _sizeValueText;
         [SerializeField] private Button _dayCycleToggleBtn;
         [SerializeField] private TextMeshProUGUI _dayCycleToggleText;
         [SerializeField] private GameObject _newGameWarning;
@@ -128,8 +133,21 @@ namespace IndusBuilder.UI
         private ConfirmKind _confirmKind = ConfirmKind.None;
         private UiMenuMode _lastMode = (UiMenuMode)(-1);
         private int _selectedTimeIdx = 1;
+        private int _selectedSizeIdx = 1;
         private bool _selectedDayCycle = true;
         private bool _syncingUi;
+        public int SelectedIslandSize => IslandSizes[Mathf.Clamp(_selectedSizeIdx, 0, IslandSizes.Length - 1)];
+        public void SelectIslandSizeIndex(int idx)
+        {
+            _selectedSizeIdx = Mathf.Clamp(idx, 0, IslandSizes.Length - 1);
+            RefreshNewGameUi();
+        }
+        public void ConfigureIslandSize(Button prevBtn, Button nextBtn, TextMeshProUGUI valTxt)
+        {
+            _sizePrevBtn = prevBtn;
+            _sizeNextBtn = nextBtn;
+            _sizeValueText = valTxt;
+        }
         public bool IsMenuVisible => _menuRoot != null && _menuRoot.activeSelf;
         public MenuSection ActiveSection => _activeSection;
         public SettingsTab ActiveSettingsTab => _activeSettingsTab;
@@ -286,6 +304,8 @@ namespace IndusBuilder.UI
             Rebind(_presetLakesBtn, () => SetSeedText("314159"));
             Rebind(_timePrevBtn, () => StepStartTime(-1));
             Rebind(_timeNextBtn, () => StepStartTime(1));
+            Rebind(_sizePrevBtn, () => StepIslandSize(-1));
+            Rebind(_sizeNextBtn, () => StepIslandSize(1));
             Rebind(_dayCycleToggleBtn, ToggleDayCycle);
             Rebind(_createWorldBtn, OnNewGameClicked);
             if (_settingsTabBtns != null)
@@ -352,7 +372,8 @@ namespace IndusBuilder.UI
             if (_statusText != null)
             {
                 int seed = VoxelWorldManager.ActiveWorldSeed;
-                _statusText.text = started ? $"ПАУЗА   •   Сид: {seed}" : $"ГЛАВНОЕ МЕНЮ   •   Сид: {seed}";
+                int sz = VoxelWorldManager.ActiveIslandSize;
+                _statusText.text = started ? $"ПАУЗА   •   Сид: {seed}   •   {sz}м" : $"ГЛАВНОЕ МЕНЮ   •   Сид: {seed}   •   {sz}м";
             }
             if (show)
             {
@@ -513,6 +534,11 @@ namespace IndusBuilder.UI
             _selectedTimeIdx = (_selectedTimeIdx + delta + TimeLabels.Length) % TimeLabels.Length;
             RefreshNewGameUi();
         }
+        private void StepIslandSize(int delta)
+        {
+            _selectedSizeIdx = (_selectedSizeIdx + delta + IslandSizeLabels.Length) % IslandSizeLabels.Length;
+            RefreshNewGameUi();
+        }
         private void ToggleDayCycle()
         {
             _selectedDayCycle = !_selectedDayCycle;
@@ -521,6 +547,7 @@ namespace IndusBuilder.UI
         private void RefreshNewGameUi()
         {
             if (_timeValueText != null) _timeValueText.text = TimeLabels[_selectedTimeIdx];
+            if (_sizeValueText != null) _sizeValueText.text = IslandSizeLabels[_selectedSizeIdx];
             if (_dayCycleToggleText != null) _dayCycleToggleText.text = _selectedDayCycle ? "Вкл" : "Выкл";
         }
         public void OnNewGameClicked()
@@ -529,7 +556,7 @@ namespace IndusBuilder.UI
             SetSeedText(seed.ToString());
             _activeSection = MenuSection.None;
             _confirmKind = ConfirmKind.None;
-            if (_player != null) _player.StartNewWorld(seed, TimeHours[_selectedTimeIdx], _selectedDayCycle);
+            if (_player != null) _player.StartNewWorld(seed, TimeHours[_selectedTimeIdx], _selectedDayCycle, IslandSizes[_selectedSizeIdx]);
         }
         public void OnReturnCampClicked()
         {

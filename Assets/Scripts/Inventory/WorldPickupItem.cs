@@ -16,6 +16,7 @@ namespace IndusBuilder.Inventory
         public ItemType Item => _item;
         public int Count => _count;
         public bool IsSettled => _isSettled;
+        public System.Action OnConsumed;
         private void Awake()
         {
             _spawnTime = Time.time;
@@ -126,7 +127,12 @@ namespace IndusBuilder.Inventory
             int remainder = inventory.AddItem(_item, _count);
             if (remainder == _count) return false;
             _count = remainder;
-            if (_count <= 0) Destroy(gameObject);
+            if (_count <= 0)
+            {
+                OnConsumed?.Invoke();
+                OnConsumed = null;
+                Destroy(gameObject);
+            }
             return true;
         }
         public string GetLabel()

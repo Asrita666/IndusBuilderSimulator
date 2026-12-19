@@ -61,6 +61,7 @@ namespace IndusBuilder.World
         public bool IsFallenTrunk => _state == TreeState.FallenTrunk;
         public bool HasNotch => _cutInitialized && _wedgeObj != null && _wedgeObj.activeSelf;
         public bool HasCutCap { get; private set; }
+        public System.Action OnConsumed;
         private void Awake()
         {
             _currentHealth = _maxHealth;
@@ -397,6 +398,9 @@ namespace IndusBuilder.World
             if (_currentHealth <= 0f)
             {
                 _state = TreeState.Falling;
+                OnConsumed?.Invoke();
+                OnConsumed = null;
+                transform.SetParent(null, true);
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayTreeFall(transform.position);
                 StartCoroutine(FallRoutine(flatDir));
                 return true;

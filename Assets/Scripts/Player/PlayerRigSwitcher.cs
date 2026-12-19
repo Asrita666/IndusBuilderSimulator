@@ -227,12 +227,12 @@ namespace IndusBuilder.Player
             if (firstStart && _desktopRig != null) _desktopRig.ResetMotion();
             SetMenuMode(UiMenuMode.None);
         }
-        public void StartNewWorld(int seed, float startHour = 10.5f, bool advanceDayCycle = true)
+        public void StartNewWorld(int seed, float startHour = 10.5f, bool advanceDayCycle = true, int islandSize = 1024)
         {
             HasStartedSession = true;
             if (_inventory != null) _inventory.ResetForNewGame();
             ClearDynamicWorldObjects();
-            if (_voxelWorld != null) _voxelWorld.RegenerateWorld(seed);
+            if (_voxelWorld != null) _voxelWorld.RegenerateWorld(seed, islandSize);
             if (_atmosphere == null) _atmosphere = Object.FindAnyObjectByType<DayNightAtmosphere>();
             if (_atmosphere != null) _atmosphere.SetTimeConfig(startHour, advanceDayCycle);
             ReturnToCamp();
@@ -249,14 +249,25 @@ namespace IndusBuilder.Player
             for (int i = 0; i < molds.Length; i++) Destroy(molds[i].gameObject);
             var pickups = Object.FindObjectsByType<WorldPickupItem>();
             for (int i = 0; i < pickups.Length; i++) Destroy(pickups[i].gameObject);
+            var trees = Object.FindObjectsByType<IndusBuilder.World.HarvestableTree>();
+            for (int i = 0; i < trees.Length; i++)
+            {
+                if (trees[i].transform.parent == null) Destroy(trees[i].gameObject);
+            }
+            var allTr = Object.FindObjectsByType<Transform>();
+            for (int i = 0; i < allTr.Length; i++)
+            {
+                if (allTr[i] != null && allTr[i].name.EndsWith("_Stump")) Destroy(allTr[i].gameObject);
+            }
         }
         public void ReturnToCamp()
         {
+            Vector3 campPos = new Vector3(0f, VoxelWorldManager.EvaluateTerrainHeight(0f, -6.5f) + 1.2f, -6.5f);
             if (_desktopRig != null)
             {
                 var cc = _desktopRig.GetComponent<CharacterController>();
                 if (cc != null) cc.enabled = false;
-                _desktopRig.transform.position = new Vector3(0f, VoxelWorldManager.EvaluateTerrainHeight(0f, -6.5f) + 1.2f, -6.5f);
+                _desktopRig.transform.position = campPos;
                 if (cc != null) cc.enabled = true;
                 _desktopRig.ResetMotion();
             }
@@ -264,10 +275,12 @@ namespace IndusBuilder.Player
             {
                 var cc = _vrRig.GetComponent<CharacterController>();
                 if (cc != null) cc.enabled = false;
-                _vrRig.transform.position = new Vector3(0f, VoxelWorldManager.EvaluateTerrainHeight(0f, -6.5f) + 1.2f, -6.5f);
+                _vrRig.transform.position = campPos;
                 if (cc != null) cc.enabled = true;
             }
-            if (_voxelWorld != null) _voxelWorld.ForceLoadAround(new Vector3(0f, 0f, -6.5f));
+            if (_voxelWorld != null) _voxelWorld.ForceLoadAround(campPos);
+            var veg = Object.FindAnyObjectByType<IndusBuilder.World.ProceduralVegetationSpawner>();
+            if (veg != null) veg.ForceStreamAround(campPos, 3);
             SetMenuMode(UiMenuMode.None);
         }
         public bool TryGetAimPoint(out RaycastHit hit, float maxDistance)

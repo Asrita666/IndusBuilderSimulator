@@ -22,6 +22,7 @@ namespace IndusBuilder.World
         public ResourceNodeKind Kind => _kind;
         public float CurrentHealth => _currentHealth;
         public float MaxHealth => _maxHealth;
+        public System.Action OnConsumed;
         public string DisplayName => _kind switch
         {
             ResourceNodeKind.Boulder => "Каменный валун",
@@ -132,6 +133,8 @@ namespace IndusBuilder.World
                         WorldPickupItem.SpawnDrop(ItemType.PalmLeaf, 1, basePos + Vector3.up * 0.1f, Vector3.up * 1.3f + Random.insideUnitSphere * 0.6f);
                     }
                 }
+                OnConsumed?.Invoke();
+                OnConsumed = null;
                 Destroy(gameObject);
             }
             return true;

@@ -41,12 +41,14 @@ namespace IndusBuilder.VoxelWorld
             }
         }
         [SerializeField] private int _worldSeed = 42069;
+        [SerializeField] private int _islandSize = 1024;
         [SerializeField] private int _streamRadiusChunks = 6;
         [SerializeField] private int _verticalChunksPerColumn = 4;
         [SerializeField] private Material _terrainMaterial;
         [SerializeField] private Material _distantTerrainMaterial;
         [SerializeField] private Transform _streamAnchor;
         private static int _activeSeed = int.MinValue;
+        private static int _activeIslandSize = 1024;
         private static float _offX;
         private static float _offZ;
         private static float _riverBaseZ = 10.5f;
@@ -66,6 +68,8 @@ namespace IndusBuilder.VoxelWorld
         private NativeArray<int> _edgeTable;
         private NativeArray<int> _triTable;
         private Vector3Int _currentAnchorChunk = new Vector3Int(int.MinValue, 0, int.MinValue);
+        private Vector2 _lastSkirtCenter = new Vector2(99999f, 99999f);
+        private Transform _waterPlane;
         private bool _initialized;
         public event Action<Vector3, float> OnTerrainModified;
         public event Action<int> OnWorldRegenerated;
@@ -77,6 +81,15 @@ namespace IndusBuilder.VoxelWorld
                 return _activeSeed;
             }
         }
+        public static int ActiveIslandSize
+        {
+            get
+            {
+                if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+                return _activeIslandSize;
+            }
+        }
+        public static float ActiveIslandRadius => ActiveIslandSize * 0.5f;
         public static Vector2 ClayQuarryCenter
         {
             get
@@ -91,6 +104,8 @@ namespace IndusBuilder.VoxelWorld
             return _lakes;
         }
         public int WorldSeed => _worldSeed;
+        public int IslandSize => _islandSize;
+        public Vector2 LastSkirtCenter => _lastSkirtCenter;
         public Material TerrainMaterial
         {
             get => _terrainMaterial;
@@ -106,16 +121,18 @@ namespace IndusBuilder.VoxelWorld
             return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(edge0, edge1, x));
         }
         public int StreamRadiusChunks => _streamRadiusChunks;
-        public static void EnsureSeedData(int seed)
+        public static void EnsureSeedData(int seed, int islandSize = -1)
         {
-            if (_activeSeed == seed && _lakes != null && _lakes.Length > 0) return;
+            int targetSize = islandSize > 0 ? Mathf.Clamp(islandSize, 384, 2560) : (_activeIslandSize > 0 ? _activeIslandSize : 1024);
+            if (_activeSeed == seed && _activeIslandSize == targetSize && _lakes != null && _lakes.Length > 0) return;
             _activeSeed = seed;
+            _activeIslandSize = targetSize;
             var rng = new System.Random(seed);
             _offX = (float)(rng.NextDouble() * 400.0 - 200.0);
             _offZ = (float)(rng.NextDouble() * 400.0 - 200.0);
             _riverBaseZ = 8.5f + (float)rng.NextDouble() * 5.0f;
             _riverAmp = 3.2f + (float)rng.NextDouble() * 3.8f;
-            _riverFreq = 0.055f + (float)rng.NextDouble() * 0.042f;
+            _riverFreq = 0.048f + (float)rng.NextDouble() * 0.036f;
             _riverPhase = (float)(rng.NextDouble() * Mathf.PI * 2.0);
             _riverPhase2 = (float)(rng.NextDouble() * Mathf.PI * 2.0);
             _riverWidthBase = 4.6f + (float)rng.NextDouble() * 2.6f;
@@ -124,17 +141,16 @@ namespace IndusBuilder.VoxelWorld
             _quarryCenter = SpawnCenter + new Vector2(Mathf.Cos(qAng) * qDist, Mathf.Sin(qAng) * qDist * 0.55f);
             float rAng = (float)(Mathf.PI * 0.65 + rng.NextDouble() * Mathf.PI * 0.5);
             _rockyCenter = new Vector2(Mathf.Cos(rAng) * 26.0f, 18.0f + Mathf.Sin(rAng) * 14.0f);
-            int lakeCount = 4 + rng.Next(2);
+            int lakeCount = Mathf.Clamp(_activeIslandSize / 150, 4, 14);
             _lakes = new LakeSpec[lakeCount];
+            float islandR = _activeIslandSize * 0.5f;
             for (int i = 0; i < lakeCount; i++)
             {
                 if (i == 0)
                 {
                     float side = rng.NextDouble() < 0.5 ? -1f : 1f;
-                    float ang = side * (0.52f + (float)rng.NextDouble() * 0.65f) - Mathf.PI * 0.5f;
-                    if (side < 0f) ang = Mathf.PI + (float)(rng.NextDouble() * 0.9 - 0.45);
-                    else ang = (float)(rng.NextDouble() * 0.85 - 0.45);
-                    float d = 26.0f + (float)rng.NextDouble() * 9.0f;
+                    float ang = side < 0f ? Mathf.PI + (float)(rng.NextDouble() * 0.9 - 0.45) : (float)(rng.NextDouble() * 0.85 - 0.45);
+                    float d = 26.0f + (float)rng.NextDouble() * 10.0f;
                     float rad = 11.5f + (float)rng.NextDouble() * 4.5f;
                     Vector2 c = SpawnCenter + new Vector2(Mathf.Cos(ang) * d, Mathf.Sin(ang) * d);
                     if (Mathf.Abs(c.y - _riverBaseZ) < 6.0f) c.y = _riverBaseZ - 14.0f;
@@ -144,37 +160,41 @@ namespace IndusBuilder.VoxelWorld
                 else
                 {
                     float ang = (i / (float)lakeCount) * Mathf.PI * 2.0f + (float)(rng.NextDouble() * 0.7 - 0.35);
-                    float d = 42.0f + (float)rng.NextDouble() * 42.0f;
-                    float rad = 11.0f + (float)rng.NextDouble() * 9.0f;
+                    float d = Mathf.Lerp(islandR * 0.22f, islandR * 0.64f, (float)rng.NextDouble());
+                    float rad = 12.0f + (float)rng.NextDouble() * 12.0f;
                     Vector2 c = new Vector2(Mathf.Cos(ang) * d, Mathf.Sin(ang) * d);
-                    if (Vector2.Distance(c, SpawnCenter) < rad + 12.0f) c += (c - SpawnCenter).normalized * 14.0f;
-                    if (Vector2.Distance(c, _quarryCenter) < rad + 8.0f) c += (c - _quarryCenter).normalized * 10.0f;
-                    _lakes[i] = new LakeSpec { Center = c, Radius = rad, Depth = 1.80f + (float)rng.NextDouble() * 1.0f };
+                    if (Vector2.Distance(c, SpawnCenter) < rad + 18.0f) c += (c - SpawnCenter).normalized * 20.0f;
+                    if (Vector2.Distance(c, _quarryCenter) < rad + 10.0f) c += (c - _quarryCenter).normalized * 12.0f;
+                    _lakes[i] = new LakeSpec { Center = c, Radius = rad, Depth = 1.85f + (float)rng.NextDouble() * 1.1f };
                 }
             }
         }
-        public void ConfigureWorldSeed(int seed)
+        public void ConfigureWorldSeed(int seed, int islandSize = -1)
         {
             _worldSeed = seed;
-            EnsureSeedData(seed);
+            if (islandSize > 0) _islandSize = Mathf.Clamp(islandSize, 384, 2560);
+            EnsureSeedData(_worldSeed, _islandSize);
         }
-        public void RegenerateWorld(int newSeed)
+        public void RegenerateWorld(int newSeed, int islandSize = -1)
         {
             _worldSeed = newSeed;
+            if (islandSize > 0) _islandSize = Mathf.Clamp(islandSize, 384, 2560);
             _activeSeed = int.MinValue;
-            EnsureSeedData(newSeed);
+            _lastSkirtCenter = new Vector2(99999f, 99999f);
+            EnsureSeedData(_worldSeed, _islandSize);
             DisposeWorld();
             InitializeWorld();
-            RebuildDistantTerrainMesh();
-            var waterGo = GameObject.Find("WorldWaterPlane");
-            if (waterGo != null)
-            {
-                Vector3 wp = waterGo.transform.position;
-                waterGo.transform.position = new Vector3(wp.x, WaterLevelY, wp.z);
-            }
+            Vector3 spawnPos = new Vector3(SpawnCenter.x, 0f, SpawnCenter.y);
+            RebuildDistantTerrainMesh(spawnPos);
+            SyncWaterPlane(spawnPos);
             OnWorldRegenerated?.Invoke(_worldSeed);
         }
         public void RebuildDistantTerrainMesh()
+        {
+            Vector3 center = _streamAnchor != null ? _streamAnchor.position : new Vector3(SpawnCenter.x, 0f, SpawnCenter.y);
+            RebuildDistantTerrainMesh(center);
+        }
+        public void RebuildDistantTerrainMesh(Vector3 centerPos)
         {
             var legacy = GameObject.Find("SurroundingJungleTerrain");
             if (legacy != null)
@@ -201,8 +221,11 @@ namespace IndusBuilder.VoxelWorld
                 _distantTerrainMaterial.SetFloat("_UseVoxelClip", 1f);
                 mr.sharedMaterial = _distantTerrainMaterial;
             }
-            int segs = 196;
-            float size = 280f;
+            float cx = Mathf.Round(centerPos.x / 16f) * 16f;
+            float cz = Mathf.Round(centerPos.z / 16f) * 16f;
+            _lastSkirtCenter = new Vector2(cx, cz);
+            int segs = 160;
+            float size = 384f;
             float half = size * 0.5f;
             int vCount = (segs + 1) * (segs + 1);
             var verts = new Vector3[vCount];
@@ -213,8 +236,8 @@ namespace IndusBuilder.VoxelWorld
             {
                 for (int x = 0; x <= segs; x++)
                 {
-                    float wx = -half + (x / (float)segs) * size;
-                    float wz = -half + (z / (float)segs) * size;
+                    float wx = cx - half + (x / (float)segs) * size;
+                    float wz = cz - half + (z / (float)segs) * size;
                     float wy = EvaluateTerrainHeight(wx, wz) - 0.03f;
                     int idx = z * (segs + 1) + x;
                     verts[idx] = new Vector3(wx, wy, wz);
@@ -254,6 +277,25 @@ namespace IndusBuilder.VoxelWorld
             else if (mf.sharedMesh != null) Destroy(mf.sharedMesh);
             mf.sharedMesh = mesh;
         }
+        private void SyncWaterPlane(Vector3 anchorPos)
+        {
+            if (_waterPlane == null)
+            {
+                var waterGo = GameObject.Find("WorldWaterPlane");
+                if (waterGo != null) _waterPlane = waterGo.transform;
+            }
+            if (_waterPlane == null) return;
+            float wx = Mathf.Round(anchorPos.x / 32f) * 32f;
+            float wz = Mathf.Round(anchorPos.z / 32f) * 32f;
+            _waterPlane.position = new Vector3(wx, WaterLevelY, wz);
+            var mr = _waterPlane.GetComponent<MeshRenderer>();
+            if (mr != null && mr.bounds.size.x < 700f)
+            {
+                Vector3 ls = _waterPlane.localScale;
+                float mult = 900f / Mathf.Max(1f, mr.bounds.size.x);
+                _waterPlane.localScale = new Vector3(ls.x * mult, ls.y, ls.z * mult);
+            }
+        }
         public void SetStreamAnchor(Transform anchor)
         {
             _streamAnchor = anchor;
@@ -279,7 +321,7 @@ namespace IndusBuilder.VoxelWorld
         }
         private void OnEnable()
         {
-            EnsureSeedData(_worldSeed);
+            EnsureSeedData(_worldSeed, _islandSize);
             InitializeWorld();
         }
         private void OnDisable()
@@ -310,7 +352,7 @@ namespace IndusBuilder.VoxelWorld
         public void InitializeWorld()
         {
             if (_initialized) return;
-            EnsureSeedData(_worldSeed);
+            EnsureSeedData(_worldSeed, _islandSize);
             var legacy = GameObject.Find("SurroundingJungleTerrain");
             if (legacy != null)
             {
@@ -339,7 +381,13 @@ namespace IndusBuilder.VoxelWorld
             if (!Application.isPlaying) return;
             if (_streamAnchor == null && Camera.main != null) _streamAnchor = Camera.main.transform;
             Vector3 anchorPos = _streamAnchor != null ? _streamAnchor.position : Vector3.zero;
-            UpdateStreaming(anchorPos, 2);
+            UpdateStreaming(anchorPos, 4);
+            SyncWaterPlane(anchorPos);
+            Vector2 p2 = new Vector2(anchorPos.x, anchorPos.z);
+            if ((p2 - _lastSkirtCenter).sqrMagnitude > 48f * 48f)
+            {
+                RebuildDistantTerrainMesh(anchorPos);
+            }
         }
         public void ForceLoadAround(Vector3 anchorPos)
         {
@@ -365,9 +413,11 @@ namespace IndusBuilder.VoxelWorld
                     int cz = acz + dz;
                     float colCenterX = (cx + 0.5f) * chunkWorld;
                     float colCenterZ = (cz + 0.5f) * chunkWorld;
-                    float minH = EstimateColumnMinHeight(colCenterX, colCenterZ, chunkWorld);
-                    int baseCy = Mathf.FloorToInt((minH - 4.4f) / chunkWorld);
-                    for (int dy = 0; dy < _verticalChunksPerColumn; dy++)
+                    EstimateColumnHeightRange(colCenterX, colCenterZ, chunkWorld, out float minH, out float maxH);
+                    int baseCy = Mathf.FloorToInt((minH - 3.6f) / chunkWorld);
+                    int topCy = Mathf.FloorToInt((maxH + 1.8f) / chunkWorld);
+                    int vCount = Mathf.Clamp(topCy - baseCy + 1, _verticalChunksPerColumn, 6);
+                    for (int dy = 0; dy < vCount; dy++)
                     {
                         var coord = new Vector3Int(cx, baseCy + dy, cz);
                         if (!_chunks.ContainsKey(coord)) _neededCoords.Add(coord);
@@ -402,13 +452,19 @@ namespace IndusBuilder.VoxelWorld
                         int cz = acz + dz;
                         float colCenterX = (cx + 0.5f) * chunkWorld;
                         float colCenterZ = (cz + 0.5f) * chunkWorld;
-                        float minH = EstimateColumnMinHeight(colCenterX, colCenterZ, chunkWorld);
-                        int baseCy = Mathf.FloorToInt((minH - 4.4f) / chunkWorld);
-                        if (!_chunks.ContainsKey(new Vector3Int(cx, baseCy, cz)) || !_chunks.ContainsKey(new Vector3Int(cx, baseCy + 1, cz)))
+                        EstimateColumnHeightRange(colCenterX, colCenterZ, chunkWorld, out float minH, out float maxH);
+                        int baseCy = Mathf.FloorToInt((minH - 3.6f) / chunkWorld);
+                        int topCy = Mathf.FloorToInt((maxH + 1.8f) / chunkWorld);
+                        int vCount = Mathf.Clamp(topCy - baseCy + 1, _verticalChunksPerColumn, 6);
+                        for (int dy = 0; dy < vCount; dy++)
                         {
-                            allPresent = false;
-                            break;
+                            if (!_chunks.ContainsKey(new Vector3Int(cx, baseCy + dy, cz)))
+                            {
+                                allPresent = false;
+                                break;
+                            }
                         }
+                        if (!allPresent) break;
                     }
                 }
                 if (allPresent)
@@ -478,15 +534,20 @@ namespace IndusBuilder.VoxelWorld
             chunk.RebuildMesh();
             _chunks[coord] = chunk;
         }
-        private static float EstimateColumnMinHeight(float cx, float cz, float chunkWorld)
+        private static void EstimateColumnHeightRange(float cx, float cz, float chunkWorld, out float minH, out float maxH)
         {
             float h = chunkWorld * 0.5f;
-            float m = EvaluateTerrainHeight(cx, cz);
-            m = Mathf.Min(m, EvaluateTerrainHeight(cx - h, cz - h));
-            m = Mathf.Min(m, EvaluateTerrainHeight(cx + h, cz - h));
-            m = Mathf.Min(m, EvaluateTerrainHeight(cx - h, cz + h));
-            m = Mathf.Min(m, EvaluateTerrainHeight(cx + h, cz + h));
-            return m;
+            minH = float.MaxValue;
+            maxH = float.MinValue;
+            for (int iz = -1; iz <= 1; iz++)
+            {
+                for (int ix = -1; ix <= 1; ix++)
+                {
+                    float y = EvaluateTerrainHeight(cx + ix * h, cz + iz * h);
+                    if (y < minH) minH = y;
+                    if (y > maxH) maxH = y;
+                }
+            }
         }
         private void PopulateChunk(VoxelChunk chunk)
         {
@@ -548,6 +609,22 @@ namespace IndusBuilder.VoxelWorld
             float w = _riverWidthBase + Mathf.Sin(x * 0.09f + _riverPhase2) * 1.45f;
             return Mathf.Clamp(w, 4.5f, 8.5f) * 0.5f;
         }
+        public static float EvaluateIslandMask(float x, float z)
+        {
+            if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            float islandR = ActiveIslandRadius;
+            float ang = Mathf.Atan2(z, x);
+            float coastWarp = (Mathf.PerlinNoise(Mathf.Cos(ang) * 1.35f + _offX * 0.04f, Mathf.Sin(ang) * 1.35f + _offZ * 0.04f) - 0.5f) * 0.26f
+                            + (Mathf.PerlinNoise(x * 0.006f + _offX, z * 0.006f + _offZ) - 0.5f) * 0.14f;
+            float effectiveR = islandR * (0.88f + coastWarp);
+            float rNorm = Mathf.Sqrt(x * x + z * z) / Mathf.Max(96f, effectiveR);
+            return 1.0f - SmoothStep01(0.66f, 1.00f, rNorm);
+        }
+        public static bool IsBambooBiome(float x, float z)
+        {
+            if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            return Mathf.PerlinNoise(x * 0.014f + _offX - 27.5f, z * 0.014f + _offZ + 51.2f) > 0.57f;
+        }
         public static bool IsUnderwater(float x, float z)
         {
             return EvaluateTerrainHeight(x, z) < WaterLevelY - 0.05f;
@@ -555,9 +632,9 @@ namespace IndusBuilder.VoxelWorld
         public static bool IsSandyZone(float x, float z)
         {
             float h = EvaluateTerrainHeight(x, z);
-            if (h < WaterLevelY + 0.65f) return true;
+            if (h < WaterLevelY + 0.85f) return true;
             if (_activeSeed == int.MinValue) EnsureSeedData(42069);
-            float n = Mathf.PerlinNoise(x * 0.065f + _offX + 13.7f, z * 0.065f + _offZ + 5.3f);
+            float n = Mathf.PerlinNoise(x * 0.045f + _offX + 13.7f, z * 0.045f + _offZ + 5.3f);
             return n > 0.78f && !IsClayQuarryZone(x, z);
         }
         public static bool IsClayQuarryZone(float x, float z)
@@ -565,59 +642,64 @@ namespace IndusBuilder.VoxelWorld
             if (_activeSeed == int.MinValue) EnsureSeedData(42069);
             float dx = (x - _quarryCenter.x) / 6.8f;
             float dz = (z - _quarryCenter.y) / 6.0f;
-            return dx * dx + dz * dz < 1.0f;
+            if (dx * dx + dz * dz < 1.0f) return true;
+            return EvaluateIslandMask(x, z) > 0.38f && Mathf.PerlinNoise(x * 0.016f + _offX + 41.3f, z * 0.016f + _offZ - 19.7f) > 0.72f;
         }
         public static bool IsRockyRidgeZone(float x, float z)
         {
             if (_activeSeed == int.MinValue) EnsureSeedData(42069);
             if (Vector2.Distance(new Vector2(x, z), SpawnCenter) < 22.0f) return false;
-            if (z > 36.0f && Mathf.PerlinNoise(x * 0.08f + _offX + 3.2f, z * 0.08f + _offZ + 1.9f) > 0.52f) return true;
-            return Vector2.Distance(new Vector2(x, z), _rockyCenter) < 5.0f;
+            if (Vector2.Distance(new Vector2(x, z), _rockyCenter) < 5.0f) return true;
+            return EvaluateIslandMask(x, z) > 0.30f && Mathf.PerlinNoise(x * 0.015f + _offX + 73.1f, z * 0.015f + _offZ + 29.4f) > 0.71f;
         }
         public static float EvaluateTerrainHeight(float x, float z)
         {
             if (_activeSeed == int.MinValue) EnsureSeedData(42069);
             float distFromSpawn = Vector2.Distance(new Vector2(x, z), SpawnCenter);
             float spawnFlat = 1.0f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(6.0f, 16.0f, distFromSpawn));
-            float rolling = Mathf.PerlinNoise(x * 0.022f + _offX, z * 0.022f + _offZ) * 4.8f
-                          + (Mathf.PerlinNoise(x * 0.062f + _offX * 0.7f, z * 0.062f + _offZ * 0.7f) - 0.5f) * 1.9f;
-            float edgeDist = Mathf.Sqrt(x * x + z * z);
-            float rimHills = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(58f, 122f, edgeDist)) * 6.2f;
+            float macro = Mathf.PerlinNoise(x * 0.0075f + _offX * 0.4f, z * 0.0075f + _offZ * 0.4f) * 6.4f;
+            float rolling = Mathf.PerlinNoise(x * 0.022f + _offX, z * 0.022f + _offZ) * 3.8f
+                          + (Mathf.PerlinNoise(x * 0.062f + _offX * 0.7f, z * 0.062f + _offZ * 0.7f) - 0.5f) * 1.7f;
             float micro = (Mathf.PerlinNoise(x * 0.16f + _offX + 2.5f, z * 0.16f + _offZ + 6.1f) - 0.5f) * 0.28f;
-            float landH = 1.55f + rolling * 0.78f + rimHills + micro * (1f - spawnFlat * 0.65f);
-            landH = Mathf.Lerp(landH, 1.72f, spawnFlat * 0.85f);
+            float inlandH = 1.15f + macro * 0.65f + rolling * 0.68f + micro * (1f - spawnFlat * 0.65f);
+            inlandH = Mathf.Lerp(inlandH, 1.75f, spawnFlat * 0.85f);
             float qdx = (x - _quarryCenter.x) / 6.8f;
             float qdz = (z - _quarryCenter.y) / 6.0f;
             float qd2 = qdx * qdx + qdz * qdz;
             if (qd2 < 1.25f)
             {
                 float qBlend = 1f - SmoothStep01(0f, 1.25f, qd2);
-                landH = Mathf.Lerp(landH, 1.25f, qBlend * 0.75f);
+                inlandH = Mathf.Lerp(inlandH, 1.25f, qBlend * 0.75f);
             }
-            float waterCut = 0f;
+            float mask = EvaluateIslandMask(x, z);
+            float rNorm = Mathf.Sqrt(x * x + z * z) / Mathf.Max(96f, ActiveIslandRadius);
+            float oceanFloor = -2.4f - SmoothStep01(0.95f, 1.35f, rNorm) * 2.0f;
+            float landH = Mathf.Lerp(oceanFloor, inlandH, mask);
             float rDist = Mathf.Abs(z - EvaluateCreekCenterZ(x));
             float rHalf = EvaluateRiverHalfWidth(x);
             float rBank = rHalf + 4.8f;
-            if (rDist < rBank)
+            if (rDist < rBank && mask > 0.12f)
             {
                 float bt = 1f - SmoothStep01(rHalf * 0.45f, rBank, rDist);
                 float targetBed = WaterLevelY - 1.35f;
-                waterCut = Mathf.Max(waterCut, bt);
-                landH = Mathf.Lerp(landH, targetBed, bt);
+                landH = Mathf.Lerp(landH, targetBed, bt * mask);
             }
-            for (int i = 0; i < _lakes.Length; i++)
+            if (mask > 0.35f)
             {
-                var lk = _lakes[i];
-                float dx = x - lk.Center.x;
-                float dz = z - lk.Center.y;
-                float wobble = 1.0f + (Mathf.PerlinNoise(x * 0.09f + i * 17.3f + _offX, z * 0.09f - i * 11.7f + _offZ) - 0.5f) * 0.34f;
-                float d = Mathf.Sqrt(dx * dx + dz * dz) / wobble;
-                float outer = lk.Radius + 6.5f;
-                if (d < outer)
+                for (int i = 0; i < _lakes.Length; i++)
                 {
-                    float lt = 1f - SmoothStep01(lk.Radius * 0.35f, outer, d);
-                    float lakeBed = WaterLevelY - lk.Depth;
-                    landH = Mathf.Lerp(landH, lakeBed, lt);
+                    var lk = _lakes[i];
+                    float dx = x - lk.Center.x;
+                    float dz = z - lk.Center.y;
+                    float wobble = 1.0f + (Mathf.PerlinNoise(x * 0.09f + i * 17.3f + _offX, z * 0.09f - i * 11.7f + _offZ) - 0.5f) * 0.34f;
+                    float d = Mathf.Sqrt(dx * dx + dz * dz) / wobble;
+                    float outer = lk.Radius + 6.5f;
+                    if (d < outer)
+                    {
+                        float lt = 1f - SmoothStep01(lk.Radius * 0.35f, outer, d);
+                        float lakeBed = WaterLevelY - lk.Depth;
+                        landH = Mathf.Lerp(landH, lakeBed, lt);
+                    }
                 }
             }
             if (distFromSpawn < 8.5f)
@@ -625,7 +707,7 @@ namespace IndusBuilder.VoxelWorld
                 float safeKeep = 1f - SmoothStep01(4.5f, 8.5f, distFromSpawn);
                 landH = Mathf.Max(landH, Mathf.Lerp(landH, 1.55f, safeKeep));
             }
-            return Mathf.Clamp(landH, -3.2f, 12.2f);
+            return Mathf.Clamp(landH, -4.4f, 12.2f);
         }
         public static float EvaluateValleyHeight(float x, float z)
         {
