@@ -473,6 +473,14 @@ namespace IndusBuilder.Player
                     _rig.ContextHint = _rig.HoverLabel;
                     return;
                 }
+                var door = hit.collider.GetComponentInParent<InteractiveDoorPiece>();
+                if (door != null)
+                {
+                    _rig.HoverLabel = door.GetPromptText();
+                    _rig.HoverTone = CrosshairTone.Interact;
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
                 var mold = hit.collider.GetComponentInParent<ClayMoldStation>();
                 if (mold != null)
                 {

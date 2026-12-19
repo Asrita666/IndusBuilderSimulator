@@ -109,7 +109,9 @@ namespace IndusBuilder.UI
         [SerializeField] private Button _craftCloseBtn;
         [SerializeField] private Button _invCloseBtn;
         [SerializeField] private TextMeshProUGUI _craftHeaderCountText;
+        [SerializeField] private TextMeshProUGUI _biomeLabelText;
         private readonly List<string> _feedLines = new List<string>();
+        private float _biomeUpdateTimer;
         private static readonly string[] CategoryFilter = { "", "Инструменты", "Стройка", "Одежда" };
         private float _feedTimer;
         private int _selectedContainer = -1;
@@ -139,6 +141,10 @@ namespace IndusBuilder.UI
         public void SetTopControlsHint(GameObject go)
         {
             _topControlsHint = go;
+        }
+        public void SetBiomeLabelText(TextMeshProUGUI txt)
+        {
+            _biomeLabelText = txt;
         }
         public void ApplyHudSettings(bool showTopHints, int crosshairMode)
         {
@@ -475,6 +481,22 @@ namespace IndusBuilder.UI
                     if (_feedTimer <= 0f) _feedLines.Clear();
                 }
                 _pickupFeedText.text = _feedLines.Count > 0 ? string.Join("\n", _feedLines) : string.Empty;
+            }
+            if (_biomeLabelText != null)
+            {
+                _biomeLabelText.gameObject.SetActive(!anyMenu);
+                if (!anyMenu)
+                {
+                    _biomeUpdateTimer -= Time.deltaTime;
+                    if (_biomeUpdateTimer <= 0f)
+                    {
+                        _biomeUpdateTimer = 0.35f;
+                        var cam = Camera.main;
+                        Vector3 p = cam != null ? cam.transform.position : transform.position;
+                        var b = VoxelWorldManager.GetBiomeAt(p.x, p.z);
+                        _biomeLabelText.text = VoxelWorldManager.GetBiomeLabelRu(b);
+                    }
+                }
             }
         }
         private void UpdateBars()

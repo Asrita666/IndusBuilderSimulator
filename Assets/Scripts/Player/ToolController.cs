@@ -871,6 +871,8 @@ namespace IndusBuilder.Player
                 }
                 var station = hit.collider.GetComponentInParent<CampStationPiece>();
                 if (station != null) return station.Interact(player);
+                var door = hit.collider.GetComponentInParent<InteractiveDoorPiece>();
+                if (door != null) return door.ToggleDoor();
                 var mold = hit.collider.GetComponentInParent<ClayMoldStation>();
                 if (mold != null) return mold.Interact(player);
             }
@@ -978,6 +980,12 @@ namespace IndusBuilder.Player
             if (station != null)
             {
                 station.Dismantle(player);
+                return true;
+            }
+            var door = hit.collider.GetComponentInParent<InteractiveDoorPiece>();
+            if (door != null)
+            {
+                door.Dismantle(player);
                 return true;
             }
             var mold = hit.collider.GetComponentInParent<ClayMoldStation>();

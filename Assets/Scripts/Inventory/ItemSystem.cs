@@ -55,7 +55,11 @@ namespace IndusBuilder.Inventory
         Workbench = 46,
         Campfire = 47,
         ClayKiln = 48,
-        StorageChest = 49
+        StorageChest = 49,
+        ThatchRoof = 50,
+        WoodBeam = 51,
+        WindowWall = 52,
+        BambooDoor = 53
     }
     public enum EquipSlotType
     {
@@ -157,7 +161,11 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Верстак", Category = "Стройка", CraftTime = 4.0f, OutputItem = ItemType.Workbench, OutputCount = 1, Req1 = ItemType.TimberLog, Req1Count = 2, Req2 = ItemType.Rope, Req2Count = 2 },
             new CraftRecipe { Title = "Костёр из камней", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.Campfire, OutputCount = 1, Req1 = ItemType.Stone, Req1Count = 5, Req2 = ItemType.Stick, Req2Count = 4 },
             new CraftRecipe { Title = "Глиняная печь", Category = "Стройка", CraftTime = 5.0f, OutputItem = ItemType.ClayKiln, OutputCount = 1, Req1 = ItemType.RawClay, Req1Count = 8, Req2 = ItemType.Stone, Req2Count = 4, RequiresWorkbench = true },
-            new CraftRecipe { Title = "Плетёный сундук", Category = "Стройка", CraftTime = 3.5f, OutputItem = ItemType.StorageChest, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 4, Req2 = ItemType.Rope, Req2Count = 2, RequiresWorkbench = true }
+            new CraftRecipe { Title = "Плетёный сундук", Category = "Стройка", CraftTime = 3.5f, OutputItem = ItemType.StorageChest, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 4, Req2 = ItemType.Rope, Req2Count = 2, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Соломенная крыша", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.ThatchRoof, OutputCount = 1, Req1 = ItemType.Straw, Req1Count = 4, Req2 = ItemType.Stick, Req2Count = 3 },
+            new CraftRecipe { Title = "Деревянная балка", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.WoodBeam, OutputCount = 2, Req1 = ItemType.TimberLog, Req1Count = 1, Req2 = ItemType.Rope, Req2Count = 1 },
+            new CraftRecipe { Title = "Оконный проём", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.WindowWall, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 4, Req2 = ItemType.BambooWood, Req2Count = 2, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Бамбуковая дверь", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.BambooDoor, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 4, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true }
         };
         static ItemRegistry()
         {
@@ -210,6 +218,10 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.Campfire, "Костёр из камней", "Даёт тепло и свет ночью, вырабатывает древесный уголь. Зажигается и тушится на [E].", 4, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ClayKiln, "Глиняная печь", "Обжигает партии кирпичей (из 4 глины) или обожжённой извести (из 3 известняка) с углём.", 4, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.StorageChest, "Плетёный сундук", "Хранит до 12 стопок предметов. [E] — положить активный предмет или забрать последний.", 4, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ThatchRoof, "Соломенная крыша", "Лёгкая наклонная крыша из соломы и жердей ([R] — поворот).", 12, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.WoodBeam, "Деревянная балка", "Горизонтальная несущая балка с обвязкой ([R] — поворот).", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.WindowWall, "Оконный проём", "Стена из глины и дерева с открытым окном и бамбуковой решёткой.", 12, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.BambooDoor, "Бамбуковая дверь", "Открывающаяся дверь в деревянной раме. [E] — открыть или закрыть.", 6, EquipSlotType.None, 0f, 0f, false);
         }
         public static bool IsCampStationItem(ItemType type)
         {
@@ -241,6 +253,8 @@ namespace IndusBuilder.Inventory
                 || type == ItemType.ClayWallBlock || type == ItemType.ClaySlab || type == ItemType.ClayStairs
                 || type == ItemType.ClayPillar || type == ItemType.ClayArch
                 || type == ItemType.StickFrameWall || type == ItemType.StickFrameRoof
+                || type == ItemType.ThatchRoof || type == ItemType.WoodBeam
+                || type == ItemType.WindowWall || type == ItemType.BambooDoor
                 || IsCampStationItem(type);
         }
         private static void AddDef(ItemType type, string name, string desc, int maxStack, EquipSlotType slot, float armor, float warmth, bool isTool, float maxDurability = 0f)

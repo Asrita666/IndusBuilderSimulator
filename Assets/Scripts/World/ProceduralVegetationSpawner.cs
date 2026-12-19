@@ -22,11 +22,16 @@ namespace IndusBuilder.World
             public bool RockyBiome;
             public bool SandyBiome;
             public bool BambooBiome;
+            public WorldBiomeType Biome;
             public int TreeCount;
         }
         [SerializeField] private VoxelWorldManager _voxelWorld;
         [SerializeField] private GameObject _palmPrefab;
         [SerializeField] private GameObject _jungleTreePrefab;
+        [SerializeField] private GameObject _taigaSprucePrefab;
+        [SerializeField] private GameObject _taigaPinePrefab;
+        [SerializeField] private GameObject _desertCactusPrefab;
+        [SerializeField] private GameObject _desertScrubPrefab;
         [SerializeField] private GameObject _bambooPrefab;
         [SerializeField] private GameObject _rockPrefab;
         [SerializeField] private GameObject _fernPrefab;
@@ -98,6 +103,13 @@ namespace IndusBuilder.World
             _palmStumpPrefab = palmStump;
             _trunkCutCapPrefab = trunkCutCap;
             _woodCutTexture = woodCutTexture;
+        }
+        public void ConfigureBiomePrefabs(GameObject spruce, GameObject pine, GameObject cactus, GameObject desertScrub)
+        {
+            _taigaSprucePrefab = spruce;
+            _taigaPinePrefab = pine;
+            _desertCactusPrefab = cactus;
+            _desertScrubPrefab = desertScrub;
         }
         private void OnEnable()
         {
@@ -267,17 +279,40 @@ namespace IndusBuilder.World
             int seed = _voxelWorld != null ? _voxelWorld.WorldSeed : VoxelWorldManager.ActiveWorldSeed;
             var rng = new System.Random(HashSector(seed, sec.x, sec.y));
             var placed = new List<Vector2>();
-            bool bambooBiome = VoxelWorldManager.IsBambooBiome(midX, midZ);
+            WorldBiomeType biome = VoxelWorldManager.GetBiomeAt(midX, midZ);
+            bool bambooBiome = biome == WorldBiomeType.Jungle && VoxelWorldManager.IsBambooBiome(midX, midZ);
             bool rockyBiome = VoxelWorldManager.IsRockyRidgeZone(midX, midZ);
             bool sandyBiome = VoxelWorldManager.IsSandyZone(midX, midZ);
-            int palms = Mathf.Max(1, Mathf.RoundToInt((sandyBiome ? rng.Next(4, 7) : rng.Next(2, 5)) * _densityScale));
-            int trees = Mathf.Max(1, Mathf.RoundToInt(((sandyBiome || rockyBiome) ? rng.Next(1, 3) : rng.Next(3, 6)) * _densityScale));
-            int bamboo = Mathf.RoundToInt((bambooBiome ? rng.Next(5, 9) : rng.Next(0, 2)) * _densityScale);
-            int rocks = rockyBiome ? rng.Next(3, 6) : rng.Next(0, 2);
-            SpawnSectorGroup(root.transform, sec, 0, rng, placed, _palmPrefab, palms, 4.6f, 0.45f, 0.90f, 1.32f, true, "Пальма", 125f, 3, 0);
-            SpawnSectorGroup(root.transform, sec, 1, rng, placed, _jungleTreePrefab, trees, 5.4f, 0.50f, 0.88f, 1.28f, true, "Тропическое дерево", 160f, 4, 1);
-            SpawnSectorGroup(root.transform, sec, 2, rng, placed, _bambooPrefab, bamboo, 3.2f, 0.30f, 0.88f, 1.28f, true, "Бамбук", 55f, 4, 2);
-            SpawnSectorGroup(root.transform, sec, 3, rng, placed, _rockPrefab, rocks, 3.8f, 0.36f, 0.85f, 1.65f, false, string.Empty, 90f, 0, 3);
+            int totalTrees = 0;
+            if (biome == WorldBiomeType.Desert)
+            {
+                int cacti = Mathf.Max(1, Mathf.RoundToInt(rng.Next(2, 6) * _densityScale));
+                int rocks = rng.Next(2, 5);
+                SpawnSectorGroup(root.transform, sec, 0, rng, placed, _desertCactusPrefab, cacti, 4.4f, 0.14f, 0.85f, 1.38f, false, string.Empty, 45f, 0, 0);
+                SpawnSectorGroup(root.transform, sec, 3, rng, placed, _rockPrefab, rocks, 3.8f, 0.36f, 0.85f, 1.65f, false, string.Empty, 90f, 0, 3);
+            }
+            else if (biome == WorldBiomeType.Taiga)
+            {
+                int spruces = Mathf.Max(4, Mathf.RoundToInt(rng.Next(6, 11) * _densityScale));
+                int pines = Mathf.Max(3, Mathf.RoundToInt(rng.Next(4, 8) * _densityScale));
+                int rocks = rockyBiome ? rng.Next(3, 6) : rng.Next(1, 3);
+                SpawnSectorGroup(root.transform, sec, 0, rng, placed, _taigaSprucePrefab != null ? _taigaSprucePrefab : _jungleTreePrefab, spruces, 2.8f, 0.45f, 0.90f, 1.36f, true, "Таёжная ель", 175f, 5, 1);
+                SpawnSectorGroup(root.transform, sec, 1, rng, placed, _taigaPinePrefab != null ? _taigaPinePrefab : _jungleTreePrefab, pines, 3.0f, 0.45f, 0.90f, 1.34f, true, "Сосна", 170f, 5, 1);
+                SpawnSectorGroup(root.transform, sec, 3, rng, placed, _rockPrefab, rocks, 3.6f, 0.36f, 0.85f, 1.65f, false, string.Empty, 95f, 0, 3);
+                totalTrees = spruces + pines;
+            }
+            else
+            {
+                int palms = Mathf.Max(1, Mathf.RoundToInt((sandyBiome ? rng.Next(4, 7) : rng.Next(2, 5)) * _densityScale));
+                int trees = Mathf.Max(1, Mathf.RoundToInt(((sandyBiome || rockyBiome) ? rng.Next(1, 3) : rng.Next(3, 6)) * _densityScale));
+                int bamboo = Mathf.RoundToInt((bambooBiome ? rng.Next(5, 9) : rng.Next(0, 2)) * _densityScale);
+                int rocks = rockyBiome ? rng.Next(3, 6) : rng.Next(0, 2);
+                SpawnSectorGroup(root.transform, sec, 0, rng, placed, _palmPrefab, palms, 4.6f, 0.45f, 0.90f, 1.32f, true, "Пальма", 125f, 3, 0);
+                SpawnSectorGroup(root.transform, sec, 1, rng, placed, _jungleTreePrefab, trees, 5.4f, 0.50f, 0.88f, 1.28f, true, "Тропическое дерево", 160f, 4, 1);
+                SpawnSectorGroup(root.transform, sec, 2, rng, placed, _bambooPrefab, bamboo, 3.2f, 0.30f, 0.88f, 1.28f, true, "Бамбук", 55f, 4, 2);
+                SpawnSectorGroup(root.transform, sec, 3, rng, placed, _rockPrefab, rocks, 3.8f, 0.36f, 0.85f, 1.65f, false, string.Empty, 90f, 0, 3);
+                totalTrees = trees;
+            }
             var rec = new SectorRecord
             {
                 Root = root,
@@ -286,7 +321,8 @@ namespace IndusBuilder.World
                 RockyBiome = rockyBiome,
                 SandyBiome = sandyBiome,
                 BambooBiome = bambooBiome,
-                TreeCount = trees
+                Biome = biome,
+                TreeCount = totalTrees
             };
             _loadedSectors[sec] = rec;
             if (withDetail) PopulateSectorDetail(sec, rec);
@@ -300,6 +336,29 @@ namespace IndusBuilder.World
             rec.HasDetail = true;
             var rng = new System.Random(rec.DetailSeed);
             var placed = new List<Vector2>(rec.Placed);
+            if (rec.Biome == WorldBiomeType.Desert)
+            {
+                int scrub = rng.Next(3, 7);
+                SpawnSectorGroup(detailGo.transform, sec, 4, rng, placed, _desertScrubPrefab != null ? _desertScrubPrefab : _bushPrefab, scrub, 2.0f, 0.08f, 0.82f, 1.32f, false, string.Empty, 35f, 0, 0);
+                SpawnSectorPickup(detailGo.transform, sec, 10, rng, _stickPickupPrefab, ItemType.Stick, 2);
+                SpawnSectorPickup(detailGo.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, 2);
+                SpawnSectorPickup(detailGo.transform, sec, 14, rng, _limestonePickupPrefab, ItemType.Limestone, 2);
+                SpawnSectorPickup(detailGo.transform, sec, 15, rng, _flintPickupPrefab, ItemType.Flint, 2);
+                SpawnSectorPickup(detailGo.transform, sec, 16, rng, _strawPickupPrefab, ItemType.Straw, 2);
+                return;
+            }
+            if (rec.Biome == WorldBiomeType.Taiga)
+            {
+                int tBushes = rng.Next(2, 5);
+                int tFerns = rng.Next(4, 8);
+                SpawnSectorGroup(detailGo.transform, sec, 5, rng, placed, _bushPrefab, tBushes, 1.65f, 0.12f, 0.84f, 1.25f, false, string.Empty, 40f, 0, 0);
+                SpawnSectorGroup(detailGo.transform, sec, 6, rng, placed, _fernPrefab, tFerns, 1.20f, 0.10f, 0.82f, 1.30f, false, string.Empty, 30f, 0, 0);
+                SpawnSectorPickup(detailGo.transform, sec, 10, rng, _stickPickupPrefab, ItemType.Stick, 3);
+                SpawnSectorPickup(detailGo.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, 2);
+                SpawnSectorPickup(detailGo.transform, sec, 12, rng, _fiberPickupPrefab, ItemType.PlantFiber, 2);
+                SpawnSectorPickup(detailGo.transform, sec, 17, rng, _resinPickupPrefab, ItemType.TreeResin, 2);
+                return;
+            }
             int largeBushes = rng.Next(2, 5);
             int bushes = rng.Next(3, 6);
             int ferns = rng.Next(3, 6);

@@ -5,6 +5,12 @@ using UnityEngine;
 
 namespace IndusBuilder.VoxelWorld
 {
+    public enum WorldBiomeType
+    {
+        Jungle = 0,
+        Desert = 1,
+        Taiga = 2
+    }
     public enum DigPermission
     {
         Allowed = 0,
@@ -60,6 +66,7 @@ namespace IndusBuilder.VoxelWorld
         private static float _riverWidthBase = 5.6f;
         private static Vector2 _quarryCenter = new Vector2(16.5f, -5.0f);
         private static Vector2 _rockyCenter = new Vector2(-18.0f, 18.0f);
+        private static float _biomeAngle;
         private static LakeSpec[] _lakes = Array.Empty<LakeSpec>();
         private static readonly Vector2 SpawnCenter = new Vector2(0.0f, -6.5f);
         private readonly Dictionary<Vector3Int, VoxelChunk> _chunks = new Dictionary<Vector3Int, VoxelChunk>();
@@ -143,6 +150,7 @@ namespace IndusBuilder.VoxelWorld
             _quarryCenter = SpawnCenter + new Vector2(Mathf.Cos(qAng) * qDist, Mathf.Sin(qAng) * qDist * 0.55f);
             float rAng = (float)(Mathf.PI * 0.65 + rng.NextDouble() * Mathf.PI * 0.5);
             _rockyCenter = new Vector2(Mathf.Cos(rAng) * 26.0f, 18.0f + Mathf.Sin(rAng) * 14.0f);
+            _biomeAngle = (float)(rng.NextDouble() * Mathf.PI * 2.0);
             int lakeCount = Mathf.Clamp(_activeIslandSize / 150, 4, 14);
             _lakes = new LakeSpec[lakeCount];
             float islandR = _activeIslandSize * 0.5f;
@@ -646,11 +654,65 @@ namespace IndusBuilder.VoxelWorld
         {
             return EvaluateTerrainHeight(x, z) < WaterLevelY - 0.05f;
         }
+        public static WorldBiomeType GetBiomeAt(float x, float z)
+        {
+            if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            float dist = Mathf.Sqrt(x * x + (z + 6.5f) * (z + 6.5f));
+            if (dist < 42f) return WorldBiomeType.Jungle;
+            float ang = Mathf.Atan2(z, x) - _biomeAngle;
+            float warp = (Mathf.PerlinNoise(x * 0.0085f + _offX + 19.3f, z * 0.0085f + _offZ - 31.7f) - 0.5f) * 0.72f;
+            float a = Mathf.Repeat(ang + warp, Mathf.PI * 2f);
+            float t = a / (Mathf.PI * 2f);
+            if (t < 0.42f) return WorldBiomeType.Jungle;
+            if (t < 0.72f) return WorldBiomeType.Desert;
+            return WorldBiomeType.Taiga;
+        }
+        public static string GetBiomeLabelRu(WorldBiomeType biome)
+        {
+            return biome switch
+            {
+                WorldBiomeType.Desert => "Пустыня",
+                WorldBiomeType.Taiga => "Тайга",
+                _ => "Джунгли"
+            };
+        }
+        public static float GetBiomeTemperatureOffset(WorldBiomeType biome)
+        {
+            return biome switch
+            {
+                WorldBiomeType.Desert => 13f,
+                WorldBiomeType.Taiga => -15f,
+                _ => 2f
+            };
+        }
+        public static Vector3 FindBiomeSamplePoint(WorldBiomeType target)
+        {
+            if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            float islandR = ActiveIslandRadius;
+            float baseDist = Mathf.Clamp(islandR * 0.36f, 95f, 220f);
+            for (int rStep = 0; rStep < 5; rStep++)
+            {
+                float d = baseDist + rStep * 28f;
+                for (int i = 0; i < 36; i++)
+                {
+                    float a = (i / 36f) * Mathf.PI * 2f;
+                    float x = Mathf.Cos(a) * d;
+                    float z = Mathf.Sin(a) * d;
+                    if (GetBiomeAt(x, z) != target) continue;
+                    float h = EvaluateTerrainHeight(x, z);
+                    if (h > 1.2f && EvaluateIslandMask(x, z) > 0.45f) return new Vector3(x, h, z);
+                }
+            }
+            return new Vector3(SpawnCenter.x, EvaluateTerrainHeight(SpawnCenter.x, SpawnCenter.y), SpawnCenter.y);
+        }
         public static bool IsSandyZone(float x, float z)
         {
             float h = EvaluateTerrainHeight(x, z);
             if (h < WaterLevelY + 0.85f) return true;
             if (_activeSeed == int.MinValue) EnsureSeedData(42069);
+            var biome = GetBiomeAt(x, z);
+            if (biome == WorldBiomeType.Desert) return !IsRockyRidgeZone(x, z);
+            if (biome == WorldBiomeType.Taiga) return false;
             float n = Mathf.PerlinNoise(x * 0.045f + _offX + 13.7f, z * 0.045f + _offZ + 5.3f);
             return n > 0.78f && !IsClayQuarryZone(x, z);
         }
@@ -679,6 +741,20 @@ namespace IndusBuilder.VoxelWorld
                           + (Mathf.PerlinNoise(x * 0.062f + _offX * 0.7f, z * 0.062f + _offZ * 0.7f) - 0.5f) * 1.7f;
             float micro = (Mathf.PerlinNoise(x * 0.16f + _offX + 2.5f, z * 0.16f + _offZ + 6.1f) - 0.5f) * 0.28f;
             float inlandH = 1.15f + macro * 0.65f + rolling * 0.68f + micro * (1f - spawnFlat * 0.65f);
+            var biome = GetBiomeAt(x, z);
+            float biomeFade = SmoothStep01(42f, 88f, distFromSpawn);
+            if (biome == WorldBiomeType.Desert)
+            {
+                float duneWave = Mathf.Abs(Mathf.Sin((x * 0.055f + z * 0.032f) + Mathf.PerlinNoise(x * 0.02f + _offX, z * 0.02f + _offZ) * 3.1f));
+                float desertH = 1.65f + duneWave * 3.9f + rolling * 0.24f;
+                inlandH = Mathf.Lerp(inlandH, desertH, biomeFade * 0.82f);
+            }
+            else if (biome == WorldBiomeType.Taiga)
+            {
+                float ridge = Mathf.PerlinNoise(x * 0.015f + _offX - 9.2f, z * 0.015f + _offZ + 17.4f) * 4.4f;
+                float taigaH = 2.05f + ridge + rolling * 0.55f + micro;
+                inlandH = Mathf.Lerp(inlandH, taigaH, biomeFade * 0.75f);
+            }
             inlandH = Mathf.Lerp(inlandH, 1.75f, spawnFlat * 0.85f);
             float qdx = (x - _quarryCenter.x) / 6.8f;
             float qdz = (z - _quarryCenter.y) / 6.0f;

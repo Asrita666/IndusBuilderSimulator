@@ -13,7 +13,10 @@ namespace IndusBuilder.Building
         Slab = 2,
         Stairs = 3,
         Pillar = 4,
-        Arch = 5
+        Arch = 5,
+        ThatchRoof = 6,
+        WoodBeam = 7,
+        WindowWall = 8
     }
     public enum ClayCureState
     {
@@ -183,6 +186,9 @@ namespace IndusBuilder.Building
                 BuildPieceKind.Stairs => ItemType.ClayStairs,
                 BuildPieceKind.Pillar => ItemType.ClayPillar,
                 BuildPieceKind.Arch => ItemType.ClayArch,
+                BuildPieceKind.ThatchRoof => ItemType.ThatchRoof,
+                BuildPieceKind.WoodBeam => ItemType.WoodBeam,
+                BuildPieceKind.WindowWall => ItemType.WindowWall,
                 _ => ItemType.ClayWallBlock
             };
         }
@@ -196,6 +202,9 @@ namespace IndusBuilder.Building
                 BuildPieceKind.Stairs => "Ступеньки",
                 BuildPieceKind.Pillar => "Глиняный столб",
                 BuildPieceKind.Arch => "Глиняная арка",
+                BuildPieceKind.ThatchRoof => "Соломенная крыша",
+                BuildPieceKind.WoodBeam => "Деревянная балка",
+                BuildPieceKind.WindowWall => "Оконный проём",
                 _ => "Постройка"
             };
         }

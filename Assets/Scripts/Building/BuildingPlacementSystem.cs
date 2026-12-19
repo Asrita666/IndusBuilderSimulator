@@ -26,6 +26,10 @@ namespace IndusBuilder.Building
         [SerializeField] private GameObject _clayKilnPrefab;
         [SerializeField] private GameObject _storageChestPrefab;
         [SerializeField] private GameObject _standingTorchPrefab;
+        [SerializeField] private GameObject _thatchRoofPrefab;
+        [SerializeField] private GameObject _woodBeamPrefab;
+        [SerializeField] private GameObject _windowWallPrefab;
+        [SerializeField] private GameObject _bambooDoorPrefab;
         [SerializeField] private Material _rawClayMat;
         [SerializeField] private Material _plasteredClayMat;
         [SerializeField] private Material _firedClayMat;
@@ -61,6 +65,13 @@ namespace IndusBuilder.Building
             _clayKilnPrefab = kiln;
             _storageChestPrefab = chest;
             _standingTorchPrefab = standingTorch;
+        }
+        public void ConfigureBuildingTier2(GameObject thatchRoof, GameObject woodBeam, GameObject windowWall, GameObject bambooDoor)
+        {
+            _thatchRoofPrefab = thatchRoof;
+            _woodBeamPrefab = woodBeam;
+            _windowWallPrefab = windowWall;
+            _bambooDoorPrefab = bambooDoor;
         }
         public Material RawClayMaterial => _rawClayMat;
         public Material PlasteredMaterial => _plasteredClayMat;
@@ -428,6 +439,12 @@ namespace IndusBuilder.Building
             Vector3 size = GetPieceSize(item);
             var existingCols = go.GetComponentsInChildren<Collider>(true);
             for (int i = 0; i < existingCols.Length; i++) Destroy(existingCols[i]);
+            if (item == ItemType.BambooDoor)
+            {
+                var door = go.AddComponent<InteractiveDoorPiece>();
+                door.Configure(size);
+                return go;
+            }
             var bc = go.AddComponent<BoxCollider>();
             bc.size = size;
             bc.center = new Vector3(0f, size.y * 0.5f, 0f);
@@ -456,7 +473,8 @@ namespace IndusBuilder.Building
             else
             {
                 var piece = go.AddComponent<ClayBuildPiece>();
-                piece.Configure(ItemToBuildKind(item), size, _rawClayMat);
+                Material startMat = (item == ItemType.ThatchRoof || item == ItemType.WoodBeam || item == ItemType.WindowWall) ? null : _rawClayMat;
+                piece.Configure(ItemToBuildKind(item), size, startMat);
                 piece.RecalculateStability(true);
             }
             return go;
@@ -562,6 +580,13 @@ namespace IndusBuilder.Building
                 {
                     float d = (st.transform.position - aimPoint).sqrMagnitude;
                     if (d < bestSq) { bestSq = d; anchor = st.transform; anchorSize = st.BoundsSize; }
+                    continue;
+                }
+                var dp = c.GetComponentInParent<InteractiveDoorPiece>();
+                if (dp != null)
+                {
+                    float d = (dp.transform.position - aimPoint).sqrMagnitude;
+                    if (d < bestSq) { bestSq = d; anchor = dp.transform; anchorSize = dp.BoundsSize; }
                 }
             }
             return anchor != null;
@@ -664,6 +689,10 @@ namespace IndusBuilder.Building
                 ItemType.Campfire => _campfirePrefab,
                 ItemType.ClayKiln => _clayKilnPrefab,
                 ItemType.StorageChest => _storageChestPrefab,
+                ItemType.ThatchRoof => _thatchRoofPrefab,
+                ItemType.WoodBeam => _woodBeamPrefab,
+                ItemType.WindowWall => _windowWallPrefab,
+                ItemType.BambooDoor => _bambooDoorPrefab,
                 _ => null
             };
         }
@@ -677,6 +706,9 @@ namespace IndusBuilder.Building
                 ItemType.ClayStairs => BuildPieceKind.Stairs,
                 ItemType.ClayPillar => BuildPieceKind.Pillar,
                 ItemType.ClayArch => BuildPieceKind.Arch,
+                ItemType.ThatchRoof => BuildPieceKind.ThatchRoof,
+                ItemType.WoodBeam => BuildPieceKind.WoodBeam,
+                ItemType.WindowWall => BuildPieceKind.WindowWall,
                 _ => BuildPieceKind.WallBlock
             };
         }
@@ -698,6 +730,10 @@ namespace IndusBuilder.Building
                 ItemType.Campfire => new Vector3(0.95f, 0.34f, 0.95f),
                 ItemType.ClayKiln => new Vector3(1.15f, 1.22f, 1.15f),
                 ItemType.StorageChest => new Vector3(0.96f, 0.58f, 0.56f),
+                ItemType.ThatchRoof => new Vector3(1.20f, 0.36f, 1.20f),
+                ItemType.WoodBeam => new Vector3(1.20f, 0.24f, 0.24f),
+                ItemType.WindowWall => new Vector3(1.00f, 1.30f, 0.30f),
+                ItemType.BambooDoor => new Vector3(1.00f, 1.32f, 0.20f),
                 _ => new Vector3(1.00f, 0.65f, 0.34f)
             };
         }
