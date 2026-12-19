@@ -10,7 +10,18 @@ namespace IndusBuilder.World
         [SerializeField, Range(0f, 24f)] private float _timeOfDay = 10.5f;
         [SerializeField] private float _dayLengthSeconds = 900f;
         [SerializeField] private bool _advanceTime = true;
+        private bool _isPaused;
         public float TimeOfDay => _timeOfDay;
+        public void SetPaused(bool paused)
+        {
+            _isPaused = paused;
+        }
+        public void SetTimeConfig(float startHour, bool advanceTime)
+        {
+            _timeOfDay = Mathf.Repeat(startHour, 24f);
+            _advanceTime = advanceTime;
+            ApplyAtmosphere();
+        }
         public void Configure(Light sunLight, Material skyboxMaterial, float startHour = 10.5f)
         {
             _sunLight = sunLight;
@@ -24,7 +35,7 @@ namespace IndusBuilder.World
         }
         private void Update()
         {
-            if (Application.isPlaying && _advanceTime && _dayLengthSeconds > 10f)
+            if (Application.isPlaying && !_isPaused && _advanceTime && _dayLengthSeconds > 10f)
             {
                 _timeOfDay = (_timeOfDay + (Time.deltaTime / _dayLengthSeconds) * 24f) % 24f;
             }

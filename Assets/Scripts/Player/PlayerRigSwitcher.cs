@@ -4,7 +4,9 @@ using UnityEngine.XR;
 using IndusBuilder.Building;
 using IndusBuilder.Core;
 using IndusBuilder.Inventory;
+using IndusBuilder.UI;
 using IndusBuilder.VoxelWorld;
+using IndusBuilder.World;
 
 namespace IndusBuilder.Player
 {
@@ -27,6 +29,8 @@ namespace IndusBuilder.Player
         [SerializeField] private float _maxJugWater = 4.0f;
         [SerializeField] private bool _openStartMenuOnLaunch = true;
         private readonly List<XRDisplaySubsystem> _xrDisplays = new List<XRDisplaySubsystem>();
+        private StartMenuController _startMenu;
+        private DayNightAtmosphere _atmosphere;
         private PlayerToolType _activeTool = PlayerToolType.DiggingStick;
         private ClayBasketMode _basketMode = ClayBasketMode.AddClay;
         private ShovelDigMode _digMode = ShovelDigMode.NaturalPit;
@@ -117,6 +121,9 @@ namespace IndusBuilder.Player
             }
             SelectHotbarSlot(0);
             SyncToolFromInventory();
+            _startMenu = Object.FindAnyObjectByType<StartMenuController>();
+            _atmosphere = Object.FindAnyObjectByType<DayNightAtmosphere>();
+            GameSettingsManager.EnsureExists().ApplyAll();
             if (_openStartMenuOnLaunch && !xrRunning)
             {
                 SetMenuMode(UiMenuMode.StartMenu);
@@ -183,6 +190,8 @@ namespace IndusBuilder.Player
         public void SetMenuMode(UiMenuMode mode)
         {
             ActiveMenu = mode;
+            if (_atmosphere == null) _atmosphere = Object.FindAnyObjectByType<DayNightAtmosphere>();
+            if (_atmosphere != null) _atmosphere.SetPaused(mode == UiMenuMode.StartMenu);
             if (!IsVRMode)
             {
                 bool paused = mode != UiMenuMode.None;
@@ -195,17 +204,37 @@ namespace IndusBuilder.Player
         {
             SetMenuMode(paused ? UiMenuMode.Inventory : UiMenuMode.None);
         }
+        public void HandleEscapePressed()
+        {
+            if (ActiveMenu == UiMenuMode.Inventory || ActiveMenu == UiMenuMode.Crafting)
+            {
+                SetMenuMode(UiMenuMode.None);
+                return;
+            }
+            if (ActiveMenu == UiMenuMode.StartMenu)
+            {
+                if (_startMenu == null) _startMenu = Object.FindAnyObjectByType<StartMenuController>();
+                if (_startMenu != null && _startMenu.HandleEscapeStep()) return;
+                if (HasStartedSession) ResumeFromMenu();
+                return;
+            }
+            SetMenuMode(UiMenuMode.StartMenu);
+        }
         public void ResumeFromMenu()
         {
+            bool firstStart = !HasStartedSession;
             HasStartedSession = true;
+            if (firstStart && _desktopRig != null) _desktopRig.ResetMotion();
             SetMenuMode(UiMenuMode.None);
         }
-        public void StartNewWorld(int seed)
+        public void StartNewWorld(int seed, float startHour = 10.5f, bool advanceDayCycle = true)
         {
             HasStartedSession = true;
             if (_inventory != null) _inventory.ResetForNewGame();
             ClearDynamicWorldObjects();
             if (_voxelWorld != null) _voxelWorld.RegenerateWorld(seed);
+            if (_atmosphere == null) _atmosphere = Object.FindAnyObjectByType<DayNightAtmosphere>();
+            if (_atmosphere != null) _atmosphere.SetTimeConfig(startHour, advanceDayCycle);
             ReturnToCamp();
             SelectHotbarSlot(0);
             SyncToolFromInventory();

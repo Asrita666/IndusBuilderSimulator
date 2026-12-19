@@ -17,7 +17,35 @@ namespace IndusBuilder.World
         private Vector3 _lastBuildPos = new Vector3(9999f, 0f, 9999f);
         private bool _dirty = true;
         private int _totalInstances;
+        private int _qualityLevel = 2;
         public int TotalInstances => _totalInstances;
+        public void SetQuality(int level)
+        {
+            _qualityLevel = Mathf.Clamp(level, 0, 3);
+            if (_qualityLevel == 0)
+            {
+                _batches.Clear();
+                _totalInstances = 0;
+                _dirty = false;
+                return;
+            }
+            if (_qualityLevel == 1)
+            {
+                _radius = 22f;
+                _gridStep = 0.68f;
+            }
+            else if (_qualityLevel == 2)
+            {
+                _radius = 32f;
+                _gridStep = 0.48f;
+            }
+            else
+            {
+                _radius = 40f;
+                _gridStep = 0.40f;
+            }
+            _dirty = true;
+        }
         public void Configure(VoxelWorldManager voxelWorld, Transform target, Mesh grassMesh, Material grassMaterial)
         {
             if (_voxelWorld != null)
@@ -63,6 +91,7 @@ namespace IndusBuilder.World
         }
         private void Update()
         {
+            if (_qualityLevel == 0) return;
             if (_grassMesh == null || _grassMaterial == null || _voxelWorld == null) return;
             if (_target == null && Camera.main != null) _target = Camera.main.transform;
             Vector3 center = _target != null ? _target.position : Vector3.zero;

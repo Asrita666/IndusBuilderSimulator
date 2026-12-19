@@ -17,10 +17,24 @@ namespace IndusBuilder.Audio
         private AudioSource _ambientSrc;
         private AudioSource _creekSrc;
         private AudioSource _sfxSrc;
+        private float _masterVolume = 1f;
+        private float _ambientVolume = 1f;
+        private float _sfxVolume = 1f;
         private void Awake()
         {
             Instance = this;
             SetupSources();
+            ApplyVolumes(_masterVolume, _ambientVolume, _sfxVolume);
+        }
+        public void ApplyVolumes(float master, float ambient, float sfx)
+        {
+            _masterVolume = Mathf.Clamp01(master);
+            _ambientVolume = Mathf.Clamp01(ambient);
+            _sfxVolume = Mathf.Clamp01(sfx);
+            AudioListener.volume = _masterVolume;
+            if (_ambientSrc != null) _ambientSrc.volume = 0.30f * _ambientVolume;
+            if (_creekSrc != null) _creekSrc.volume = 0.55f * _ambientVolume;
+            if (_sfxSrc != null) _sfxSrc.volume = 0.72f * _sfxVolume;
         }
         public void ConfigureClips(AudioClip ambient, AudioClip creek, AudioClip stepGrass, AudioClip stepSand, AudioClip stepWater, AudioClip dig, AudioClip chop, AudioClip treeFall, AudioClip pickup)
         {
@@ -81,15 +95,15 @@ namespace IndusBuilder.Audio
         }
         public void PlayDig(Vector3 pos)
         {
-            if (_digClip != null) AudioSource.PlayClipAtPoint(_digClip, pos, 0.65f);
+            if (_digClip != null) AudioSource.PlayClipAtPoint(_digClip, pos, 0.65f * _sfxVolume);
         }
         public void PlayChop(Vector3 pos)
         {
-            if (_chopClip != null) AudioSource.PlayClipAtPoint(_chopClip, pos, 0.78f);
+            if (_chopClip != null) AudioSource.PlayClipAtPoint(_chopClip, pos, 0.78f * _sfxVolume);
         }
         public void PlayTreeFall(Vector3 pos)
         {
-            if (_treeFallClip != null) AudioSource.PlayClipAtPoint(_treeFallClip, pos, 0.85f);
+            if (_treeFallClip != null) AudioSource.PlayClipAtPoint(_treeFallClip, pos, 0.85f * _sfxVolume);
         }
         public void PlayPickup()
         {

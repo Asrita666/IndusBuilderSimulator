@@ -1,62 +1,252 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using IndusBuilder.Core;
 using IndusBuilder.Player;
 using IndusBuilder.VoxelWorld;
 
 namespace IndusBuilder.UI
 {
+    public enum MenuSection
+    {
+        None = 0,
+        NewGame = 1,
+        Settings = 2,
+        Controls = 3
+    }
+    public enum SettingsTab
+    {
+        Graphics = 0,
+        Audio = 1,
+        Controls = 2,
+        Interface = 3
+    }
     public class StartMenuController : MonoBehaviour
     {
+        private enum ConfirmKind
+        {
+            None = 0,
+            Quit = 1,
+            ReturnCamp = 2
+        }
+        private static readonly string[] WindowModeLabels = { "Полноэкранный", "Без рамки", "Оконный" };
+        private static readonly string[] FpsLabels = { "60", "90 (PCVR)", "120", "Без лимита" };
+        private static readonly string[] GrassLabels = { "Выкл", "Низкая", "Средняя", "Высокая" };
+        private static readonly string[] ShadowLabels = { "Выкл", "Средние", "Высокие" };
+        private static readonly string[] VrTurnLabels = { "30°", "45°", "60°" };
+        private static readonly string[] CrosshairLabels = { "Точка", "Крупный", "Скрыть" };
+        private static readonly string[] TimeLabels = { "Утро 08:00", "День 11:00", "Вечер 17:00" };
+        private static readonly float[] TimeHours = { 8.0f, 11.0f, 17.0f };
         [SerializeField] private PlayerRigSwitcher _player;
         [SerializeField] private VoxelWorldManager _voxelWorld;
         [SerializeField] private GameObject _menuRoot;
+        [SerializeField] private GameObject _hudVitalsRoot;
+        [SerializeField] private TextMeshProUGUI _statusText;
         [SerializeField] private Button _continueBtn;
         [SerializeField] private TextMeshProUGUI _continueBtnText;
-        [SerializeField] private TMP_InputField _seedInput;
-        [SerializeField] private Button _randomSeedBtn;
-        [SerializeField] private Button _newGameBtn;
+        [SerializeField] private Button _openNewGameBtn;
+        [SerializeField] private Button _openSettingsBtn;
+        [SerializeField] private Button _openControlsBtn;
         [SerializeField] private Button _returnCampBtn;
         [SerializeField] private Button _quitBtn;
-        [SerializeField] private GameObject _hudVitalsRoot;
+        [SerializeField] private Image[] _navBgs;
+        [SerializeField] private GameObject[] _navAccents;
+        [SerializeField] private GameObject _rightPanel;
+        [SerializeField] private GameObject _newGamePanel;
+        [SerializeField] private GameObject _settingsPanel;
+        [SerializeField] private GameObject _controlsPanel;
+        [SerializeField] private TMP_InputField _seedInput;
+        [SerializeField] private Button _randomSeedBtn;
+        [SerializeField] private Button _presetValleyBtn;
+        [SerializeField] private Button _presetQuarryBtn;
+        [SerializeField] private Button _presetLakesBtn;
+        [SerializeField] private Button _timePrevBtn;
+        [SerializeField] private Button _timeNextBtn;
+        [SerializeField] private TextMeshProUGUI _timeValueText;
+        [SerializeField] private Button _dayCycleToggleBtn;
+        [SerializeField] private TextMeshProUGUI _dayCycleToggleText;
+        [SerializeField] private GameObject _newGameWarning;
+        [SerializeField] private Button _createWorldBtn;
+        [SerializeField] private Button[] _settingsTabBtns;
+        [SerializeField] private Image[] _settingsTabBgs;
+        [SerializeField] private GameObject[] _settingsTabPanels;
+        [SerializeField] private Button _settingsResetBtn;
+        [SerializeField] private Button _settingsDoneBtn;
+        [SerializeField] private Button _winModePrevBtn;
+        [SerializeField] private Button _winModeNextBtn;
+        [SerializeField] private TextMeshProUGUI _winModeVal;
+        [SerializeField] private Button _resPrevBtn;
+        [SerializeField] private Button _resNextBtn;
+        [SerializeField] private TextMeshProUGUI _resVal;
+        [SerializeField] private Button _vsyncToggleBtn;
+        [SerializeField] private TextMeshProUGUI _vsyncVal;
+        [SerializeField] private Button _fpsPrevBtn;
+        [SerializeField] private Button _fpsNextBtn;
+        [SerializeField] private TextMeshProUGUI _fpsVal;
+        [SerializeField] private Slider _viewDistSlider;
+        [SerializeField] private TextMeshProUGUI _viewDistVal;
+        [SerializeField] private Button _grassPrevBtn;
+        [SerializeField] private Button _grassNextBtn;
+        [SerializeField] private TextMeshProUGUI _grassVal;
+        [SerializeField] private Button _shadowPrevBtn;
+        [SerializeField] private Button _shadowNextBtn;
+        [SerializeField] private TextMeshProUGUI _shadowVal;
+        [SerializeField] private Button _postFxToggleBtn;
+        [SerializeField] private TextMeshProUGUI _postFxVal;
+        [SerializeField] private Slider _fovSlider;
+        [SerializeField] private TextMeshProUGUI _fovVal;
+        [SerializeField] private Slider _volMasterSlider;
+        [SerializeField] private TextMeshProUGUI _volMasterVal;
+        [SerializeField] private Slider _volAmbSlider;
+        [SerializeField] private TextMeshProUGUI _volAmbVal;
+        [SerializeField] private Slider _volSfxSlider;
+        [SerializeField] private TextMeshProUGUI _volSfxVal;
+        [SerializeField] private Slider _mouseSensSlider;
+        [SerializeField] private TextMeshProUGUI _mouseSensVal;
+        [SerializeField] private Button _invertYToggleBtn;
+        [SerializeField] private TextMeshProUGUI _invertYVal;
+        [SerializeField] private Slider _headBobSlider;
+        [SerializeField] private TextMeshProUGUI _headBobVal;
+        [SerializeField] private Button _vrTurnPrevBtn;
+        [SerializeField] private Button _vrTurnNextBtn;
+        [SerializeField] private TextMeshProUGUI _vrTurnVal;
+        [SerializeField] private Button _topHintsToggleBtn;
+        [SerializeField] private TextMeshProUGUI _topHintsVal;
+        [SerializeField] private Button _crosshairPrevBtn;
+        [SerializeField] private Button _crosshairNextBtn;
+        [SerializeField] private TextMeshProUGUI _crosshairVal;
+        [SerializeField] private Slider _prevAlphaSlider;
+        [SerializeField] private TextMeshProUGUI _prevAlphaVal;
+        [SerializeField] private GameObject _confirmModal;
+        [SerializeField] private TextMeshProUGUI _confirmTitle;
+        [SerializeField] private TextMeshProUGUI _confirmDesc;
+        [SerializeField] private Button _confirmCancelBtn;
+        [SerializeField] private Button _confirmOkBtn;
+        private MenuSection _activeSection = MenuSection.None;
+        private SettingsTab _activeSettingsTab = SettingsTab.Graphics;
+        private ConfirmKind _confirmKind = ConfirmKind.None;
         private UiMenuMode _lastMode = (UiMenuMode)(-1);
+        private int _selectedTimeIdx = 1;
+        private bool _selectedDayCycle = true;
+        private bool _syncingUi;
         public bool IsMenuVisible => _menuRoot != null && _menuRoot.activeSelf;
+        public MenuSection ActiveSection => _activeSection;
+        public SettingsTab ActiveSettingsTab => _activeSettingsTab;
+        public bool IsConfirmVisible => _confirmModal != null && _confirmModal.activeSelf;
         public string CurrentSeedText => _seedInput != null ? _seedInput.text : string.Empty;
-        public void Configure(
-            PlayerRigSwitcher player,
-            VoxelWorldManager voxelWorld,
-            GameObject menuRoot,
-            Button continueBtn,
-            TextMeshProUGUI continueBtnText,
-            TMP_InputField seedInput,
-            Button randomSeedBtn,
-            Button newGameBtn,
-            Button returnCampBtn,
-            Button quitBtn,
-            GameObject hudVitalsRoot)
+        public void ConfigureCore(PlayerRigSwitcher player, VoxelWorldManager voxelWorld, GameObject menuRoot, GameObject hudVitalsRoot, TextMeshProUGUI statusText, Button continueBtn, TextMeshProUGUI continueBtnText, Button openNewGameBtn, Button openSettingsBtn, Button openControlsBtn, Button returnCampBtn, Button quitBtn, Image[] navBgs, GameObject[] navAccents, GameObject rightPanel, GameObject newGamePanel, GameObject settingsPanel, GameObject controlsPanel)
         {
             _player = player;
             _voxelWorld = voxelWorld;
             _menuRoot = menuRoot;
+            _hudVitalsRoot = hudVitalsRoot;
+            _statusText = statusText;
             _continueBtn = continueBtn;
             _continueBtnText = continueBtnText;
-            _seedInput = seedInput;
-            _randomSeedBtn = randomSeedBtn;
-            _newGameBtn = newGameBtn;
+            _openNewGameBtn = openNewGameBtn;
+            _openSettingsBtn = openSettingsBtn;
+            _openControlsBtn = openControlsBtn;
             _returnCampBtn = returnCampBtn;
             _quitBtn = quitBtn;
-            _hudVitalsRoot = hudVitalsRoot;
-            BindButtons();
+            _navBgs = navBgs;
+            _navAccents = navAccents;
+            _rightPanel = rightPanel;
+            _newGamePanel = newGamePanel;
+            _settingsPanel = settingsPanel;
+            _controlsPanel = controlsPanel;
+        }
+        public void ConfigureNewGame(TMP_InputField seedInput, Button randomSeedBtn, Button presetValleyBtn, Button presetQuarryBtn, Button presetLakesBtn, Button timePrevBtn, Button timeNextBtn, TextMeshProUGUI timeValueText, Button dayCycleToggleBtn, TextMeshProUGUI dayCycleToggleText, GameObject warning, Button createWorldBtn)
+        {
+            _seedInput = seedInput;
+            _randomSeedBtn = randomSeedBtn;
+            _presetValleyBtn = presetValleyBtn;
+            _presetQuarryBtn = presetQuarryBtn;
+            _presetLakesBtn = presetLakesBtn;
+            _timePrevBtn = timePrevBtn;
+            _timeNextBtn = timeNextBtn;
+            _timeValueText = timeValueText;
+            _dayCycleToggleBtn = dayCycleToggleBtn;
+            _dayCycleToggleText = dayCycleToggleText;
+            _newGameWarning = warning;
+            _createWorldBtn = createWorldBtn;
+        }
+        public void ConfigureSettingsTabs(Button[] tabBtns, Image[] tabBgs, GameObject[] tabPanels, Button resetBtn, Button doneBtn)
+        {
+            _settingsTabBtns = tabBtns;
+            _settingsTabBgs = tabBgs;
+            _settingsTabPanels = tabPanels;
+            _settingsResetBtn = resetBtn;
+            _settingsDoneBtn = doneBtn;
+        }
+        public void ConfigureGraphicsControls(Button winPrev, Button winNext, TextMeshProUGUI winVal, Button resPrev, Button resNext, TextMeshProUGUI resVal, Button vsyncBtn, TextMeshProUGUI vsyncVal, Button fpsPrev, Button fpsNext, TextMeshProUGUI fpsVal, Slider viewSlider, TextMeshProUGUI viewVal, Button grassPrev, Button grassNext, TextMeshProUGUI grassVal, Button shadowPrev, Button shadowNext, TextMeshProUGUI shadowVal, Button postFxBtn, TextMeshProUGUI postFxVal, Slider fovSlider, TextMeshProUGUI fovVal)
+        {
+            _winModePrevBtn = winPrev;
+            _winModeNextBtn = winNext;
+            _winModeVal = winVal;
+            _resPrevBtn = resPrev;
+            _resNextBtn = resNext;
+            _resVal = resVal;
+            _vsyncToggleBtn = vsyncBtn;
+            _vsyncVal = vsyncVal;
+            _fpsPrevBtn = fpsPrev;
+            _fpsNextBtn = fpsNext;
+            _fpsVal = fpsVal;
+            _viewDistSlider = viewSlider;
+            _viewDistVal = viewVal;
+            _grassPrevBtn = grassPrev;
+            _grassNextBtn = grassNext;
+            _grassVal = grassVal;
+            _shadowPrevBtn = shadowPrev;
+            _shadowNextBtn = shadowNext;
+            _shadowVal = shadowVal;
+            _postFxToggleBtn = postFxBtn;
+            _postFxVal = postFxVal;
+            _fovSlider = fovSlider;
+            _fovVal = fovVal;
+        }
+        public void ConfigureAudioAndControls(Slider masterSlider, TextMeshProUGUI masterVal, Slider ambSlider, TextMeshProUGUI ambVal, Slider sfxSlider, TextMeshProUGUI sfxVal, Slider sensSlider, TextMeshProUGUI sensVal, Button invertBtn, TextMeshProUGUI invertVal, Slider bobSlider, TextMeshProUGUI bobVal, Button vrPrev, Button vrNext, TextMeshProUGUI vrVal, Button hintsBtn, TextMeshProUGUI hintsVal, Button crossPrev, Button crossNext, TextMeshProUGUI crossVal, Slider prevAlphaSlider, TextMeshProUGUI prevAlphaVal)
+        {
+            _volMasterSlider = masterSlider;
+            _volMasterVal = masterVal;
+            _volAmbSlider = ambSlider;
+            _volAmbVal = ambVal;
+            _volSfxSlider = sfxSlider;
+            _volSfxVal = sfxVal;
+            _mouseSensSlider = sensSlider;
+            _mouseSensVal = sensVal;
+            _invertYToggleBtn = invertBtn;
+            _invertYVal = invertVal;
+            _headBobSlider = bobSlider;
+            _headBobVal = bobVal;
+            _vrTurnPrevBtn = vrPrev;
+            _vrTurnNextBtn = vrNext;
+            _vrTurnVal = vrVal;
+            _topHintsToggleBtn = hintsBtn;
+            _topHintsVal = hintsVal;
+            _crosshairPrevBtn = crossPrev;
+            _crosshairNextBtn = crossNext;
+            _crosshairVal = crossVal;
+            _prevAlphaSlider = prevAlphaSlider;
+            _prevAlphaVal = prevAlphaVal;
+        }
+        public void ConfigureConfirmModal(GameObject modal, TextMeshProUGUI title, TextMeshProUGUI desc, Button cancelBtn, Button okBtn)
+        {
+            _confirmModal = modal;
+            _confirmTitle = title;
+            _confirmDesc = desc;
+            _confirmCancelBtn = cancelBtn;
+            _confirmOkBtn = okBtn;
         }
         private void Awake()
         {
             RustHudController.EnsureUiInputModule();
-            BindButtons();
+            BindAllControls();
         }
         private void OnEnable()
         {
             RustHudController.EnsureUiInputModule();
-            BindButtons();
+            BindAllControls();
             if (_player == null) _player = Object.FindAnyObjectByType<PlayerRigSwitcher>();
             if (_voxelWorld == null) _voxelWorld = Object.FindAnyObjectByType<VoxelWorldManager>();
             if (_player != null)
@@ -70,6 +260,8 @@ namespace IndusBuilder.UI
                 int seed = _voxelWorld != null ? _voxelWorld.WorldSeed : VoxelWorldManager.ActiveWorldSeed;
                 _seedInput.text = seed.ToString();
             }
+            RefreshSettingsUi();
+            RefreshNewGameUi();
         }
         private void OnDisable()
         {
@@ -80,19 +272,72 @@ namespace IndusBuilder.UI
             if (_player == null) return;
             if (_player.ActiveMenu != _lastMode) ApplyMode(_player.ActiveMenu);
         }
-        private void BindButtons()
+        private void BindAllControls()
         {
             Rebind(_continueBtn, OnContinueClicked);
+            Rebind(_openNewGameBtn, () => OpenSection(MenuSection.NewGame));
+            Rebind(_openSettingsBtn, () => OpenSection(MenuSection.Settings));
+            Rebind(_openControlsBtn, () => OpenSection(MenuSection.Controls));
+            Rebind(_returnCampBtn, () => ShowConfirm(ConfirmKind.ReturnCamp));
+            Rebind(_quitBtn, () => ShowConfirm(ConfirmKind.Quit));
             Rebind(_randomSeedBtn, OnRandomSeedClicked);
-            Rebind(_newGameBtn, OnNewGameClicked);
-            Rebind(_returnCampBtn, OnReturnCampClicked);
-            Rebind(_quitBtn, OnQuitClicked);
+            Rebind(_presetValleyBtn, () => SetSeedText("42069"));
+            Rebind(_presetQuarryBtn, () => SetSeedText("777123"));
+            Rebind(_presetLakesBtn, () => SetSeedText("314159"));
+            Rebind(_timePrevBtn, () => StepStartTime(-1));
+            Rebind(_timeNextBtn, () => StepStartTime(1));
+            Rebind(_dayCycleToggleBtn, ToggleDayCycle);
+            Rebind(_createWorldBtn, OnNewGameClicked);
+            if (_settingsTabBtns != null)
+            {
+                for (int i = 0; i < _settingsTabBtns.Length; i++)
+                {
+                    int idx = i;
+                    Rebind(_settingsTabBtns[i], () => OpenSettingsTab((SettingsTab)idx));
+                }
+            }
+            Rebind(_settingsResetBtn, OnResetSettingsClicked);
+            Rebind(_settingsDoneBtn, OnSettingsDoneClicked);
+            Rebind(_winModePrevBtn, () => StepWindowMode(-1));
+            Rebind(_winModeNextBtn, () => StepWindowMode(1));
+            Rebind(_resPrevBtn, () => StepResolution(-1));
+            Rebind(_resNextBtn, () => StepResolution(1));
+            Rebind(_vsyncToggleBtn, ToggleVSync);
+            Rebind(_fpsPrevBtn, () => StepFps(-1));
+            Rebind(_fpsNextBtn, () => StepFps(1));
+            RebindSlider(_viewDistSlider, OnViewDistChanged);
+            Rebind(_grassPrevBtn, () => StepGrass(-1));
+            Rebind(_grassNextBtn, () => StepGrass(1));
+            Rebind(_shadowPrevBtn, () => StepShadows(-1));
+            Rebind(_shadowNextBtn, () => StepShadows(1));
+            Rebind(_postFxToggleBtn, TogglePostFx);
+            RebindSlider(_fovSlider, OnFovChanged);
+            RebindSlider(_volMasterSlider, OnVolMasterChanged);
+            RebindSlider(_volAmbSlider, OnVolAmbChanged);
+            RebindSlider(_volSfxSlider, OnVolSfxChanged);
+            RebindSlider(_mouseSensSlider, OnMouseSensChanged);
+            Rebind(_invertYToggleBtn, ToggleInvertY);
+            RebindSlider(_headBobSlider, OnHeadBobChanged);
+            Rebind(_vrTurnPrevBtn, () => StepVrTurn(-1));
+            Rebind(_vrTurnNextBtn, () => StepVrTurn(1));
+            Rebind(_topHintsToggleBtn, ToggleTopHints);
+            Rebind(_crosshairPrevBtn, () => StepCrosshair(-1));
+            Rebind(_crosshairNextBtn, () => StepCrosshair(1));
+            RebindSlider(_prevAlphaSlider, OnPreviewAlphaChanged);
+            Rebind(_confirmCancelBtn, CloseConfirm);
+            Rebind(_confirmOkBtn, ExecuteConfirm);
         }
         private static void Rebind(Button btn, UnityEngine.Events.UnityAction action)
         {
             if (btn == null) return;
             btn.onClick.RemoveAllListeners();
             btn.onClick.AddListener(action);
+        }
+        private static void RebindSlider(Slider sl, UnityEngine.Events.UnityAction<float> action)
+        {
+            if (sl == null) return;
+            sl.onValueChanged.RemoveAllListeners();
+            sl.onValueChanged.AddListener(action);
         }
         private void ApplyMode(UiMenuMode mode)
         {
@@ -103,9 +348,133 @@ namespace IndusBuilder.UI
             bool started = _player != null && _player.HasStartedSession;
             if (_continueBtnText != null) _continueBtnText.text = started ? "Продолжить" : "Играть";
             if (_returnCampBtn != null) _returnCampBtn.gameObject.SetActive(started);
-            if (show && _seedInput != null && string.IsNullOrWhiteSpace(_seedInput.text))
+            if (_newGameWarning != null) _newGameWarning.SetActive(started);
+            if (_statusText != null)
             {
-                _seedInput.text = VoxelWorldManager.ActiveWorldSeed.ToString();
+                int seed = VoxelWorldManager.ActiveWorldSeed;
+                _statusText.text = started ? $"ПАУЗА   •   Сид: {seed}" : $"ГЛАВНОЕ МЕНЮ   •   Сид: {seed}";
+            }
+            if (show)
+            {
+                _activeSection = MenuSection.None;
+                _confirmKind = ConfirmKind.None;
+                if (_seedInput != null && string.IsNullOrWhiteSpace(_seedInput.text))
+                {
+                    _seedInput.text = VoxelWorldManager.ActiveWorldSeed.ToString();
+                }
+                RefreshSettingsUi();
+                RefreshNewGameUi();
+                RefreshSectionVisuals();
+            }
+        }
+        public bool HandleEscapeStep()
+        {
+            if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null)
+            {
+                EventSystem.current.SetSelectedGameObject(null);
+            }
+            if (_confirmKind != ConfirmKind.None)
+            {
+                CloseConfirm();
+                return true;
+            }
+            if (_activeSection != MenuSection.None)
+            {
+                if (_activeSection == MenuSection.Settings) GameSettingsManager.EnsureExists().Save();
+                _activeSection = MenuSection.None;
+                RefreshSectionVisuals();
+                return true;
+            }
+            return false;
+        }
+        public void OpenSection(MenuSection section)
+        {
+            if (_activeSection == section) _activeSection = MenuSection.None;
+            else _activeSection = section;
+            if (_activeSection == MenuSection.Settings) RefreshSettingsUi();
+            if (_activeSection == MenuSection.NewGame) RefreshNewGameUi();
+            RefreshSectionVisuals();
+        }
+        public void OpenSettingsTab(SettingsTab tab)
+        {
+            _activeSettingsTab = tab;
+            RefreshSectionVisuals();
+            RefreshSettingsUi();
+        }
+        private void RefreshSectionVisuals()
+        {
+            bool hasRight = _activeSection != MenuSection.None;
+            if (_rightPanel != null) _rightPanel.SetActive(hasRight);
+            if (_newGamePanel != null) _newGamePanel.SetActive(_activeSection == MenuSection.NewGame);
+            if (_settingsPanel != null) _settingsPanel.SetActive(_activeSection == MenuSection.Settings);
+            if (_controlsPanel != null) _controlsPanel.SetActive(_activeSection == MenuSection.Controls);
+            if (_confirmModal != null) _confirmModal.SetActive(_confirmKind != ConfirmKind.None);
+            MenuSection[] order = { MenuSection.NewGame, MenuSection.Settings, MenuSection.Controls };
+            for (int i = 0; i < order.Length; i++)
+            {
+                bool active = _activeSection == order[i];
+                if (_navBgs != null && i < _navBgs.Length && _navBgs[i] != null)
+                {
+                    _navBgs[i].color = active ? new Color(0.56f, 0.34f, 0.14f, 0.28f) : new Color(1f, 1f, 1f, 0.03f);
+                }
+                if (_navAccents != null && i < _navAccents.Length && _navAccents[i] != null)
+                {
+                    _navAccents[i].SetActive(active);
+                }
+            }
+            if (_settingsTabBgs != null)
+            {
+                for (int i = 0; i < _settingsTabBgs.Length; i++)
+                {
+                    bool active = i == (int)_activeSettingsTab;
+                    if (_settingsTabBgs[i] != null)
+                    {
+                        _settingsTabBgs[i].color = active ? new Color(0.56f, 0.34f, 0.14f, 0.90f) : new Color(0.14f, 0.16f, 0.18f, 0.85f);
+                    }
+                }
+            }
+            if (_settingsTabPanels != null)
+            {
+                for (int i = 0; i < _settingsTabPanels.Length; i++)
+                {
+                    if (_settingsTabPanels[i] != null) _settingsTabPanels[i].SetActive(i == (int)_activeSettingsTab);
+                }
+            }
+        }
+        private void ShowConfirm(ConfirmKind kind)
+        {
+            _confirmKind = kind;
+            if (_confirmTitle != null)
+            {
+                _confirmTitle.text = kind == ConfirmKind.Quit ? "Выйти из игры?" : "Вернуться в лагерь?";
+            }
+            if (_confirmDesc != null)
+            {
+                _confirmDesc.text = kind == ConfirmKind.Quit ? "Несохранённый прогресс текущей сессии будет потерян." : "Персонаж будет перенесён на точку старта.";
+            }
+            RefreshSectionVisuals();
+        }
+        private void CloseConfirm()
+        {
+            _confirmKind = ConfirmKind.None;
+            RefreshSectionVisuals();
+        }
+        private void ExecuteConfirm()
+        {
+            ConfirmKind kind = _confirmKind;
+            _confirmKind = ConfirmKind.None;
+            RefreshSectionVisuals();
+            if (kind == ConfirmKind.ReturnCamp)
+            {
+                if (_player != null) _player.ReturnToCamp();
+            }
+            else if (kind == ConfirmKind.Quit)
+            {
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.isPlaying = false;
+#else
+                Application.Quit();
+#endif
             }
         }
         public static int ParseSeed(string raw)
@@ -131,29 +500,230 @@ namespace IndusBuilder.UI
         }
         public void OnContinueClicked()
         {
+            _activeSection = MenuSection.None;
+            _confirmKind = ConfirmKind.None;
             if (_player != null) _player.ResumeFromMenu();
         }
         public void OnRandomSeedClicked()
         {
-            if (_seedInput != null) _seedInput.text = Random.Range(100000, 999999).ToString();
+            SetSeedText(Random.Range(100000, 999999).ToString());
+        }
+        private void StepStartTime(int delta)
+        {
+            _selectedTimeIdx = (_selectedTimeIdx + delta + TimeLabels.Length) % TimeLabels.Length;
+            RefreshNewGameUi();
+        }
+        private void ToggleDayCycle()
+        {
+            _selectedDayCycle = !_selectedDayCycle;
+            RefreshNewGameUi();
+        }
+        private void RefreshNewGameUi()
+        {
+            if (_timeValueText != null) _timeValueText.text = TimeLabels[_selectedTimeIdx];
+            if (_dayCycleToggleText != null) _dayCycleToggleText.text = _selectedDayCycle ? "Вкл" : "Выкл";
         }
         public void OnNewGameClicked()
         {
             int seed = ParseSeed(CurrentSeedText);
-            if (_seedInput != null) _seedInput.text = seed.ToString();
-            if (_player != null) _player.StartNewWorld(seed);
+            SetSeedText(seed.ToString());
+            _activeSection = MenuSection.None;
+            _confirmKind = ConfirmKind.None;
+            if (_player != null) _player.StartNewWorld(seed, TimeHours[_selectedTimeIdx], _selectedDayCycle);
         }
         public void OnReturnCampClicked()
         {
-            if (_player != null) _player.ReturnToCamp();
+            ShowConfirm(ConfirmKind.ReturnCamp);
         }
         public void OnQuitClicked()
         {
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
-#else
-            Application.Quit();
-#endif
+            ShowConfirm(ConfirmKind.Quit);
+        }
+        private void OnResetSettingsClicked()
+        {
+            GameSettingsManager.EnsureExists().ResetDefaults(true);
+            RefreshSettingsUi();
+        }
+        private void OnSettingsDoneClicked()
+        {
+            GameSettingsManager.EnsureExists().Save();
+            _activeSection = MenuSection.None;
+            RefreshSectionVisuals();
+        }
+        private void StepWindowMode(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.WindowMode = (s.WindowMode + delta + WindowModeLabels.Length) % WindowModeLabels.Length;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void StepResolution(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            int count = s.GetAvailableResolutions().Count;
+            s.ResolutionIndex = (s.ResolutionIndex + delta + count) % count;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void ToggleVSync()
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.VSync = !s.VSync;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void StepFps(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.TargetFpsIndex = (s.TargetFpsIndex + delta + FpsLabels.Length) % FpsLabels.Length;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void OnViewDistChanged(float val)
+        {
+            if (_syncingUi) return;
+            var s = GameSettingsManager.EnsureExists();
+            s.ViewDistance = Mathf.RoundToInt(val);
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void StepGrass(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.GrassQuality = (s.GrassQuality + delta + GrassLabels.Length) % GrassLabels.Length;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void StepShadows(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.ShadowQuality = (s.ShadowQuality + delta + ShadowLabels.Length) % ShadowLabels.Length;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void TogglePostFx()
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.PostProcessing = !s.PostProcessing;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void OnFovChanged(float val)
+        {
+            if (_syncingUi) return;
+            var s = GameSettingsManager.EnsureExists();
+            s.Fov = Mathf.Round(val);
+            s.ApplyControls();
+            RefreshSettingsUi();
+        }
+        private void OnVolMasterChanged(float val)
+        {
+            if (_syncingUi) return;
+            var s = GameSettingsManager.EnsureExists();
+            s.MasterVolume = val;
+            s.ApplyAudio();
+            RefreshSettingsUi();
+        }
+        private void OnVolAmbChanged(float val)
+        {
+            if (_syncingUi) return;
+            var s = GameSettingsManager.EnsureExists();
+            s.AmbientVolume = val;
+            s.ApplyAudio();
+            RefreshSettingsUi();
+        }
+        private void OnVolSfxChanged(float val)
+        {
+            if (_syncingUi) return;
+            var s = GameSettingsManager.EnsureExists();
+            s.SfxVolume = val;
+            s.ApplyAudio();
+            RefreshSettingsUi();
+        }
+        private void OnMouseSensChanged(float val)
+        {
+            if (_syncingUi) return;
+            var s = GameSettingsManager.EnsureExists();
+            s.MouseSensitivity = val;
+            s.ApplyControls();
+            RefreshSettingsUi();
+        }
+        private void ToggleInvertY()
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.InvertY = !s.InvertY;
+            s.ApplyControls();
+            RefreshSettingsUi();
+        }
+        private void OnHeadBobChanged(float val)
+        {
+            if (_syncingUi) return;
+            var s = GameSettingsManager.EnsureExists();
+            s.HeadBob = val;
+            s.ApplyControls();
+            RefreshSettingsUi();
+        }
+        private void StepVrTurn(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.VrSnapAngleIndex = (s.VrSnapAngleIndex + delta + VrTurnLabels.Length) % VrTurnLabels.Length;
+            s.ApplyControls();
+            RefreshSettingsUi();
+        }
+        private void ToggleTopHints()
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.ShowTopHints = !s.ShowTopHints;
+            s.ApplyInterface();
+            RefreshSettingsUi();
+        }
+        private void StepCrosshair(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.CrosshairMode = (s.CrosshairMode + delta + CrosshairLabels.Length) % CrosshairLabels.Length;
+            s.ApplyInterface();
+            RefreshSettingsUi();
+        }
+        private void OnPreviewAlphaChanged(float val)
+        {
+            if (_syncingUi) return;
+            var s = GameSettingsManager.EnsureExists();
+            s.PreviewAlpha = val;
+            s.ApplyInterface();
+            RefreshSettingsUi();
+        }
+        public void RefreshSettingsUi()
+        {
+            var s = GameSettingsManager.EnsureExists();
+            _syncingUi = true;
+            if (_winModeVal != null) _winModeVal.text = WindowModeLabels[Mathf.Clamp(s.WindowMode, 0, WindowModeLabels.Length - 1)];
+            if (_resVal != null) _resVal.text = s.GetResolutionLabel();
+            if (_vsyncVal != null) _vsyncVal.text = s.VSync ? "Вкл" : "Выкл";
+            if (_fpsVal != null) _fpsVal.text = FpsLabels[Mathf.Clamp(s.TargetFpsIndex, 0, FpsLabels.Length - 1)];
+            if (_viewDistSlider != null) _viewDistSlider.SetValueWithoutNotify(s.ViewDistance);
+            if (_viewDistVal != null) _viewDistVal.text = $"{s.ViewDistance} чанк.";
+            if (_grassVal != null) _grassVal.text = GrassLabels[Mathf.Clamp(s.GrassQuality, 0, GrassLabels.Length - 1)];
+            if (_shadowVal != null) _shadowVal.text = ShadowLabels[Mathf.Clamp(s.ShadowQuality, 0, ShadowLabels.Length - 1)];
+            if (_postFxVal != null) _postFxVal.text = s.PostProcessing ? "Вкл" : "Выкл";
+            if (_fovSlider != null) _fovSlider.SetValueWithoutNotify(s.Fov);
+            if (_fovVal != null) _fovVal.text = $"{Mathf.RoundToInt(s.Fov)}°";
+            if (_volMasterSlider != null) _volMasterSlider.SetValueWithoutNotify(s.MasterVolume);
+            if (_volMasterVal != null) _volMasterVal.text = $"{Mathf.RoundToInt(s.MasterVolume * 100f)}%";
+            if (_volAmbSlider != null) _volAmbSlider.SetValueWithoutNotify(s.AmbientVolume);
+            if (_volAmbVal != null) _volAmbVal.text = $"{Mathf.RoundToInt(s.AmbientVolume * 100f)}%";
+            if (_volSfxSlider != null) _volSfxSlider.SetValueWithoutNotify(s.SfxVolume);
+            if (_volSfxVal != null) _volSfxVal.text = $"{Mathf.RoundToInt(s.SfxVolume * 100f)}%";
+            if (_mouseSensSlider != null) _mouseSensSlider.SetValueWithoutNotify(s.MouseSensitivity);
+            if (_mouseSensVal != null) _mouseSensVal.text = s.MouseSensitivity.ToString("0.00");
+            if (_invertYVal != null) _invertYVal.text = s.InvertY ? "Вкл" : "Выкл";
+            if (_headBobSlider != null) _headBobSlider.SetValueWithoutNotify(s.HeadBob);
+            if (_headBobVal != null) _headBobVal.text = $"{Mathf.RoundToInt(s.HeadBob * 100f)}%";
+            if (_vrTurnVal != null) _vrTurnVal.text = VrTurnLabels[Mathf.Clamp(s.VrSnapAngleIndex, 0, VrTurnLabels.Length - 1)];
+            if (_topHintsVal != null) _topHintsVal.text = s.ShowTopHints ? "Вкл" : "Выкл";
+            if (_crosshairVal != null) _crosshairVal.text = CrosshairLabels[Mathf.Clamp(s.CrosshairMode, 0, CrosshairLabels.Length - 1)];
+            if (_prevAlphaSlider != null) _prevAlphaSlider.SetValueWithoutNotify(s.PreviewAlpha);
+            if (_prevAlphaVal != null) _prevAlphaVal.text = $"{Mathf.RoundToInt(s.PreviewAlpha * 100f)}%";
+            _syncingUi = false;
         }
     }
 }

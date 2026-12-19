@@ -22,6 +22,10 @@ namespace IndusBuilder.Player
         private bool _prevSecondaryBtn;
         public Camera XRCamera => _xrCamera;
         public Transform RightHand => _rightHand;
+        public void SetSnapTurnAngle(float angle)
+        {
+            _snapTurnAngle = Mathf.Clamp(angle, 15f, 90f);
+        }
         public void SetupReferences(Camera xrCam, Transform leftHand, Transform rightHand, PlayerRigSwitcher rig, ToolController tools)
         {
             _xrCamera = xrCam;

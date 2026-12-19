@@ -38,6 +38,8 @@ namespace IndusBuilder.Player
         private float _baseEyeY = 1.62f;
         private float _currentEyeY = 1.62f;
         private bool _isCrouching;
+        private bool _invertY;
+        private float _headBobScale = 1f;
         private float _stepTimer;
         public Camera PlayerCamera => _playerCamera;
         public Transform HandAnchor => _handAnchor;
@@ -83,6 +85,13 @@ namespace IndusBuilder.Player
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
+        public void ApplyControlSettings(float mouseSens, bool invertY, float headBobScale, float fov)
+        {
+            _mouseSensitivity = Mathf.Clamp(mouseSens, 0.03f, 0.40f);
+            _invertY = invertY;
+            _headBobScale = Mathf.Clamp01(headBobScale);
+            if (_playerCamera != null) _playerCamera.fieldOfView = Mathf.Clamp(fov, 60f, 110f);
+        }
         public void ResetMotion()
         {
             _verticalVelocity = 0f;
@@ -94,12 +103,29 @@ namespace IndusBuilder.Player
             _landDip = 0f;
             _landDipVel = 0f;
             _pitch = 0f;
+            if (_playerCamera != null)
+            {
+                _playerCamera.transform.localPosition = new Vector3(0f, _baseEyeY, 0f);
+                _playerCamera.transform.localRotation = Quaternion.identity;
+            }
         }
         private void Update()
         {
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             if (kb == null || mouse == null) return;
+            if (kb.escapeKey.wasPressedThisFrame && _rig != null)
+            {
+                _rig.HandleEscapePressed();
+                return;
+            }
+            if (_rig != null && _rig.ActiveMenu == UiMenuMode.StartMenu && !_rig.HasStartedSession && _playerCamera != null)
+            {
+                float pan = Mathf.Sin(Time.unscaledTime * 0.12f) * 28f;
+                _playerCamera.transform.localPosition = new Vector3(0f, _baseEyeY + 0.9f, 0f);
+                _playerCamera.transform.localRotation = Quaternion.Euler(9f, pan, 0f);
+                return;
+            }
             if (kb.tabKey.wasPressedThisFrame && _rig != null && _rig.ActiveMenu != UiMenuMode.StartMenu)
             {
                 _rig.SetMenuMode(_rig.ActiveMenu == UiMenuMode.Inventory ? UiMenuMode.None : UiMenuMode.Inventory);
@@ -108,21 +134,6 @@ namespace IndusBuilder.Player
             if (kb.qKey.wasPressedThisFrame && _rig != null && _rig.ActiveMenu != UiMenuMode.StartMenu)
             {
                 _rig.SetMenuMode(_rig.ActiveMenu == UiMenuMode.Crafting ? UiMenuMode.None : UiMenuMode.Crafting);
-                return;
-            }
-            if (kb.escapeKey.wasPressedThisFrame && _rig != null)
-            {
-                if (_rig.ActiveMenu == UiMenuMode.Inventory || _rig.ActiveMenu == UiMenuMode.Crafting)
-                {
-                    _rig.SetMenuMode(UiMenuMode.None);
-                    return;
-                }
-                if (_rig.ActiveMenu == UiMenuMode.StartMenu)
-                {
-                    if (_rig.HasStartedSession) _rig.SetMenuMode(UiMenuMode.None);
-                    return;
-                }
-                _rig.SetMenuMode(UiMenuMode.StartMenu);
                 return;
             }
             if (_rig != null && _rig.IsPaused) return;
@@ -137,7 +148,8 @@ namespace IndusBuilder.Player
             {
                 lookDelta = mouse.delta.ReadValue();
                 transform.Rotate(Vector3.up, lookDelta.x * _mouseSensitivity);
-                _pitch = Mathf.Clamp(_pitch - lookDelta.y * _mouseSensitivity, -82f, 82f);
+                float ySign = _invertY ? 1f : -1f;
+                _pitch = Mathf.Clamp(_pitch + lookDelta.y * _mouseSensitivity * ySign, -82f, 82f);
             }
             float dt = Time.deltaTime;
             _isCrouching = kb.leftCtrlKey.isPressed || kb.cKey.isPressed;
@@ -246,7 +258,7 @@ namespace IndusBuilder.Player
             }
             if (_playerCamera != null)
             {
-                float bobY = (_cc.isGrounded && hSpeed > 0.3f) ? Mathf.Sin(_headBobPhase) * (sprinting ? 0.048f : 0.026f) : 0f;
+                float bobY = (_cc.isGrounded && hSpeed > 0.3f) ? Mathf.Sin(_headBobPhase) * (sprinting ? 0.048f : 0.026f) * _headBobScale : 0f;
                 Vector3 kick = _handAnim != null ? _handAnim.CameraKickEuler : Vector3.zero;
                 _playerCamera.transform.localPosition = new Vector3(0f, _currentEyeY + bobY + _landDip, 0f);
                 _playerCamera.transform.localRotation = Quaternion.Euler(_pitch + kick.x, kick.y, kick.z);

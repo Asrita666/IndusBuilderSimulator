@@ -50,6 +50,7 @@ namespace IndusBuilder.UI
         [SerializeField] private Image _toastBg;
         [SerializeField] private TextMeshProUGUI _toastText;
         [SerializeField] private GameObject _controlsPanel;
+        [SerializeField] private GameObject _topControlsHint;
         [SerializeField] private GameObject _miniCraftPanel;
         [SerializeField] private Image _miniCraftIcon;
         [SerializeField] private Image _miniCraftFill;
@@ -110,7 +111,30 @@ namespace IndusBuilder.UI
         private int _selectedCategory;
         private int _selectedRecipeIdx;
         private int _craftAmount = 1;
+        private bool _showTopHints = true;
+        private int _crosshairMode;
         private UiMenuMode _lastMenuMode = (UiMenuMode)(-1);
+        public void SetTopControlsHint(GameObject go)
+        {
+            _topControlsHint = go;
+        }
+        public void ApplyHudSettings(bool showTopHints, int crosshairMode)
+        {
+            _showTopHints = showTopHints;
+            _crosshairMode = Mathf.Clamp(crosshairMode, 0, 2);
+            bool anyMenu = _player != null && _player.ActiveMenu != UiMenuMode.None;
+            if (_topControlsHint != null)
+            {
+                bool isStart = _player != null && _player.ActiveMenu == UiMenuMode.StartMenu;
+                _topControlsHint.SetActive(_showTopHints && !isStart);
+            }
+            if (_crosshairDot != null)
+            {
+                _crosshairDot.gameObject.SetActive(!anyMenu && _crosshairMode != 2);
+                float sz = _crosshairMode == 1 ? 11f : 6f;
+                _crosshairDot.rectTransform.sizeDelta = new Vector2(sz, sz);
+            }
+        }
         public void ConfigureAll(
             PlayerRigSwitcher player,
             PlayerInventory inventory,
@@ -324,6 +348,7 @@ namespace IndusBuilder.UI
             if (_inventoryOverlay != null) _inventoryOverlay.SetActive(invOpen);
             if (_craftingOverlay != null) _craftingOverlay.SetActive(craftOpen);
             if (_hotbarRect != null) _hotbarRect.gameObject.SetActive(!isStart);
+            if (_topControlsHint != null) _topControlsHint.SetActive(_showTopHints && !isStart);
             if (isStart && _controlsPanel != null) _controlsPanel.SetActive(false);
             if (_previewRig != null) _previewRig.SetPreviewActive(invOpen);
             if (invOpen || craftOpen) RefreshAll();
@@ -433,7 +458,9 @@ namespace IndusBuilder.UI
         {
             if (_crosshairDot != null)
             {
-                _crosshairDot.gameObject.SetActive(!anyMenu);
+                _crosshairDot.gameObject.SetActive(!anyMenu && _crosshairMode != 2);
+                float sz = _crosshairMode == 1 ? 11f : 6f;
+                _crosshairDot.rectTransform.sizeDelta = new Vector2(sz, sz);
                 _crosshairDot.color = _player.HoverTone switch
                 {
                     CrosshairTone.Allowed => new Color(0.55f, 0.85f, 0.50f, 0.95f),

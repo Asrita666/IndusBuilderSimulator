@@ -32,6 +32,7 @@ namespace IndusBuilder.Building
         private GameObject _pieceGhost;
         private ItemType _pieceGhostType = ItemType.None;
         private float _yawOffset;
+        private float _previewAlpha = 0.18f;
         private bool _hasValidPlacement;
         private Vector3 _ghostPos;
         private Quaternion _ghostRot = Quaternion.identity;
@@ -69,11 +70,27 @@ namespace IndusBuilder.Building
             var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
             if (_ghostValidMat == null)
             {
-                _ghostValidMat = MakeGhostMat(sh, new Color(0.36f, 0.78f, 0.98f, 0.18f));
+                _ghostValidMat = MakeGhostMat(sh, new Color(0.36f, 0.78f, 0.98f, _previewAlpha));
             }
             if (_ghostInvalidMat == null)
             {
-                _ghostInvalidMat = MakeGhostMat(sh, new Color(0.92f, 0.30f, 0.26f, 0.22f));
+                _ghostInvalidMat = MakeGhostMat(sh, new Color(0.92f, 0.30f, 0.26f, Mathf.Clamp(_previewAlpha + 0.04f, 0.12f, 0.45f)));
+            }
+        }
+        public void SetPreviewAlpha(float alpha)
+        {
+            _previewAlpha = Mathf.Clamp(alpha, 0.08f, 0.38f);
+            if (_ghostValidMat != null)
+            {
+                Color vc = new Color(0.36f, 0.78f, 0.98f, _previewAlpha);
+                _ghostValidMat.SetColor("_BaseColor", vc);
+                _ghostValidMat.color = vc;
+            }
+            if (_ghostInvalidMat != null)
+            {
+                Color ic = new Color(0.92f, 0.30f, 0.26f, Mathf.Clamp(_previewAlpha + 0.04f, 0.12f, 0.45f));
+                _ghostInvalidMat.SetColor("_BaseColor", ic);
+                _ghostInvalidMat.color = ic;
             }
         }
         private static Material MakeGhostMat(Shader sh, Color col)

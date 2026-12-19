@@ -262,6 +262,18 @@ namespace IndusBuilder.VoxelWorld
         {
             _streamRadiusChunks = Mathf.Clamp(Mathf.Max(gridChunks.x, gridChunks.z) / 2, 3, 6);
         }
+        public void SetStreamRadius(int radius)
+        {
+            int clamped = Mathf.Clamp(radius, 3, 6);
+            if (_streamRadiusChunks == clamped) return;
+            _streamRadiusChunks = clamped;
+            if (_initialized)
+            {
+                _currentAnchorChunk = new Vector3Int(int.MinValue, 0, int.MinValue);
+                Vector3 anchorPos = _streamAnchor != null ? _streamAnchor.position : new Vector3(SpawnCenter.x, 2f, SpawnCenter.y);
+                ForceLoadAround(anchorPos);
+            }
+        }
         public void SetTreeRootPositions(List<Vector3> roots)
         {
         }
