@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using IndusBuilder.Audio;
 using IndusBuilder.Building;
 using IndusBuilder.Player;
@@ -16,6 +17,15 @@ namespace IndusBuilder.Core
         public static GameSettingsManager Instance { get; private set; }
         private static readonly int[] FpsValues = { 60, 90, 120, -1 };
         private static readonly float[] VrSnapAngles = { 30f, 45f, 60f };
+        private static readonly int[] SkylineSectors = { 5, 7, 8, 9, 10, 12 };
+        private static readonly float[] SkirtHalfSizes = { 480f, 600f, 720f, 840f, 960f, 1150f };
+        private static readonly float[] FogStarts = { 100f, 130f, 160f, 185f, 215f, 265f };
+        private static readonly float[] FogEnds = { 500f, 650f, 800f, 940f, 1100f, 1360f };
+        public static int GetViewDistanceMeters(int viewDistance)
+        {
+            int idx = Mathf.Clamp(viewDistance - 3, 0, SkylineSectors.Length - 1);
+            return SkylineSectors[idx] * 32;
+        }
         private readonly List<Vector2Int> _resolutions = new List<Vector2Int>();
         public int WindowMode { get; set; }
         public int ResolutionIndex { get; set; }
@@ -95,7 +105,7 @@ namespace IndusBuilder.Core
             ResolutionIndex = Mathf.Max(0, list.Count - 1);
             VSync = false;
             TargetFpsIndex = 1;
-            ViewDistance = 6;
+            ViewDistance = 7;
             GrassQuality = 2;
             ShadowQuality = 2;
             PostProcessing = true;
@@ -125,7 +135,8 @@ namespace IndusBuilder.Core
             ResolutionIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "ResIdx", ResolutionIndex), 0, list.Count - 1);
             VSync = PlayerPrefs.GetInt(Prefix + "VSync", VSync ? 1 : 0) != 0;
             TargetFpsIndex = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "FpsIdx", TargetFpsIndex), 0, FpsValues.Length - 1);
-            ViewDistance = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "ViewDist", ViewDistance), 3, 6);
+            ViewDistance = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "ViewDist", ViewDistance), 3, 8);
+            if (!PlayerPrefs.HasKey(Prefix + "ViewDistV2") && ViewDistance == 6) ViewDistance = 7;
             GrassQuality = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "GrassQ", GrassQuality), 0, 3);
             ShadowQuality = Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "ShadowQ", ShadowQuality), 0, 2);
             PostProcessing = PlayerPrefs.GetInt(Prefix + "PostFx", PostProcessing ? 1 : 0) != 0;
@@ -149,6 +160,7 @@ namespace IndusBuilder.Core
             PlayerPrefs.SetInt(Prefix + "VSync", VSync ? 1 : 0);
             PlayerPrefs.SetInt(Prefix + "FpsIdx", TargetFpsIndex);
             PlayerPrefs.SetInt(Prefix + "ViewDist", ViewDistance);
+            PlayerPrefs.SetInt(Prefix + "ViewDistV2", 1);
             PlayerPrefs.SetInt(Prefix + "GrassQ", GrassQuality);
             PlayerPrefs.SetInt(Prefix + "ShadowQ", ShadowQuality);
             PlayerPrefs.SetInt(Prefix + "PostFx", PostProcessing ? 1 : 0);
@@ -178,7 +190,9 @@ namespace IndusBuilder.Core
             int fpsIdx = Mathf.Clamp(TargetFpsIndex, 0, FpsValues.Length - 1);
             Application.targetFrameRate = FpsValues[fpsIdx];
             QualitySettings.shadows = ShadowQuality == 0 ? ShadowQualityEnum(0) : (ShadowQuality == 1 ? ShadowQualityEnum(1) : ShadowQualityEnum(2));
-            QualitySettings.shadowDistance = ShadowQuality == 1 ? 45f : 95f;
+            float shadowDist = ShadowQuality == 0 ? 0f : (ShadowQuality == 1 ? 65f : 155f);
+            QualitySettings.shadowDistance = shadowDist;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp) urp.shadowDistance = shadowDist;
             if (!Application.isEditor)
             {
                 var list = GetAvailableResolutions();
@@ -196,8 +210,18 @@ namespace IndusBuilder.Core
             {
                 vols[i].enabled = PostProcessing;
             }
+            int vdIdx = Mathf.Clamp(ViewDistance - 3, 0, SkylineSectors.Length - 1);
             var voxel = Object.FindAnyObjectByType<VoxelWorldManager>();
-            if (voxel != null) voxel.SetStreamRadius(ViewDistance);
+            if (voxel != null) voxel.SetViewDistanceProfile(ViewDistance, SkirtHalfSizes[vdIdx]);
+            var spawner = Object.FindAnyObjectByType<ProceduralVegetationSpawner>();
+            if (spawner != null) spawner.SetSkylineRadius(SkylineSectors[vdIdx]);
+            var atmo = Object.FindAnyObjectByType<DayNightAtmosphere>();
+            if (atmo != null) atmo.SetFogDistances(FogStarts[vdIdx], FogEnds[vdIdx]);
+            var cams = Object.FindObjectsByType<Camera>();
+            for (int i = 0; i < cams.Length; i++)
+            {
+                if (cams[i] != null && cams[i].farClipPlane >= 100f) cams[i].farClipPlane = 2400f;
+            }
             var grass = Object.FindAnyObjectByType<GrassFieldRenderer>();
             if (grass != null) grass.SetQuality(GrassQuality);
             ApplyControls();

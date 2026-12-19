@@ -100,6 +100,15 @@ namespace IndusBuilder.UI
         [SerializeField] private TextMeshProUGUI _craftQueueTime;
         [SerializeField] private Button _craftCancelBtn;
         [SerializeField] private Image _dragGhost;
+        [SerializeField] private GameObject[] _craftCatAccents;
+        [SerializeField] private TextMeshProUGUI[] _craftCatLabels;
+        [SerializeField] private GameObject[] _craftRecipeAccents;
+        [SerializeField] private Image[] _craftRecipeDots;
+        [SerializeField] private Image _craftStartBtnBg;
+        [SerializeField] private ScrollRect _craftScrollRect;
+        [SerializeField] private Button _craftCloseBtn;
+        [SerializeField] private Button _invCloseBtn;
+        [SerializeField] private TextMeshProUGUI _craftHeaderCountText;
         private readonly List<string> _feedLines = new List<string>();
         private static readonly string[] CategoryFilter = { "", "Инструменты", "Стройка", "Одежда" };
         private float _feedTimer;
@@ -114,6 +123,19 @@ namespace IndusBuilder.UI
         private bool _showTopHints = true;
         private int _crosshairMode;
         private UiMenuMode _lastMenuMode = (UiMenuMode)(-1);
+        public void ConfigureCraftPolish(GameObject[] catAccents, TextMeshProUGUI[] catLabels, GameObject[] recipeAccents, Image[] recipeDots, Image craftStartBtnBg, ScrollRect craftScrollRect, Button craftCloseBtn, Button invCloseBtn, TextMeshProUGUI craftHeaderCountText)
+        {
+            _craftCatAccents = catAccents;
+            _craftCatLabels = catLabels;
+            _craftRecipeAccents = recipeAccents;
+            _craftRecipeDots = recipeDots;
+            _craftStartBtnBg = craftStartBtnBg;
+            _craftScrollRect = craftScrollRect;
+            _craftCloseBtn = craftCloseBtn;
+            _invCloseBtn = invCloseBtn;
+            _craftHeaderCountText = craftHeaderCountText;
+            BindButtons();
+        }
         public void SetTopControlsHint(GameObject go)
         {
             _topControlsHint = go;
@@ -277,6 +299,8 @@ namespace IndusBuilder.UI
             Rebind(_craftMaxBtn, OnCraftMaxClicked);
             Rebind(_craftStartBtn, OnCraftStartClicked);
             Rebind(_craftCancelBtn, OnCraftCancelClicked);
+            Rebind(_craftCloseBtn, OnResumeClicked);
+            Rebind(_invCloseBtn, OnResumeClicked);
             if (_craftCatButtons != null)
             {
                 for (int i = 0; i < _craftCatButtons.Length; i++)
@@ -533,7 +557,7 @@ namespace IndusBuilder.UI
                     _invMainSlots[i].SetData(_inventory.GetMain(i), sel);
                 }
             }
-            string[] eqHints = { "ГОЛОВА", "ТОРС", "НОГИ", "ОБУВЬ", "РЮКЗАК" };
+            string[] eqHints = { "Голова", "Торс", "Ноги", "Обувь", "Рюкзак" };
             for (int i = 0; i < PlayerInventory.EquipSize; i++)
             {
                 if (_invEquipSlots != null && i < _invEquipSlots.Length && _invEquipSlots[i] != null)
@@ -608,6 +632,7 @@ namespace IndusBuilder.UI
                 }
             }
             _craftAmount = 1;
+            if (_craftScrollRect != null) _craftScrollRect.verticalNormalizedPosition = 1f;
             RefreshCraftingMenu();
         }
         public void SelectRecipe(int recipeIndex)
@@ -624,15 +649,27 @@ namespace IndusBuilder.UI
             {
                 for (int i = 0; i < _craftCatBgs.Length; i++)
                 {
+                    bool activeCat = i == _selectedCategory;
                     if (_craftCatBgs[i] != null)
                     {
-                        _craftCatBgs[i].color = i == _selectedCategory
-                            ? new Color(0.89f, 0.87f, 0.82f, 0.18f)
-                            : new Color(0.10f, 0.11f, 0.12f, 0.55f);
+                        _craftCatBgs[i].color = activeCat
+                            ? new Color(0.14f, 0.15f, 0.16f, 0.95f)
+                            : new Color(0f, 0f, 0f, 0f);
+                    }
+                    if (_craftCatAccents != null && i < _craftCatAccents.Length && _craftCatAccents[i] != null)
+                    {
+                        _craftCatAccents[i].SetActive(activeCat);
+                    }
+                    if (_craftCatLabels != null && i < _craftCatLabels.Length && _craftCatLabels[i] != null)
+                    {
+                        _craftCatLabels[i].color = activeCat
+                            ? new Color(0.95f, 0.94f, 0.91f, 1f)
+                            : new Color(0.61f, 0.59f, 0.56f, 1f);
                     }
                 }
             }
             string filter = CategoryFilter[Mathf.Clamp(_selectedCategory, 0, CategoryFilter.Length - 1)];
+            int visibleCount = 0;
             if (_craftRecipeButtons != null)
             {
                 for (int i = 0; i < _craftRecipeButtons.Length && i < ItemRegistry.Recipes.Length; i++)
@@ -641,13 +678,22 @@ namespace IndusBuilder.UI
                     bool visible = string.IsNullOrEmpty(filter) || r.Category == filter;
                     if (_craftRecipeButtons[i] != null) _craftRecipeButtons[i].gameObject.SetActive(visible);
                     if (!visible) continue;
+                    visibleCount++;
                     bool canCraft = _inventory.CanCraft(i, 1);
                     bool selected = i == _selectedRecipeIdx;
                     if (_craftRecipeBgs != null && i < _craftRecipeBgs.Length && _craftRecipeBgs[i] != null)
                     {
                         _craftRecipeBgs[i].color = selected
-                            ? new Color(0.24f, 0.25f, 0.24f, 0.92f)
-                            : new Color(0.10f, 0.11f, 0.12f, 0.65f);
+                            ? new Color(0.17f, 0.18f, 0.19f, 0.95f)
+                            : new Color(0.09f, 0.10f, 0.11f, 0.55f);
+                    }
+                    if (_craftRecipeAccents != null && i < _craftRecipeAccents.Length && _craftRecipeAccents[i] != null)
+                    {
+                        _craftRecipeAccents[i].SetActive(selected);
+                    }
+                    if (_craftRecipeDots != null && i < _craftRecipeDots.Length && _craftRecipeDots[i] != null)
+                    {
+                        _craftRecipeDots[i].gameObject.SetActive(canCraft);
                     }
                     if (_craftRecipeIcons != null && i < _craftRecipeIcons.Length && _craftRecipeIcons[i] != null)
                     {
@@ -657,11 +703,12 @@ namespace IndusBuilder.UI
                     }
                     if (_craftRecipeLabels != null && i < _craftRecipeLabels.Length && _craftRecipeLabels[i] != null)
                     {
-                        _craftRecipeLabels[i].text = $"{r.Title} (x{r.OutputCount})\n<size=11.5>{r.CraftTime:F1}с • {r.Category}</size>";
-                        _craftRecipeLabels[i].color = canCraft ? new Color(0.93f, 0.94f, 0.91f, 1f) : new Color(0.62f, 0.64f, 0.66f, 1f);
+                        _craftRecipeLabels[i].text = $"{r.Title}\n<size=11><color=#8E8A82>{r.CraftTime:F1} с · ×{r.OutputCount}</color></size>";
+                        _craftRecipeLabels[i].color = canCraft ? new Color(0.94f, 0.93f, 0.89f, 1f) : new Color(0.71f, 0.69f, 0.65f, 1f);
                     }
                 }
             }
+            if (_craftHeaderCountText != null) _craftHeaderCountText.text = $"{visibleCount} рецептов";
             if (_selectedRecipeIdx < 0 || _selectedRecipeIdx >= ItemRegistry.Recipes.Length) return;
             var selR = ItemRegistry.Recipes[_selectedRecipeIdx];
             var outDef = ItemRegistry.Get(selR.OutputItem);
@@ -671,15 +718,27 @@ namespace IndusBuilder.UI
                 _craftPreviewIcon.sprite = sp;
                 _craftPreviewIcon.enabled = sp != null;
             }
-            if (_craftPreviewTitle != null) _craftPreviewTitle.text = $"{selR.Title} (x{selR.OutputCount * _craftAmount})";
-            if (_craftPreviewMeta != null) _craftPreviewMeta.text = $"{selR.Category}   •   Время крафта: {selR.CraftTime * _craftAmount:F1} сек";
+            if (_craftPreviewTitle != null) _craftPreviewTitle.text = $"{selR.Title} ×{selR.OutputCount * _craftAmount}";
+            if (_craftPreviewMeta != null) _craftPreviewMeta.text = $"{selR.Category}  ·  {selR.CraftTime * _craftAmount:F1} с";
             if (_craftPreviewDesc != null) _craftPreviewDesc.text = outDef != null ? outDef.Description : string.Empty;
             UpdateCostRow(_craftCost1Row, _craftCost1Icon, _craftCost1Name, _craftCost1Count, selR.Req1, selR.Req1Count * _craftAmount);
             UpdateCostRow(_craftCost2Row, _craftCost2Icon, _craftCost2Name, _craftCost2Count, selR.Req2, selR.Req2Count * _craftAmount);
             if (_craftAmountText != null) _craftAmountText.text = _craftAmount.ToString();
             bool enough = _inventory.CanCraft(_selectedRecipeIdx, _craftAmount);
             if (_craftStartBtn != null) _craftStartBtn.interactable = enough;
-            if (_craftStartBtnText != null) _craftStartBtnText.text = enough ? $"СКРАФТИТЬ ({selR.CraftTime * _craftAmount:F1}с)" : "НЕДОСТАТОЧНО РЕСУРСОВ";
+            if (_craftStartBtnBg != null)
+            {
+                _craftStartBtnBg.color = enough
+                    ? new Color(0.89f, 0.86f, 0.80f, 1f)
+                    : new Color(0.15f, 0.17f, 0.18f, 0.96f);
+            }
+            if (_craftStartBtnText != null)
+            {
+                _craftStartBtnText.text = enough ? $"Скрафтить · {selR.CraftTime * _craftAmount:F1} с" : "Недостаточно ресурсов";
+                _craftStartBtnText.color = enough
+                    ? new Color(0.08f, 0.09f, 0.10f, 1f)
+                    : new Color(0.58f, 0.56f, 0.52f, 1f);
+            }
         }
         private void UpdateCostRow(GameObject row, Image icon, TextMeshProUGUI nameTxt, TextMeshProUGUI countTxt, ItemType item, int needed)
         {
@@ -698,7 +757,7 @@ namespace IndusBuilder.UI
             if (countTxt != null)
             {
                 countTxt.text = $"{have} / {needed}";
-                countTxt.color = have >= needed ? new Color(0.58f, 0.90f, 0.54f, 1f) : new Color(0.94f, 0.44f, 0.38f, 1f);
+                countTxt.color = have >= needed ? new Color(0.47f, 0.74f, 0.44f, 1f) : new Color(0.85f, 0.41f, 0.36f, 1f);
             }
         }
         public void HandleSlotSelect(int container, int idx)

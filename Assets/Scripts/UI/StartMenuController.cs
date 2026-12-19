@@ -733,7 +733,7 @@ namespace IndusBuilder.UI
             if (_vsyncVal != null) _vsyncVal.text = s.VSync ? "Вкл" : "Выкл";
             if (_fpsVal != null) _fpsVal.text = FpsLabels[Mathf.Clamp(s.TargetFpsIndex, 0, FpsLabels.Length - 1)];
             if (_viewDistSlider != null) _viewDistSlider.SetValueWithoutNotify(s.ViewDistance);
-            if (_viewDistVal != null) _viewDistVal.text = $"{s.ViewDistance} чанк.";
+            if (_viewDistVal != null) _viewDistVal.text = $"{GameSettingsManager.GetViewDistanceMeters(s.ViewDistance)} м";
             if (_grassVal != null) _grassVal.text = GrassLabels[Mathf.Clamp(s.GrassQuality, 0, GrassLabels.Length - 1)];
             if (_shadowVal != null) _shadowVal.text = ShadowLabels[Mathf.Clamp(s.ShadowQuality, 0, ShadowLabels.Length - 1)];
             if (_postFxVal != null) _postFxVal.text = s.PostProcessing ? "Вкл" : "Выкл";

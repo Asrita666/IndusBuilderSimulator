@@ -68,6 +68,7 @@ namespace IndusBuilder.Player
             if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
             if (_playerCamera != null)
             {
+                if (_playerCamera.farClipPlane < 2400f) _playerCamera.farClipPlane = 2400f;
                 _baseEyeY = _playerCamera.transform.localPosition.y;
                 if (_baseEyeY < 0.8f) _baseEyeY = 1.62f;
                 _currentEyeY = _baseEyeY;

@@ -9,8 +9,20 @@ namespace IndusBuilder.World
     public class ProceduralVegetationSpawner : MonoBehaviour
     {
         public const float SectorSize = 32f;
-        public const int ActiveSectorRadius = 4;
-        public const int UnloadSectorRadius = 5;
+        public const int DetailSectorRadius = 4;
+        [SerializeField] private int _skylineSectorRadius = 10;
+        private sealed class SectorRecord
+        {
+            public GameObject Root;
+            public GameObject DetailRoot;
+            public bool HasDetail;
+            public int DetailSeed;
+            public List<Vector2> Placed;
+            public bool RockyBiome;
+            public bool SandyBiome;
+            public bool BambooBiome;
+            public int TreeCount;
+        }
         [SerializeField] private VoxelWorldManager _voxelWorld;
         [SerializeField] private GameObject _palmPrefab;
         [SerializeField] private GameObject _jungleTreePrefab;
@@ -31,7 +43,7 @@ namespace IndusBuilder.World
         [SerializeField] private GameObject _palmStumpPrefab;
         [SerializeField] private GameObject _trunkCutCapPrefab;
         [SerializeField] private Texture2D _woodCutTexture;
-        private readonly Dictionary<Vector2Int, GameObject> _loadedSectors = new Dictionary<Vector2Int, GameObject>();
+        private readonly Dictionary<Vector2Int, SectorRecord> _loadedSectors = new Dictionary<Vector2Int, SectorRecord>();
         private readonly HashSet<ulong> _consumedNodes = new HashSet<ulong>();
         private readonly List<Vector2Int> _unloadBuf = new List<Vector2Int>();
         private readonly List<Vector2Int> _loadBuf = new List<Vector2Int>();
@@ -39,6 +51,12 @@ namespace IndusBuilder.World
         private GameObject _starterRoot;
         public int LoadedSectorCount => _loadedSectors.Count;
         public int ConsumedNodeCount => _consumedNodes.Count;
+        public int SkylineSectorRadius => _skylineSectorRadius;
+        private int UnloadRadius => _skylineSectorRadius + 2;
+        public void SetSkylineRadius(int radius)
+        {
+            _skylineSectorRadius = Mathf.Clamp(radius, 5, 13);
+        }
         public void ConfigureWorld(VoxelWorldManager voxelWorld)
         {
             if (_voxelWorld != null) _voxelWorld.OnWorldRegenerated -= HandleWorldRegenerated;
@@ -98,7 +116,7 @@ namespace IndusBuilder.World
             if (!Application.isPlaying) return;
             ResolveAnchor();
             Vector3 pos = _streamAnchor != null ? _streamAnchor.position : new Vector3(0f, 0f, -6.5f);
-            StreamAround(pos, ActiveSectorRadius, 2);
+            StreamAround(pos, _skylineSectorRadius, 6);
         }
         private void ResolveAnchor()
         {
@@ -133,20 +151,21 @@ namespace IndusBuilder.World
             SpawnStarterScatter(rng, _stonePickupPrefab, ItemType.Stone, 12, 2.6f, 12.0f, 2);
             SpawnStarterScatter(rng, _fiberPickupPrefab, ItemType.PlantFiber, 12, 2.4f, 11.5f, 3);
             SpawnStarterScatter(rng, _bambooPickupPrefab, ItemType.BambooWood, 6, 3.8f, 13.5f, 4);
-            ForceStreamAround(new Vector3(0f, 0f, -6.5f), 3);
+            ForceStreamAround(new Vector3(0f, 0f, -6.5f), Mathf.Min(_skylineSectorRadius, 6));
         }
-        public void ForceStreamAround(Vector3 pos, int radius = ActiveSectorRadius)
+        public void ForceStreamAround(Vector3 pos, int radius = -1)
         {
-            StreamAround(pos, radius, 512);
+            StreamAround(pos, radius > 0 ? radius : _skylineSectorRadius, 2048);
         }
         private void StreamAround(Vector3 pos, int loadRadius, int maxNewPerFrame)
         {
             int sx = Mathf.FloorToInt(pos.x / SectorSize);
             int sz = Mathf.FloorToInt(pos.z / SectorSize);
+            int unloadR = Mathf.Max(UnloadRadius, loadRadius + 2);
             _unloadBuf.Clear();
             foreach (var kv in _loadedSectors)
             {
-                if (Mathf.Abs(kv.Key.x - sx) > UnloadSectorRadius || Mathf.Abs(kv.Key.y - sz) > UnloadSectorRadius)
+                if (Mathf.Abs(kv.Key.x - sx) > unloadR || Mathf.Abs(kv.Key.y - sz) > unloadR)
                 {
                     _unloadBuf.Add(kv.Key);
                 }
@@ -154,13 +173,33 @@ namespace IndusBuilder.World
             for (int i = 0; i < _unloadBuf.Count; i++)
             {
                 var key = _unloadBuf[i];
-                var go = _loadedSectors[key];
-                if (go != null)
+                var rec = _loadedSectors[key];
+                if (rec != null && rec.Root != null)
                 {
-                    if (Application.isPlaying) Destroy(go);
-                    else DestroyImmediate(go);
+                    if (Application.isPlaying) Destroy(rec.Root);
+                    else DestroyImmediate(rec.Root);
                 }
                 _loadedSectors.Remove(key);
+            }
+            foreach (var kv in _loadedSectors)
+            {
+                var rec = kv.Value;
+                if (rec == null || rec.Root == null) continue;
+                int cheb = Mathf.Max(Mathf.Abs(kv.Key.x - sx), Mathf.Abs(kv.Key.y - sz));
+                if (rec.HasDetail && cheb > DetailSectorRadius + 1)
+                {
+                    if (rec.DetailRoot != null)
+                    {
+                        if (Application.isPlaying) Destroy(rec.DetailRoot);
+                        else DestroyImmediate(rec.DetailRoot);
+                    }
+                    rec.DetailRoot = null;
+                    rec.HasDetail = false;
+                }
+                else if (!rec.HasDetail && cheb <= DetailSectorRadius)
+                {
+                    PopulateSectorDetail(kv.Key, rec);
+                }
             }
             _loadBuf.Clear();
             for (int dz = -loadRadius; dz <= loadRadius; dz++)
@@ -181,7 +220,9 @@ namespace IndusBuilder.World
             int count = Mathf.Min(maxNewPerFrame, _loadBuf.Count);
             for (int i = 0; i < count; i++)
             {
-                SpawnSector(_loadBuf[i]);
+                var key = _loadBuf[i];
+                int cheb = Mathf.Max(Mathf.Abs(key.x - sx), Mathf.Abs(key.y - sz));
+                SpawnSector(key, cheb <= DetailSectorRadius);
             }
         }
         private static int HashSector(int seed, int sx, int sz)
@@ -200,7 +241,7 @@ namespace IndusBuilder.World
             ulong uz = (uint)(sz + 32768);
             return (ux << 44) | (uz << 24) | ((ulong)(groupIdx & 0xFF) << 16) | (uint)(itemIdx & 0xFFFF);
         }
-        private void SpawnSector(Vector2Int sec)
+        private void SpawnSector(Vector2Int sec, bool withDetail)
         {
             float baseX = sec.x * SectorSize;
             float baseZ = sec.y * SectorSize;
@@ -213,12 +254,11 @@ namespace IndusBuilder.World
             maxSampleH = Mathf.Max(maxSampleH, VoxelWorldManager.EvaluateTerrainHeight(baseX + SectorSize - 4f, baseZ + SectorSize - 4f));
             if (maxSampleH < VoxelWorldManager.WaterLevelY + 0.15f)
             {
-                _loadedSectors[sec] = null;
+                _loadedSectors[sec] = new SectorRecord();
                 return;
             }
             var root = new GameObject($"Sector_{sec.x}_{sec.y}");
             root.transform.SetParent(transform, false);
-            _loadedSectors[sec] = root;
             int seed = _voxelWorld != null ? _voxelWorld.WorldSeed : VoxelWorldManager.ActiveWorldSeed;
             var rng = new System.Random(HashSector(seed, sec.x, sec.y));
             var placed = new List<Vector2>();
@@ -229,24 +269,46 @@ namespace IndusBuilder.World
             int trees = (sandyBiome || rockyBiome) ? rng.Next(1, 3) : rng.Next(3, 6);
             int bamboo = bambooBiome ? rng.Next(5, 9) : rng.Next(0, 2);
             int rocks = rockyBiome ? rng.Next(3, 6) : rng.Next(0, 2);
-            int largeBushes = rng.Next(2, 5);
-            int bushes = rng.Next(3, 6);
-            int ferns = rng.Next(3, 6);
             SpawnSectorGroup(root.transform, sec, 0, rng, placed, _palmPrefab, palms, 4.6f, 0.45f, 0.90f, 1.32f, true, "Пальма", 125f, 3, 0);
             SpawnSectorGroup(root.transform, sec, 1, rng, placed, _jungleTreePrefab, trees, 5.4f, 0.50f, 0.88f, 1.28f, true, "Тропическое дерево", 160f, 4, 1);
             SpawnSectorGroup(root.transform, sec, 2, rng, placed, _bambooPrefab, bamboo, 3.2f, 0.30f, 0.88f, 1.28f, true, "Бамбук", 55f, 4, 2);
             SpawnSectorGroup(root.transform, sec, 3, rng, placed, _rockPrefab, rocks, 3.8f, 0.36f, 0.85f, 1.65f, false, string.Empty, 90f, 0, 3);
-            SpawnSectorGroup(root.transform, sec, 4, rng, placed, _bushLargePrefab, largeBushes, 2.2f, 0.14f, 0.86f, 1.28f, false, string.Empty, 55f, 0, 0);
-            SpawnSectorGroup(root.transform, sec, 5, rng, placed, _bushPrefab, bushes, 1.45f, 0.12f, 0.84f, 1.32f, false, string.Empty, 40f, 0, 0);
-            SpawnSectorGroup(root.transform, sec, 6, rng, placed, _fernPrefab, ferns, 1.15f, 0.10f, 0.80f, 1.30f, false, string.Empty, 30f, 0, 0);
-            SpawnSectorPickup(root.transform, sec, 10, rng, _stickPickupPrefab, ItemType.Stick, 2);
-            SpawnSectorPickup(root.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, rockyBiome ? 2 : 1);
-            SpawnSectorPickup(root.transform, sec, 12, rng, _fiberPickupPrefab, ItemType.PlantFiber, 1);
-            if (bambooBiome) SpawnSectorPickup(root.transform, sec, 13, rng, _bambooPickupPrefab, ItemType.BambooWood, 2);
-            if (rockyBiome) SpawnSectorPickup(root.transform, sec, 14, rng, _limestonePickupPrefab, ItemType.Limestone, 2);
-            if (sandyBiome || rockyBiome) SpawnSectorPickup(root.transform, sec, 15, rng, _flintPickupPrefab, ItemType.Flint, 1);
-            if (!rockyBiome) SpawnSectorPickup(root.transform, sec, 16, rng, _strawPickupPrefab, ItemType.Straw, sandyBiome ? 2 : 1);
-            if (trees >= 3) SpawnSectorPickup(root.transform, sec, 17, rng, _resinPickupPrefab, ItemType.TreeResin, 1);
+            var rec = new SectorRecord
+            {
+                Root = root,
+                DetailSeed = rng.Next(),
+                Placed = placed,
+                RockyBiome = rockyBiome,
+                SandyBiome = sandyBiome,
+                BambooBiome = bambooBiome,
+                TreeCount = trees
+            };
+            _loadedSectors[sec] = rec;
+            if (withDetail) PopulateSectorDetail(sec, rec);
+        }
+        private void PopulateSectorDetail(Vector2Int sec, SectorRecord rec)
+        {
+            if (rec == null || rec.Root == null || rec.HasDetail) return;
+            var detailGo = new GameObject("Detail");
+            detailGo.transform.SetParent(rec.Root.transform, false);
+            rec.DetailRoot = detailGo;
+            rec.HasDetail = true;
+            var rng = new System.Random(rec.DetailSeed);
+            var placed = new List<Vector2>(rec.Placed);
+            int largeBushes = rng.Next(2, 5);
+            int bushes = rng.Next(3, 6);
+            int ferns = rng.Next(3, 6);
+            SpawnSectorGroup(detailGo.transform, sec, 4, rng, placed, _bushLargePrefab, largeBushes, 2.2f, 0.14f, 0.86f, 1.28f, false, string.Empty, 55f, 0, 0);
+            SpawnSectorGroup(detailGo.transform, sec, 5, rng, placed, _bushPrefab, bushes, 1.45f, 0.12f, 0.84f, 1.32f, false, string.Empty, 40f, 0, 0);
+            SpawnSectorGroup(detailGo.transform, sec, 6, rng, placed, _fernPrefab, ferns, 1.15f, 0.10f, 0.80f, 1.30f, false, string.Empty, 30f, 0, 0);
+            SpawnSectorPickup(detailGo.transform, sec, 10, rng, _stickPickupPrefab, ItemType.Stick, 2);
+            SpawnSectorPickup(detailGo.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, rec.RockyBiome ? 2 : 1);
+            SpawnSectorPickup(detailGo.transform, sec, 12, rng, _fiberPickupPrefab, ItemType.PlantFiber, 1);
+            if (rec.BambooBiome) SpawnSectorPickup(detailGo.transform, sec, 13, rng, _bambooPickupPrefab, ItemType.BambooWood, 2);
+            if (rec.RockyBiome) SpawnSectorPickup(detailGo.transform, sec, 14, rng, _limestonePickupPrefab, ItemType.Limestone, 2);
+            if (rec.SandyBiome || rec.RockyBiome) SpawnSectorPickup(detailGo.transform, sec, 15, rng, _flintPickupPrefab, ItemType.Flint, 1);
+            if (!rec.RockyBiome) SpawnSectorPickup(detailGo.transform, sec, 16, rng, _strawPickupPrefab, ItemType.Straw, rec.SandyBiome ? 2 : 1);
+            if (rec.TreeCount >= 3) SpawnSectorPickup(detailGo.transform, sec, 17, rng, _resinPickupPrefab, ItemType.TreeResin, 1);
         }
         private void SpawnSectorGroup(Transform parent, Vector2Int sec, int groupIdx, System.Random rng, List<Vector2> placed, GameObject prefab, int count, float minSpacing, float sinkDepth, float scaleMin, float scaleMax, bool choppable, string treeName, float hp, int woodCount, int biomeRule)
         {

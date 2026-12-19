@@ -10,8 +10,16 @@ namespace IndusBuilder.World
         [SerializeField, Range(0f, 24f)] private float _timeOfDay = 10.5f;
         [SerializeField] private float _dayLengthSeconds = 900f;
         [SerializeField] private bool _advanceTime = true;
+        [SerializeField] private float _fogStartDistance = 210f;
+        [SerializeField] private float _fogEndDistance = 1080f;
         private bool _isPaused;
         public float TimeOfDay => _timeOfDay;
+        public void SetFogDistances(float startDist, float endDist)
+        {
+            _fogStartDistance = Mathf.Max(60f, startDist);
+            _fogEndDistance = Mathf.Max(_fogStartDistance + 150f, endDist);
+            ApplyAtmosphere();
+        }
         public void SetPaused(bool paused)
         {
             _isPaused = paused;
@@ -64,9 +72,10 @@ namespace IndusBuilder.World
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
             RenderSettings.ambientIntensity = Mathf.Lerp(0.75f, 1.05f, fogSun);
             RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = Color.Lerp(new Color(0.62f, 0.66f, 0.68f), new Color(0.70f, 0.78f, 0.82f), fogSun);
-            RenderSettings.fogDensity = 0.0052f;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogStartDistance = _fogStartDistance;
+            RenderSettings.fogEndDistance = _fogEndDistance;
+            RenderSettings.fogColor = Color.Lerp(new Color(0.66f, 0.70f, 0.74f), new Color(0.73f, 0.81f, 0.87f), fogSun);
         }
     }
 }

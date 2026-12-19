@@ -42,7 +42,8 @@ namespace IndusBuilder.VoxelWorld
         }
         [SerializeField] private int _worldSeed = 42069;
         [SerializeField] private int _islandSize = 1024;
-        [SerializeField] private int _streamRadiusChunks = 6;
+        [SerializeField] private int _streamRadiusChunks = 7;
+        [SerializeField] private float _distantSkirtHalfSize = 950f;
         [SerializeField] private int _verticalChunksPerColumn = 4;
         [SerializeField] private Material _terrainMaterial;
         [SerializeField] private Material _distantTerrainMaterial;
@@ -121,6 +122,7 @@ namespace IndusBuilder.VoxelWorld
             return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(edge0, edge1, x));
         }
         public int StreamRadiusChunks => _streamRadiusChunks;
+        public float DistantSkirtHalfSize => _distantSkirtHalfSize;
         public static void EnsureSeedData(int seed, int islandSize = -1)
         {
             int targetSize = islandSize > 0 ? Mathf.Clamp(islandSize, 384, 2560) : (_activeIslandSize > 0 ? _activeIslandSize : 1024);
@@ -224,9 +226,7 @@ namespace IndusBuilder.VoxelWorld
             float cx = Mathf.Round(centerPos.x / 16f) * 16f;
             float cz = Mathf.Round(centerPos.z / 16f) * 16f;
             _lastSkirtCenter = new Vector2(cx, cz);
-            int segs = 160;
-            float size = 384f;
-            float half = size * 0.5f;
+            int segs = 200;
             int vCount = (segs + 1) * (segs + 1);
             var verts = new Vector3[vCount];
             var uvs = new Vector2[vCount];
@@ -234,10 +234,12 @@ namespace IndusBuilder.VoxelWorld
             var tris = new int[segs * segs * 6];
             for (int z = 0; z <= segs; z++)
             {
+                float uz = (z / (float)segs) * 2f - 1f;
+                float wz = cz + Mathf.Sign(uz) * (0.32f * Mathf.Abs(uz) + 0.68f * uz * uz) * _distantSkirtHalfSize;
                 for (int x = 0; x <= segs; x++)
                 {
-                    float wx = cx - half + (x / (float)segs) * size;
-                    float wz = cz - half + (z / (float)segs) * size;
+                    float ux = (x / (float)segs) * 2f - 1f;
+                    float wx = cx + Mathf.Sign(ux) * (0.32f * Mathf.Abs(ux) + 0.68f * ux * ux) * _distantSkirtHalfSize;
                     float wy = EvaluateTerrainHeight(wx, wz) - 0.03f;
                     int idx = z * (segs + 1) + x;
                     verts[idx] = new Vector3(wx, wy, wz);
@@ -289,10 +291,10 @@ namespace IndusBuilder.VoxelWorld
             float wz = Mathf.Round(anchorPos.z / 32f) * 32f;
             _waterPlane.position = new Vector3(wx, WaterLevelY, wz);
             var mr = _waterPlane.GetComponent<MeshRenderer>();
-            if (mr != null && mr.bounds.size.x < 700f)
+            if (mr != null && mr.bounds.size.x < 2400f)
             {
                 Vector3 ls = _waterPlane.localScale;
-                float mult = 900f / Mathf.Max(1f, mr.bounds.size.x);
+                float mult = 2800f / Mathf.Max(1f, mr.bounds.size.x);
                 _waterPlane.localScale = new Vector3(ls.x * mult, ls.y, ls.z * mult);
             }
         }
@@ -302,11 +304,11 @@ namespace IndusBuilder.VoxelWorld
         }
         public void SetGridChunks(Vector3Int gridChunks)
         {
-            _streamRadiusChunks = Mathf.Clamp(Mathf.Max(gridChunks.x, gridChunks.z) / 2, 3, 6);
+            _streamRadiusChunks = Mathf.Clamp(Mathf.Max(gridChunks.x, gridChunks.z) / 2, 3, 8);
         }
         public void SetStreamRadius(int radius)
         {
-            int clamped = Mathf.Clamp(radius, 3, 6);
+            int clamped = Mathf.Clamp(radius, 3, 8);
             if (_streamRadiusChunks == clamped) return;
             _streamRadiusChunks = clamped;
             if (_initialized)
@@ -315,6 +317,21 @@ namespace IndusBuilder.VoxelWorld
                 Vector3 anchorPos = _streamAnchor != null ? _streamAnchor.position : new Vector3(SpawnCenter.x, 2f, SpawnCenter.y);
                 ForceLoadAround(anchorPos);
             }
+        }
+        public void SetViewDistanceProfile(int radiusChunks, float skirtHalfSize)
+        {
+            float clampedSkirt = Mathf.Clamp(skirtHalfSize, 384f, 1250f);
+            bool skirtChanged = Mathf.Abs(_distantSkirtHalfSize - clampedSkirt) > 1f;
+            _distantSkirtHalfSize = clampedSkirt;
+            SetStreamRadius(radiusChunks);
+            if (_initialized && skirtChanged)
+            {
+                RebuildDistantTerrainMesh();
+            }
+        }
+        public bool HasLoadedChunkAt(float wx, float wy, float wz)
+        {
+            return TryWorldToVoxel(new Vector3(wx, wy, wz), out _, out _, out _, out _);
         }
         public void SetTreeRootPositions(List<Vector3> roots)
         {
@@ -384,7 +401,7 @@ namespace IndusBuilder.VoxelWorld
             UpdateStreaming(anchorPos, 4);
             SyncWaterPlane(anchorPos);
             Vector2 p2 = new Vector2(anchorPos.x, anchorPos.z);
-            if ((p2 - _lastSkirtCenter).sqrMagnitude > 48f * 48f)
+            if ((p2 - _lastSkirtCenter).sqrMagnitude > 80f * 80f)
             {
                 RebuildDistantTerrainMesh(anchorPos);
             }
