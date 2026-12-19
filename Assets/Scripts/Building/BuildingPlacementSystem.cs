@@ -40,11 +40,33 @@ namespace IndusBuilder.Building
         public Material RawClayMaterial => _rawClayMat;
         public Material PlasteredMaterial => _plasteredClayMat;
         public Material FiredMaterial => _firedClayMat;
+        public Material GhostValidMaterial
+        {
+            get
+            {
+                EnsureGhostMaterials();
+                return _ghostValidMat;
+            }
+        }
+        public Material GhostInvalidMaterial
+        {
+            get
+            {
+                EnsureGhostMaterials();
+                return _ghostInvalidMat;
+            }
+        }
         public bool IsDigPreviewActive => (_digBoxGhost != null && _digBoxGhost.activeSelf) || (_digSphereGhost != null && _digSphereGhost.activeSelf);
         public bool IsBucketPreviewActive => _bucketScoopGhost != null && _bucketScoopGhost.activeSelf;
         public Vector3 BucketPreviewCenter => _bucketScoopGhost != null ? _bucketScoopGhost.transform.position : Vector3.zero;
         public Color ValidGhostColor => _ghostValidMat != null ? _ghostValidMat.color : Color.clear;
         public bool HasValidPlacement => _hasValidPlacement;
+        private void Awake()
+        {
+            var ff = GetComponent<FreeformFrameSystem>();
+            if (ff == null) ff = gameObject.AddComponent<FreeformFrameSystem>();
+            ff.BindBuildingSystem(this);
+        }
         public void Configure(PlayerRigSwitcher rig, GameObject moldBrick, GameObject moldBlock, GameObject brick, GameObject wallBlock, GameObject slab, GameObject stairs, GameObject pillar, GameObject arch, Material rawClay, Material plastered, Material fired)
         {
             _rig = rig;
@@ -183,6 +205,15 @@ namespace IndusBuilder.Building
         public void RefreshPreview(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
             ItemType item = player.ActiveItem;
+            if (FreeformFrameSystem.Instance != null)
+            {
+                FreeformFrameSystem.Instance.RefreshPreview(player, aimOrigin, aimDir);
+            }
+            if (FreeformFrameSystem.IsFramePoleItem(item))
+            {
+                HideAllPreviews(false);
+                return;
+            }
             bool isDigTool = item == ItemType.BambooShovel || item == ItemType.DiggingStick;
             bool isBucket = item == ItemType.ClayBucket;
             bool isBuild = ItemRegistry.IsPlaceableBuildItem(item);
@@ -408,11 +439,12 @@ namespace IndusBuilder.Building
             }
             return found;
         }
-        private void HideAllPreviews()
+        private void HideAllPreviews(bool hideFreeform = true)
         {
             HideDigGhosts();
             HideBucketGhost();
             HidePieceGhost();
+            if (hideFreeform && FreeformFrameSystem.Instance != null) FreeformFrameSystem.Instance.HideAll();
             _hasValidPlacement = false;
         }
         public GameObject GetPrefab(ItemType item)

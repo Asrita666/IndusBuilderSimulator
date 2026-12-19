@@ -194,6 +194,21 @@ namespace IndusBuilder.Player
                 if (player.Tutorial != null) player.Tutorial.ShowToast("Нет глины!", true);
                 return false;
             }
+            if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
+            if (FreeformFrameSystem.Instance != null)
+            {
+                var hitFace = FreeformFrameSystem.Instance.RaycastFace(aimOrigin, aimDir, 5.2f);
+                if (hitFace != null && !hitFace.IsThatch && !hitFace.IsFullClay)
+                {
+                    if (hitFace.AddClay(1, _buildingSystem != null ? _buildingSystem.RawClayMaterial : null))
+                    {
+                        player.Inventory.RemoveItem(clayItem, 1);
+                        if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hitFace.Centroid);
+                        return true;
+                    }
+                    return false;
+                }
+            }
             if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 5.2f)) return false;
             var frame = hit.collider.GetComponentInParent<StickFramePiece>();
             if (frame != null)
@@ -243,8 +258,13 @@ namespace IndusBuilder.Player
                 _smearCharge = 3;
             }
             bool didWork = false;
+            var hitFace = hit.collider.GetComponentInParent<FrameFacePanel>();
+            if (hitFace != null && hitFace.IsFullClay && _buildingSystem != null)
+            {
+                didWork = hitFace.ApplyPlaster(_buildingSystem.PlasteredMaterial);
+            }
             var frame = hit.collider.GetComponentInParent<StickFramePiece>();
-            if (frame != null && frame.IsFull && _buildingSystem != null)
+            if (!didWork && frame != null && frame.IsFull && _buildingSystem != null)
             {
                 didWork = frame.ApplyPlaster(_buildingSystem.PlasteredMaterial);
             }
@@ -329,8 +349,31 @@ namespace IndusBuilder.Player
             }
             return ExecutePrimary(player, origin, dir);
         }
+        public bool ExecuteThatchPlace(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (player == null || player.Inventory == null) return false;
+            if (player.Inventory.GetCount(ItemType.PalmLeaf) < 2)
+            {
+                if (player.Tutorial != null) player.Tutorial.ShowToast("Нужно 2 пальмовых листа!", true);
+                return false;
+            }
+            if (FreeformFrameSystem.Instance == null) return false;
+            var face = FreeformFrameSystem.Instance.RaycastFace(aimOrigin, aimDir, 5.2f);
+            if (face == null || face.IsFilled) return false;
+            if (face.ApplyThatch(FreeformFrameSystem.Instance.ThatchMaterial))
+            {
+                player.Inventory.RemoveItem(ItemType.PalmLeaf, 2);
+                if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(face.Centroid);
+                return true;
+            }
+            return false;
+        }
         public bool ExecutePrimary(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
+            if (FreeformFrameSystem.IsFramePoleItem(player.ActiveItem))
+            {
+                return FreeformFrameSystem.Instance != null && FreeformFrameSystem.Instance.HandlePrimaryClick(player, aimOrigin, aimDir);
+            }
             if (ItemRegistry.IsPlaceableBuildItem(player.ActiveItem))
             {
                 if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
@@ -468,6 +511,12 @@ namespace IndusBuilder.Player
                 }
                 case ItemType.ResinTorch:
                 {
+                    var face = hit.collider.GetComponentInParent<FrameFacePanel>();
+                    if (face != null && _buildingSystem != null && face.ApplyFire(_buildingSystem.FiredMaterial))
+                    {
+                        if (player.Tutorial != null) player.Tutorial.NotifyFired(4);
+                        return true;
+                    }
                     var frame = hit.collider.GetComponentInParent<StickFramePiece>();
                     if (frame != null && _buildingSystem != null && frame.ApplyFire(_buildingSystem.FiredMaterial))
                     {
@@ -653,6 +702,27 @@ namespace IndusBuilder.Player
             if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 4.8f)) return false;
             var mold = hit.collider.GetComponentInParent<ClayMoldStation>();
             if (mold != null) return mold.TryPickupEmpty(player);
+            var hitFace = hit.collider.GetComponentInParent<FrameFacePanel>();
+            if (hitFace != null && hitFace.IsFilled)
+            {
+                if (hitFace.StripFill(out ItemType retItem, out int retCount))
+                {
+                    if (retItem != ItemType.None && retCount > 0) player.Inventory.AddItem(retItem, retCount);
+                    if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
+                    return true;
+                }
+            }
+            var beam = hit.collider.GetComponentInParent<FrameBeam>();
+            if (beam != null && FreeformFrameSystem.Instance != null)
+            {
+                Vector3 bPos = beam.transform.position;
+                ItemType src = beam.SourceItem;
+                FreeformFrameSystem.Instance.RemoveBeam(beam);
+                if (src != ItemType.None) player.Inventory.AddItem(src, 1);
+                if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
+                ClayBuildPiece.RecalculateNearby(bPos, 2.4f);
+                return true;
+            }
             var frame = hit.collider.GetComponentInParent<StickFramePiece>();
             if (frame != null)
             {

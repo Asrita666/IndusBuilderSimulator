@@ -384,9 +384,22 @@ namespace IndusBuilder.UI
                 bool showClay = _player.ActiveItem == ItemType.RawClay || _player.ActiveItem == ItemType.PlasterMix;
                 bool showDig = _player.ActiveItem == ItemType.BambooShovel || _player.ActiveItem == ItemType.DiggingStick;
                 bool showBucket = _player.ActiveItem == ItemType.ClayBucket;
+                bool showPole = IndusBuilder.Building.FreeformFrameSystem.IsFramePoleItem(_player.ActiveItem);
+                bool showLeaf = _player.ActiveItem == ItemType.PalmLeaf;
                 bool toastVisible = _toastPanel != null && _toastPanel.activeSelf;
-                _basketModeText.gameObject.SetActive((showClay || showDig || showBucket) && !anyMenu && !toastVisible);
-                if (showClay)
+                _basketModeText.gameObject.SetActive((showClay || showDig || showBucket || showPole || showLeaf) && !anyMenu && !toastVisible);
+                if (showPole && IndusBuilder.Building.FreeformFrameSystem.Instance != null)
+                {
+                    var ff = IndusBuilder.Building.FreeformFrameSystem.Instance;
+                    _basketModeText.text = ff.IsStretching
+                        ? $"Балка {ff.CurrentStretchLength:F2}м | [ЛКМ] Ставить [Колёсико/R] Длина [ПКМ] Отмена"
+                        : $"Каркас ({ff.GetAngleSnapLabel()}) | [ЛКМ] Точка А [ПКМ] Угол [X] Убрать";
+                }
+                else if (showLeaf)
+                {
+                    _basketModeText.text = "[ПКМ] Накрыть грань каркаса (2 листа)  |  [X] Снять";
+                }
+                else if (showClay)
                 {
                     _basketModeText.text = "[ПКМ] Поставить глину  |  [ЛКМ] Размазать руками";
                 }

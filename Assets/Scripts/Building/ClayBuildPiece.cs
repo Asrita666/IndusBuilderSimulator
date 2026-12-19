@@ -50,7 +50,13 @@ namespace IndusBuilder.Building
             {
                 var c = underHits[i].collider;
                 if (c.GetComponentInParent<ClayBuildPiece>() == this) continue;
-                if (c.GetComponentInParent<VoxelChunk>() != null || c.GetComponentInParent<StickFramePiece>() != null)
+                if (c.GetComponentInParent<VoxelChunk>() != null || c.GetComponentInParent<StickFramePiece>() != null || c.GetComponentInParent<FrameBeam>() != null)
+                {
+                    groundBelow = true;
+                    break;
+                }
+                var fpBelow = c.GetComponentInParent<FrameFacePanel>();
+                if (fpBelow != null && fpBelow.IsFilled)
                 {
                     groundBelow = true;
                     break;
@@ -76,7 +82,13 @@ namespace IndusBuilder.Building
             {
                 var col = near[i];
                 var sf = col.GetComponentInParent<StickFramePiece>();
-                if (sf != null)
+                if (sf != null || col.GetComponentInParent<FrameBeam>() != null)
+                {
+                    hasStickNeighbor = true;
+                    break;
+                }
+                var fpSide = col.GetComponentInParent<FrameFacePanel>();
+                if (fpSide != null && fpSide.IsFilled)
                 {
                     hasStickNeighbor = true;
                     break;

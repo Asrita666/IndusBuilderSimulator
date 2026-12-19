@@ -259,6 +259,7 @@ namespace IndusBuilder.Player
             {
                 if (allTr[i] != null && allTr[i].name.EndsWith("_Stump")) Destroy(allTr[i].gameObject);
             }
+            if (FreeformFrameSystem.Instance != null) FreeformFrameSystem.Instance.ClearAll();
         }
         public void ReturnToCamp()
         {

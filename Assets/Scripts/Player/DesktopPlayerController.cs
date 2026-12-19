@@ -287,27 +287,44 @@ namespace IndusBuilder.Player
             float scrollY = mouse.scroll.ReadValue().y;
             if (Mathf.Abs(scrollY) > 0.1f && _rig.Inventory != null)
             {
-                int dir = scrollY > 0f ? -1 : 1;
-                int next = (_rig.Inventory.SelectedHotbarIndex + dir + 6) % 6;
-                _rig.SelectHotbarSlot(next);
+                if (FreeformFrameSystem.Instance != null && FreeformFrameSystem.Instance.IsStretching && FreeformFrameSystem.IsFramePoleItem(_rig.ActiveItem))
+                {
+                    FreeformFrameSystem.Instance.AdjustAirLength(scrollY > 0f ? 0.15f : -0.15f);
+                }
+                else
+                {
+                    int dir = scrollY > 0f ? -1 : 1;
+                    int next = (_rig.Inventory.SelectedHotbarIndex + dir + 6) % 6;
+                    _rig.SelectHotbarSlot(next);
+                }
             }
             bool isClayItem = _rig.ActiveItem == ItemType.RawClay || _rig.ActiveItem == ItemType.PlasterMix;
+            bool isPoleItem = FreeformFrameSystem.IsFramePoleItem(_rig.ActiveItem);
             if (mouse.rightButton.wasPressedThisFrame)
             {
                 if (_rig.ActiveItem == ItemType.BambooShovel || _rig.ActiveItem == ItemType.DiggingStick) _rig.ToggleShovelMode();
+                else if (isPoleItem && FreeformFrameSystem.Instance != null) FreeformFrameSystem.Instance.HandleSecondaryClick(_rig);
+                else if (_rig.ActiveItem == ItemType.PalmLeaf) _tools.ExecuteThatchPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (isClayItem) _tools.RequestClayPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (_rig.ActiveItem == ItemType.ClayBucket) _tools.DumpMergedClump(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
             }
             if (kb.rKey.wasPressedThisFrame)
             {
-                if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
-                if (_buildingSystem != null) _buildingSystem.RotatePreview(kb.leftShiftKey.isPressed ? 15f : 45f);
+                if (isPoleItem && FreeformFrameSystem.Instance != null && FreeformFrameSystem.Instance.IsStretching)
+                {
+                    FreeformFrameSystem.Instance.AdjustAirLength(kb.leftShiftKey.isPressed ? -0.20f : 0.20f);
+                }
+                else
+                {
+                    if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
+                    if (_buildingSystem != null) _buildingSystem.RotatePreview(kb.leftShiftKey.isPressed ? 15f : 45f);
+                }
             }
             if (kb.xKey.wasPressedThisFrame)
             {
                 _tools.TryDismantleOrPickup(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
             }
-            if (ItemRegistry.IsPlaceableBuildItem(_rig.ActiveItem))
+            if (ItemRegistry.IsPlaceableBuildItem(_rig.ActiveItem) || isPoleItem)
             {
                 if (mouse.leftButton.wasPressedThisFrame)
                 {
@@ -333,6 +350,17 @@ namespace IndusBuilder.Player
         private void UpdateHoverInfo()
         {
             if (_rig == null || _playerCamera == null) return;
+            if ((_rig.ActiveItem == ItemType.RawClay || _rig.ActiveItem == ItemType.PlasterMix || _rig.ActiveItem == ItemType.PalmLeaf) && FreeformFrameSystem.Instance != null)
+            {
+                var openFace = FreeformFrameSystem.Instance.RaycastFace(_playerCamera.transform.position, _playerCamera.transform.forward, 5.2f);
+                if (openFace != null && !openFace.IsFilled)
+                {
+                    _rig.HoverLabel = openFace.GetPromptText();
+                    _rig.HoverTone = CrosshairTone.Interact;
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
+            }
             if (Physics.Raycast(_playerCamera.transform.position, _playerCamera.transform.forward, out RaycastHit hit, 4.6f))
             {
                 var pickup = hit.collider.GetComponentInParent<WorldPickupItem>();
@@ -389,6 +417,22 @@ namespace IndusBuilder.Player
                 {
                     _rig.HoverLabel = mold.GetPromptText();
                     _rig.HoverTone = mold.State == MoldState.Ready ? CrosshairTone.Allowed : CrosshairTone.Interact;
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
+                var frameFace = hit.collider.GetComponentInParent<FrameFacePanel>();
+                if (frameFace != null)
+                {
+                    _rig.HoverLabel = frameFace.GetPromptText();
+                    _rig.HoverTone = CrosshairTone.Interact;
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
+                var frameBeam = hit.collider.GetComponentInParent<FrameBeam>();
+                if (frameBeam != null)
+                {
+                    _rig.HoverLabel = frameBeam.GetPromptText();
+                    _rig.HoverTone = CrosshairTone.Interact;
                     _rig.ContextHint = _rig.HoverLabel;
                     return;
                 }

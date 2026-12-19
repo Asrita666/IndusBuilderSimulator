@@ -785,6 +785,9 @@ namespace IndusBuilder.VoxelWorld
             {
                 if (near[i].GetComponentInParent<IndusBuilder.Building.StickFramePiece>() != null) return true;
                 if (near[i].GetComponentInParent<IndusBuilder.Building.ClayBuildPiece>() != null) return true;
+                if (near[i].GetComponentInParent<IndusBuilder.Building.FrameBeam>() != null) return true;
+                var fp = near[i].GetComponentInParent<IndusBuilder.Building.FrameFacePanel>();
+                if (fp != null && fp.IsFilled) return true;
             }
             return false;
         }
