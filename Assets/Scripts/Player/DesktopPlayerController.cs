@@ -303,7 +303,8 @@ namespace IndusBuilder.Player
             bool isPoleItem = FreeformFrameSystem.IsFramePoleItem(_rig.ActiveItem);
             if (mouse.rightButton.wasPressedThisFrame)
             {
-                if (_rig.ActiveItem == ItemType.BambooShovel || _rig.ActiveItem == ItemType.DiggingStick) _rig.ToggleShovelMode();
+                if (ItemRegistry.IsDigTool(_rig.ActiveItem)) _rig.ToggleShovelMode();
+                else if (_rig.ActiveItem == ItemType.PlasterTrowel) _tools.RequestTrowelLime(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (isPoleItem && FreeformFrameSystem.Instance != null) FreeformFrameSystem.Instance.HandleSecondaryClick(_rig);
                 else if (_rig.ActiveItem == ItemType.PalmLeaf) _tools.ExecuteThatchPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (isClayItem) _tools.RequestClayPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
@@ -382,7 +383,7 @@ namespace IndusBuilder.Player
                 var tree = hit.collider.GetComponentInParent<HarvestableTree>();
                 if (tree != null)
                 {
-                    if (_rig.ActiveItem == ItemType.StoneAxe)
+                    if (ItemRegistry.IsAxeItem(_rig.ActiveItem))
                     {
                         string act = tree.IsFallenTrunk ? "Разделать на брёвна" : "Рубить";
                         _rig.HoverLabel = $"[ЛКМ] {act}: {tree.TreeName} ({Mathf.CeilToInt(tree.CurrentHealth)}%)";
@@ -390,7 +391,7 @@ namespace IndusBuilder.Player
                     }
                     else
                     {
-                        _rig.HoverLabel = $"{tree.TreeName} — нужен каменный топор [Q]";
+                        _rig.HoverLabel = $"{tree.TreeName} — нужен топор [Q]";
                         _rig.HoverTone = CrosshairTone.Blocked;
                     }
                     _rig.ContextHint = _rig.HoverLabel;
@@ -401,14 +402,14 @@ namespace IndusBuilder.Player
                 {
                     if (node.Kind == ResourceNodeKind.Boulder)
                     {
-                        if (_rig.ActiveItem == ItemType.StoneAxe)
+                        if (ItemRegistry.IsRockTool(_rig.ActiveItem))
                         {
                             _rig.HoverLabel = $"[ЛКМ] Колоть: {node.DisplayName}";
                             _rig.HoverTone = CrosshairTone.Allowed;
                         }
                         else
                         {
-                            _rig.HoverLabel = $"{node.DisplayName} — нужен каменный топор [Q]";
+                            _rig.HoverLabel = $"{node.DisplayName} — нужна кирка или топор [Q]";
                             _rig.HoverTone = CrosshairTone.Blocked;
                         }
                     }
@@ -462,7 +463,7 @@ namespace IndusBuilder.Player
                 }
                 if (_rig.VoxelWorld != null && hit.collider.GetComponentInParent<VoxelChunk>() != null)
                 {
-                    bool isDigTool = _rig.ActiveItem == ItemType.DiggingStick || _rig.ActiveItem == ItemType.BambooShovel;
+                    bool isDigTool = ItemRegistry.IsDigTool(_rig.ActiveItem);
                     if (isDigTool)
                     {
                         var perm = _rig.VoxelWorld.CheckDigPermission(hit.point, out string reason);

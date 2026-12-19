@@ -50,6 +50,7 @@ namespace IndusBuilder.World
         private Mesh _wedgeMesh;
         private Material _woodCutMat;
         private static Material _chipMat;
+        private static Mesh _chipMesh;
         private static Material _stumpBarkFallbackMat;
         private static Material _stumpCutFallbackMat;
         public string TreeName => _treeName;
@@ -277,14 +278,26 @@ namespace IndusBuilder.World
         {
             EnsureMaterials();
             if (_trunkFilter == null || _trunkMesh == null || _origVerts == null) return;
+            float maxRim = _cutRadius * 0.88f;
             for (int i = 0; i < _origVerts.Length; i++)
             {
                 Vector3 v = _origVerts[i];
                 if (v.y < _cutLocalY)
                 {
                     v.y = _cutLocalY;
-                    v.x = Mathf.Lerp(_cutCenterX, v.x, 0.94f);
-                    v.z = Mathf.Lerp(_cutCenterZ, v.z, 0.94f);
+                    Vector2 off = new Vector2(v.x - _cutCenterX, v.z - _cutCenterZ);
+                    float d = off.magnitude;
+                    if (d > maxRim && d > 0.0001f)
+                    {
+                        off = off / d * maxRim;
+                        v.x = _cutCenterX + off.x;
+                        v.z = _cutCenterZ + off.y;
+                    }
+                    else
+                    {
+                        v.x = Mathf.Lerp(_cutCenterX, v.x, 0.90f);
+                        v.z = Mathf.Lerp(_cutCenterZ, v.z, 0.90f);
+                    }
                 }
                 _workVerts[i] = v;
             }
@@ -304,6 +317,14 @@ namespace IndusBuilder.World
                 HasCutCap = true;
             }
         }
+        private static Mesh GetChipMesh()
+        {
+            if (_chipMesh != null) return _chipMesh;
+            var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _chipMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+            Destroy(tmp);
+            return _chipMesh;
+        }
         private void SpawnWoodChips(Vector3 hitPoint, Vector3 flatDir)
         {
             EnsureMaterials();
@@ -316,22 +337,38 @@ namespace IndusBuilder.World
                 main.playOnAwake = false;
                 main.loop = false;
                 main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
-                main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 4.6f);
-                main.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(2.0f, 4.2f);
+                main.startSize3D = true;
+                main.startSizeX = new ParticleSystem.MinMaxCurve(0.035f, 0.065f);
+                main.startSizeY = new ParticleSystem.MinMaxCurve(0.015f, 0.028f);
+                main.startSizeZ = new ParticleSystem.MinMaxCurve(0.06f, 0.11f);
+                main.startRotation3D = true;
+                main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                 main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.62f, 0.44f, 0.24f), new Color(0.32f, 0.21f, 0.12f));
-                main.gravityModifier = 1.6f;
+                main.gravityModifier = 1.65f;
+                var rotLife = _chipParticles.rotationOverLifetime;
+                rotLife.enabled = true;
+                rotLife.separateAxes = true;
+                rotLife.x = new ParticleSystem.MinMaxCurve(-6f, 6f);
+                rotLife.y = new ParticleSystem.MinMaxCurve(-6f, 6f);
+                rotLife.z = new ParticleSystem.MinMaxCurve(-6f, 6f);
                 var em = _chipParticles.emission;
                 em.enabled = false;
                 var shape = _chipParticles.shape;
                 shape.shapeType = ParticleSystemShapeType.Cone;
-                shape.angle = 38f;
-                shape.radius = 0.10f;
+                shape.angle = 36f;
+                shape.radius = 0.08f;
                 var pr = pgo.GetComponent<ParticleSystemRenderer>();
+                pr.renderMode = ParticleSystemRenderMode.Mesh;
+                pr.mesh = GetChipMesh();
                 pr.sharedMaterial = _chipMat;
+                pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             _chipParticles.transform.position = hitPoint;
-            _chipParticles.transform.rotation = Quaternion.LookRotation(-flatDir + Vector3.up * 0.4f, Vector3.up);
-            _chipParticles.Emit(18);
+            _chipParticles.transform.rotation = Quaternion.LookRotation(-flatDir + Vector3.up * 0.45f, Vector3.up);
+            _chipParticles.Emit(16);
         }
         private void SpawnStump(Vector3 groundPos, Vector3 fallDir)
         {
@@ -452,28 +489,33 @@ namespace IndusBuilder.World
             float trunkSampleDist = 4.2f;
             float tipGroundY = VoxelWorldManager.EvaluateTerrainHeight(basePos.x + fallDir.x * trunkSampleDist, basePos.z + fallDir.z * trunkSampleDist);
             float slopeDeg = Mathf.Clamp(Mathf.Atan2(tipGroundY - groundY, trunkSampleDist) * Mathf.Rad2Deg, -22f, 22f);
-            float targetAngle = Mathf.Clamp(88f - slopeDeg, 66f, 112f);
-            float trunkRadius = _resourceKind == TreeResourceKind.BambooClump ? 0.22f : (_cutRadius * transform.localScale.x);
-            Vector3 pivot = new Vector3(basePos.x, groundY + 0.45f, basePos.z) + fallDir * 0.16f;
-            Vector3 endPos = new Vector3(basePos.x, groundY + trunkRadius * 1.05f, basePos.z) + fallDir * 0.45f;
-            transform.position = pivot;
+            float targetAngle = Mathf.Clamp(88f - slopeDeg, 68f, 110f);
+            float trunkRadius = _resourceKind == TreeResourceKind.BambooClump ? 0.20f : (_cutRadius * transform.localScale.x);
+            Vector3 cutPivotWorld = (_resourceKind != TreeResourceKind.BambooClump && _trunkFilter != null)
+                ? _trunkFilter.transform.TransformPoint(new Vector3(_cutCenterX, _cutLocalY, _cutCenterZ))
+                : new Vector3(basePos.x, groundY + 0.55f, basePos.z);
+            Vector3 startPos = transform.position;
             Quaternion startRot = transform.rotation;
+            Vector3 pivotOffset = startPos - cutPivotWorld;
+            Vector3 settleShift = new Vector3(fallDir.x * (trunkRadius * 0.9f + 0.22f), (groundY + trunkRadius * 0.95f) - cutPivotWorld.y, fallDir.z * (trunkRadius * 0.9f + 0.22f));
             Vector3 tipAxis = Vector3.Cross(Vector3.up, fallDir).normalized;
             if (tipAxis.sqrMagnitude < 0.01f) tipAxis = Vector3.right;
-            float duration = _resourceKind == TreeResourceKind.BambooClump ? 1.05f : 1.55f;
+            float duration = _resourceKind == TreeResourceKind.BambooClump ? 1.05f : 1.50f;
             float elapsed = 0f;
             while (elapsed < duration)
             {
                 elapsed += Time.deltaTime;
                 float u = Mathf.Clamp01(elapsed / duration);
-                float eased = u < 0.86f ? (u / 0.86f) * (u / 0.86f) : 1f - Mathf.Sin(((u - 0.86f) / 0.14f) * Mathf.PI) * 0.045f;
-                float ang = eased * targetAngle;
-                transform.position = Vector3.Lerp(pivot, endPos, u);
-                transform.rotation = Quaternion.AngleAxis(ang, tipAxis) * startRot;
+                float eased = u < 0.86f ? (u / 0.86f) * (u / 0.86f) : 1f - Mathf.Sin(((u - 0.86f) / 0.14f) * Mathf.PI) * 0.04f;
+                Quaternion q = Quaternion.AngleAxis(eased * targetAngle, tipAxis);
+                float dropT = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 1f, u));
+                transform.position = cutPivotWorld + q * pivotOffset + settleShift * dropT;
+                transform.rotation = q * startRot;
                 yield return null;
             }
-            transform.position = endPos;
-            transform.rotation = Quaternion.AngleAxis(targetAngle, tipAxis) * startRot;
+            Quaternion finalQ = Quaternion.AngleAxis(targetAngle, tipAxis);
+            transform.position = cutPivotWorld + finalQ * pivotOffset + settleShift;
+            transform.rotation = finalQ * startRot;
             if (_resourceKind == TreeResourceKind.BambooClump)
             {
                 Vector3 axis = transform.up;

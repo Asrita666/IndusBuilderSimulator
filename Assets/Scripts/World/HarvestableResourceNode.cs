@@ -20,6 +20,7 @@ namespace IndusBuilder.World
         private ParticleSystem _fx;
         private static Material _stoneChipMat;
         private static Material _leafChipMat;
+        private static Mesh _chipMesh;
         public ResourceNodeKind Kind => _kind;
         public float CurrentHealth => _currentHealth;
         public float MaxHealth => _maxHealth;
@@ -58,6 +59,14 @@ namespace IndusBuilder.World
                 _leafChipMat.SetFloat("_Smoothness", 0.15f);
             }
         }
+        private static Mesh GetChipMesh()
+        {
+            if (_chipMesh != null) return _chipMesh;
+            var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _chipMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+            Destroy(tmp);
+            return _chipMesh;
+        }
         private void SpawnChips(Vector3 hitPoint, Vector3 hitDir)
         {
             EnsureMaterials();
@@ -71,15 +80,31 @@ namespace IndusBuilder.World
                 main.loop = false;
                 main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.70f);
                 main.startSpeed = new ParticleSystem.MinMaxCurve(1.6f, 3.6f);
-                main.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.08f);
-                main.gravityModifier = 1.4f;
+                main.startSize3D = true;
+                main.startSizeX = new ParticleSystem.MinMaxCurve(0.035f, 0.07f);
+                main.startSizeY = new ParticleSystem.MinMaxCurve(0.025f, 0.05f);
+                main.startSizeZ = new ParticleSystem.MinMaxCurve(0.04f, 0.08f);
+                main.startRotation3D = true;
+                main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.gravityModifier = 1.45f;
+                var rotLife = _fx.rotationOverLifetime;
+                rotLife.enabled = true;
+                rotLife.separateAxes = true;
+                rotLife.x = new ParticleSystem.MinMaxCurve(-6f, 6f);
+                rotLife.y = new ParticleSystem.MinMaxCurve(-6f, 6f);
+                rotLife.z = new ParticleSystem.MinMaxCurve(-6f, 6f);
                 var em = _fx.emission;
                 em.enabled = false;
                 var shape = _fx.shape;
                 shape.shapeType = ParticleSystemShapeType.Sphere;
                 shape.radius = 0.16f;
                 var pr = pgo.GetComponent<ParticleSystemRenderer>();
+                pr.renderMode = ParticleSystemRenderMode.Mesh;
+                pr.mesh = GetChipMesh();
                 pr.sharedMaterial = _kind == ResourceNodeKind.Boulder ? _stoneChipMat : _leafChipMat;
+                pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             _fx.transform.position = hitPoint;
             _fx.Emit(_kind == ResourceNodeKind.Boulder ? 16 : 14);
@@ -87,12 +112,13 @@ namespace IndusBuilder.World
         public bool TryHarvest(ItemType tool, Vector3 hitPoint, Vector3 hitDir, out string failReason)
         {
             failReason = string.Empty;
-            if (_kind == ResourceNodeKind.Boulder && tool != ItemType.StoneAxe)
+            if (_kind == ResourceNodeKind.Boulder && !ItemRegistry.IsRockTool(tool))
             {
-                failReason = "Нужен каменный топор для колки камня [Q]";
+                failReason = "Нужна кирка или топор для колки камня [Q]";
                 return false;
             }
-            float dmg = _kind == ResourceNodeKind.Boulder ? 34f : (tool == ItemType.StoneAxe ? 32f : 24f);
+            bool isPick = tool == ItemType.StonePickaxe;
+            float dmg = _kind == ResourceNodeKind.Boulder ? (isPick ? 68f : (tool == ItemType.FlintAxe ? 48f : 34f)) : (ItemRegistry.IsAxeItem(tool) ? 32f : 24f);
             _currentHealth -= dmg;
             SpawnChips(hitPoint, hitDir);
             if (_kind == ResourceNodeKind.Boulder)
@@ -101,9 +127,9 @@ namespace IndusBuilder.World
                 bool isRocky = VoxelWorldManager.IsRockyRidgeZone(transform.position.x, transform.position.z);
                 ItemType mainDrop = (isRocky && Random.value < 0.65f) ? ItemType.Limestone : ItemType.Stone;
                 WorldPickupItem.SpawnDrop(mainDrop, 1, hitPoint + Vector3.up * 0.25f, Vector3.up * 1.4f + Random.insideUnitSphere * 0.7f);
-                if (VoxelWorldManager.IsSandyZone(transform.position.x, transform.position.z) || Random.value < 0.35f)
+                if (isPick || VoxelWorldManager.IsSandyZone(transform.position.x, transform.position.z) || Random.value < 0.35f)
                 {
-                    WorldPickupItem.SpawnDrop(ItemType.Flint, 1, hitPoint + Vector3.up * 0.30f, Vector3.up * 1.5f + Random.insideUnitSphere * 0.7f);
+                    WorldPickupItem.SpawnDrop(isPick && isRocky ? ItemType.Limestone : ItemType.Flint, 1, hitPoint + Vector3.up * 0.30f, Vector3.up * 1.5f + Random.insideUnitSphere * 0.7f);
                 }
             }
             else

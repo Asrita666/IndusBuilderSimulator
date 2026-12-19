@@ -407,13 +407,23 @@ namespace IndusBuilder.UI
             {
                 bool showClay = _player.ActiveItem == ItemType.RawClay || _player.ActiveItem == ItemType.PlasterMix;
                 bool showLime = _player.ActiveItem == ItemType.LimePlaster;
-                bool showDig = _player.ActiveItem == ItemType.BambooShovel || _player.ActiveItem == ItemType.DiggingStick;
+                bool showTrowel = _player.ActiveItem == ItemType.PlasterTrowel;
+                bool showSpear = _player.ActiveItem == ItemType.BambooSpear;
+                bool showDig = ItemRegistry.IsDigTool(_player.ActiveItem);
                 bool showBucket = _player.ActiveItem == ItemType.ClayBucket;
                 bool showPole = IndusBuilder.Building.FreeformFrameSystem.IsFramePoleItem(_player.ActiveItem);
                 bool showLeaf = _player.ActiveItem == ItemType.PalmLeaf;
                 bool toastVisible = _toastPanel != null && _toastPanel.activeSelf;
-                _basketModeText.gameObject.SetActive((showClay || showLime || showDig || showBucket || showPole || showLeaf) && !anyMenu && !toastVisible);
-                if (showLime)
+                _basketModeText.gameObject.SetActive((showClay || showLime || showTrowel || showSpear || showDig || showBucket || showPole || showLeaf) && !anyMenu && !toastVisible);
+                if (showTrowel)
+                {
+                    _basketModeText.text = "[ЛКМ] Обмазка глиной (экономно)  |  [ПКМ] Белая известь";
+                }
+                else if (showSpear)
+                {
+                    _basketModeText.text = "[ЛКМ] Удар копьём";
+                }
+                else if (showLime)
                 {
                     _basketModeText.text = "[ЛКМ] Нанести белую известь на стену или грань";
                 }
@@ -435,7 +445,8 @@ namespace IndusBuilder.UI
                 else if (showDig)
                 {
                     string modeName = _player.DigMode == ShovelDigMode.FlatCut ? "РОВНЫЙ СРЕЗ" : "ПРИРОДНАЯ ЯМА";
-                    _basketModeText.text = $"Копание [ПКМ]: {modeName}";
+                    string toolLbl = _player.ActiveItem == ItemType.StonePickaxe ? "Кирка" : "Копание";
+                    _basketModeText.text = $"{toolLbl} [ПКМ]: {modeName}";
                 }
                 else if (showBucket)
                 {
@@ -603,7 +614,16 @@ namespace IndusBuilder.UI
                 _inspectIcon.enabled = sp != null;
             }
             if (_inspectTitle != null) _inspectTitle.text = def != null ? $"{def.DisplayName} (x{slot.Count})" : slot.Item.ToString();
-            if (_inspectDesc != null) _inspectDesc.text = def != null ? def.Description : string.Empty;
+            if (_inspectDesc != null)
+            {
+                string desc = def != null ? def.Description : string.Empty;
+                if (def != null && def.MaxDurability > 0f)
+                {
+                    float curDur = slot.Durability > 0f ? slot.Durability : def.MaxDurability;
+                    desc = $"{desc}\n<color=#9C988F>Прочность: {Mathf.CeilToInt(curDur)} / {Mathf.RoundToInt(def.MaxDurability)}</color>";
+                }
+                _inspectDesc.text = desc;
+            }
             bool isWearable = def != null && def.EquipSlot != EquipSlotType.None;
             if (_equipBtn != null)
             {

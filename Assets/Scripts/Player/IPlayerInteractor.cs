@@ -15,7 +15,11 @@ namespace IndusBuilder.Player
         ResinTorch = 4,
         BambooTrough = 5,
         StoneAxe = 6,
-        ClayBucket = 7
+        ClayBucket = 7,
+        FlintAxe = 8,
+        StonePickaxe = 9,
+        PlasterTrowel = 10,
+        BambooSpear = 11
     }
     public enum ClayBasketMode
     {

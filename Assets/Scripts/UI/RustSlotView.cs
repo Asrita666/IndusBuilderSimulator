@@ -16,6 +16,8 @@ namespace IndusBuilder.UI
         [SerializeField] private Image _iconImage;
         [SerializeField] private TextMeshProUGUI _countText;
         [SerializeField] private TextMeshProUGUI _hintText;
+        [SerializeField] private Image _durabilityBg;
+        [SerializeField] private Image _durabilityFill;
         [SerializeField] private RustHudController _owner;
         private bool _selected;
         private bool _hovered;
@@ -27,11 +29,19 @@ namespace IndusBuilder.UI
             if (_owner == null) _owner = GetComponentInParent<RustHudController>();
             DisableChildRaycasts();
         }
+        public void ConfigureDurability(Image bg, Image fill)
+        {
+            _durabilityBg = bg;
+            _durabilityFill = fill;
+            DisableChildRaycasts();
+        }
         private void DisableChildRaycasts()
         {
             if (_iconImage != null) _iconImage.raycastTarget = false;
             if (_countText != null) _countText.raycastTarget = false;
             if (_hintText != null) _hintText.raycastTarget = false;
+            if (_durabilityBg != null) _durabilityBg.raycastTarget = false;
+            if (_durabilityFill != null) _durabilityFill.raycastTarget = false;
         }
         public void Configure(RustHudController owner, int containerType, int slotIndex, Image border, Image bg, Image icon, TextMeshProUGUI countText, TextMeshProUGUI hintText)
         {
@@ -69,6 +79,8 @@ namespace IndusBuilder.UI
                 if (_iconImage != null) _iconImage.enabled = false;
                 if (_countText != null) _countText.text = string.Empty;
                 if (_hintText != null) _hintText.text = fallbackHint;
+                if (_durabilityBg != null) _durabilityBg.gameObject.SetActive(false);
+                if (_durabilityFill != null) _durabilityFill.gameObject.SetActive(false);
                 return;
             }
             if (_iconImage != null)
@@ -84,6 +96,22 @@ namespace IndusBuilder.UI
             if (_hintText != null)
             {
                 _hintText.text = _containerType == 0 ? (_slotIndex + 1).ToString() : string.Empty;
+            }
+            var def = ItemRegistry.Get(slot.Item);
+            bool hasDur = def != null && def.MaxDurability > 0f;
+            float ratio = hasDur ? (slot.Durability > 0f ? Mathf.Clamp01(slot.Durability / def.MaxDurability) : 1f) : 1f;
+            bool showBar = hasDur && ratio < 0.995f;
+            if (_durabilityBg != null) _durabilityBg.gameObject.SetActive(showBar);
+            if (_durabilityFill != null)
+            {
+                _durabilityFill.gameObject.SetActive(showBar);
+                if (showBar)
+                {
+                    _durabilityFill.fillAmount = ratio;
+                    _durabilityFill.color = ratio > 0.5f
+                        ? new Color(0.44f, 0.70f, 0.40f, 1f)
+                        : (ratio > 0.2f ? new Color(0.83f, 0.64f, 0.32f, 1f) : new Color(0.84f, 0.36f, 0.31f, 1f));
+                }
             }
         }
         public void OnPointerEnter(PointerEventData eventData)

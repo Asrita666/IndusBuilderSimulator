@@ -164,14 +164,46 @@ namespace IndusBuilder.Inventory
         }
         private static int FillEmpty(ItemSlotData[] arr, ItemType type, int count, int maxStack)
         {
+            var def = ItemRegistry.Get(type);
+            float maxDur = def != null ? def.MaxDurability : 0f;
             for (int i = 0; i < arr.Length && count > 0; i++)
             {
                 if (!arr[i].IsEmpty) continue;
                 int add = Mathf.Min(count, maxStack);
-                arr[i] = new ItemSlotData { Item = type, Count = add };
+                arr[i] = new ItemSlotData { Item = type, Count = add, Durability = maxDur };
                 count -= add;
             }
             return count;
+        }
+        public float GetSlotDurability01(ItemSlotData slot)
+        {
+            if (slot.IsEmpty) return -1f;
+            var def = ItemRegistry.Get(slot.Item);
+            if (def == null || def.MaxDurability <= 0f) return -1f;
+            if (slot.Durability <= 0f) return 1f;
+            return Mathf.Clamp01(slot.Durability / def.MaxDurability);
+        }
+        public bool DamageActiveTool(float amount, out string brokenItemName)
+        {
+            brokenItemName = string.Empty;
+            if (amount <= 0f) return false;
+            int idx = Mathf.Clamp(_selectedHotbarIndex, 0, HotbarSize - 1);
+            var slot = _hotbar[idx];
+            if (slot.IsEmpty) return false;
+            var def = ItemRegistry.Get(slot.Item);
+            if (def == null || def.MaxDurability <= 0f) return false;
+            if (slot.Durability <= 0f) slot.Durability = def.MaxDurability;
+            slot.Durability -= amount;
+            if (slot.Durability <= 0f)
+            {
+                brokenItemName = def.DisplayName;
+                _hotbar[idx].Clear();
+                OnChanged?.Invoke();
+                return true;
+            }
+            _hotbar[idx] = slot;
+            OnChanged?.Invoke();
+            return false;
         }
         public bool RemoveItem(ItemType type, int count)
         {
@@ -261,7 +293,7 @@ namespace IndusBuilder.Inventory
             {
                 src.Count -= half;
                 arr[idx] = src;
-                _main[emptyMain] = new ItemSlotData { Item = src.Item, Count = half };
+                _main[emptyMain] = new ItemSlotData { Item = src.Item, Count = half, Durability = src.Durability };
                 OnChanged?.Invoke();
                 return true;
             }
@@ -270,7 +302,7 @@ namespace IndusBuilder.Inventory
                 if (!_hotbar[i].IsEmpty) continue;
                 src.Count -= half;
                 arr[idx] = src;
-                _hotbar[i] = new ItemSlotData { Item = src.Item, Count = half };
+                _hotbar[i] = new ItemSlotData { Item = src.Item, Count = half, Durability = src.Durability };
                 OnChanged?.Invoke();
                 return true;
             }

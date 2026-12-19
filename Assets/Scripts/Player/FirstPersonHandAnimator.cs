@@ -16,7 +16,8 @@ namespace IndusBuilder.Player
         Pickup = 7,
         RockMine = 8,
         BareHandGather = 9,
-        SmearClay = 10
+        SmearClay = 10,
+        SpearThrust = 11
     }
     public class FirstPersonHandAnimator : MonoBehaviour
     {
@@ -187,6 +188,7 @@ namespace IndusBuilder.Player
                 case HandActionType.Pickup: _actionDuration = 0.34f; _impactNormTime = 0.46f; break;
                 case HandActionType.BareHandGather: _actionDuration = 0.44f; _impactNormTime = 0.46f; break;
                 case HandActionType.Equip: _actionDuration = 0.28f; _impactNormTime = 1.0f; break;
+                case HandActionType.SpearThrust: _actionDuration = 0.42f; _impactNormTime = 0.42f; break;
                 default: _actionDuration = 0.45f; _impactNormTime = 0.45f; break;
             }
             return true;
@@ -364,6 +366,10 @@ namespace IndusBuilder.Player
                     rR += windWeight * new Vector3(14f, -10f, 0f) + strikeWeight * new Vector3(-16f, 16f, 0f);
                     pL += windWeight * new Vector3(0.06f, 0.02f, 0.18f) + strikeWeight * new Vector3(-0.06f, -0.06f, -0.06f);
                     rL += windWeight * new Vector3(14f, 10f, 0f) + strikeWeight * new Vector3(-16f, -16f, 0f);
+                    break;
+                case HandActionType.SpearThrust:
+                    pR += windWeight * new Vector3(0.03f, 0.02f, -0.14f) + strikeWeight * new Vector3(-0.03f, 0.02f, 0.30f);
+                    rR += windWeight * new Vector3(10f, 0f, -4f) + strikeWeight * new Vector3(-8f, 0f, 2f);
                     break;
             }
         }
