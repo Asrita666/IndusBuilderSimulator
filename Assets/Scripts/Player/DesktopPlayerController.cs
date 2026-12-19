@@ -56,9 +56,19 @@ namespace IndusBuilder.Player
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             if (kb == null || mouse == null) return;
-            if ((kb.tabKey.wasPressedThisFrame || (kb.escapeKey.wasPressedThisFrame && _rig != null && _rig.IsPaused)) && _rig != null)
+            if (kb.tabKey.wasPressedThisFrame && _rig != null)
             {
-                _rig.SetPaused(!_rig.IsPaused);
+                _rig.SetMenuMode(_rig.ActiveMenu == UiMenuMode.Inventory ? UiMenuMode.None : UiMenuMode.Inventory);
+                return;
+            }
+            if (kb.qKey.wasPressedThisFrame && _rig != null)
+            {
+                _rig.SetMenuMode(_rig.ActiveMenu == UiMenuMode.Crafting ? UiMenuMode.None : UiMenuMode.Crafting);
+                return;
+            }
+            if (kb.escapeKey.wasPressedThisFrame && _rig != null && _rig.IsPaused)
+            {
+                _rig.SetMenuMode(UiMenuMode.None);
                 return;
             }
             if (_rig != null && _rig.IsPaused) return;

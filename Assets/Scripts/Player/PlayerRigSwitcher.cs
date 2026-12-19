@@ -8,6 +8,12 @@ using IndusBuilder.VoxelWorld;
 
 namespace IndusBuilder.Player
 {
+    public enum UiMenuMode
+    {
+        None = 0,
+        Inventory = 1,
+        Crafting = 2
+    }
     public class PlayerRigSwitcher : MonoBehaviour, IPlayerInteractor
     {
         [SerializeField] private DesktopPlayerController _desktopRig;
@@ -65,8 +71,10 @@ namespace IndusBuilder.Player
         public string ContextHint { get; set; } = string.Empty;
         public string HoverLabel { get; set; } = string.Empty;
         public CrosshairTone HoverTone { get; set; } = CrosshairTone.Neutral;
+        public event System.Action<UiMenuMode> OnMenuModeChanged;
         public bool IsVRMode { get; private set; }
-        public bool IsPaused { get; private set; }
+        public UiMenuMode ActiveMenu { get; private set; } = UiMenuMode.None;
+        public bool IsPaused => ActiveMenu != UiMenuMode.None;
         public Transform HandAnchor => IsVRMode && _vrRig != null ? _vrRig.RightHand : (_desktopRig != null ? _desktopRig.HandAnchor : transform);
         public void Configure(DesktopPlayerController desktopRig, VRPlayerController vrRig, ToolController tools, VoxelWorldManager voxelWorld, TutorialManager tutorial = null, DynamicPoolVolume poolVolume = null, PlayerInventory inventory = null)
         {
@@ -156,14 +164,20 @@ namespace IndusBuilder.Player
         {
             _basketMode = _basketMode == ClayBasketMode.AddClay ? ClayBasketMode.Plaster : ClayBasketMode.AddClay;
         }
-        public void SetPaused(bool paused)
+        public void SetMenuMode(UiMenuMode mode)
         {
-            IsPaused = paused;
+            ActiveMenu = mode;
             if (!IsVRMode)
             {
+                bool paused = mode != UiMenuMode.None;
                 Cursor.lockState = paused ? CursorLockMode.None : CursorLockMode.Locked;
                 Cursor.visible = paused;
             }
+            OnMenuModeChanged?.Invoke(mode);
+        }
+        public void SetPaused(bool paused)
+        {
+            SetMenuMode(paused ? UiMenuMode.Inventory : UiMenuMode.None);
         }
         public void ReturnToCamp()
         {

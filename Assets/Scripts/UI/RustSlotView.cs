@@ -16,13 +16,15 @@ namespace IndusBuilder.UI
         [SerializeField] private Image _iconImage;
         [SerializeField] private TextMeshProUGUI _countText;
         [SerializeField] private TextMeshProUGUI _hintText;
-        private RustHudController _owner;
+        [SerializeField] private RustHudController _owner;
         private bool _selected;
         private bool _hovered;
         public int ContainerType => _containerType;
         public int SlotIndex => _slotIndex;
+        public RustHudController Owner => _owner;
         private void Awake()
         {
+            if (_owner == null) _owner = GetComponentInParent<RustHudController>();
             DisableChildRaycasts();
         }
         private void DisableChildRaycasts()

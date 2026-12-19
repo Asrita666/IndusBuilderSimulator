@@ -1,8 +1,16 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+using IndusBuilder.Audio;
 
 namespace IndusBuilder.Inventory
 {
+    public struct CraftQueueEntry
+    {
+        public int RecipeIndex;
+        public float TotalTime;
+        public float RemainingTime;
+    }
     public class PlayerInventory : MonoBehaviour
     {
         public const int HotbarSize = 6;
@@ -12,6 +20,7 @@ namespace IndusBuilder.Inventory
         private readonly ItemSlotData[] _hotbar = new ItemSlotData[HotbarSize];
         private readonly ItemSlotData[] _main = new ItemSlotData[MainSize];
         private readonly ItemSlotData[] _equipment = new ItemSlotData[EquipSize];
+        private readonly List<CraftQueueEntry> _craftQueue = new List<CraftQueueEntry>();
         private int _selectedHotbarIndex;
         private float _health = 100f;
         private float _hunger = 88f;
@@ -19,6 +28,7 @@ namespace IndusBuilder.Inventory
         private float _jugWater;
         public event Action OnChanged;
         public event Action<string> OnPickupFeed;
+        public IReadOnlyList<CraftQueueEntry> CraftQueue => _craftQueue;
         public int SelectedHotbarIndex => _selectedHotbarIndex;
         public float Health => _health;
         public float Hunger => _hunger;
@@ -70,6 +80,26 @@ namespace IndusBuilder.Inventory
         {
             _hunger = Mathf.Max(15f, _hunger - Time.deltaTime * 0.04f);
             _thirst = Mathf.Max(15f, _thirst - Time.deltaTime * 0.055f);
+            if (_craftQueue.Count > 0)
+            {
+                var cur = _craftQueue[0];
+                cur.RemainingTime -= Time.deltaTime;
+                if (cur.RemainingTime <= 0f)
+                {
+                    _craftQueue.RemoveAt(0);
+                    if (cur.RecipeIndex >= 0 && cur.RecipeIndex < ItemRegistry.Recipes.Length)
+                    {
+                        var r = ItemRegistry.Recipes[cur.RecipeIndex];
+                        AddItem(r.OutputItem, r.OutputCount);
+                        if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
+                    }
+                    OnChanged?.Invoke();
+                }
+                else
+                {
+                    _craftQueue[0] = cur;
+                }
+            }
         }
         public void SetVisuals(ItemVisualEntry[] visuals)
         {
@@ -289,6 +319,48 @@ namespace IndusBuilder.Inventory
             if (r.Req1 != ItemType.None) RemoveItem(r.Req1, r.Req1Count);
             if (r.Req2 != ItemType.None) RemoveItem(r.Req2, r.Req2Count);
             AddItem(r.OutputItem, r.OutputCount);
+            return true;
+        }
+        public int GetMaxCraftable(int recipeIndex)
+        {
+            if (recipeIndex < 0 || recipeIndex >= ItemRegistry.Recipes.Length) return 0;
+            var r = ItemRegistry.Recipes[recipeIndex];
+            int max1 = r.Req1 != ItemType.None && r.Req1Count > 0 ? GetCount(r.Req1) / r.Req1Count : 99;
+            int max2 = r.Req2 != ItemType.None && r.Req2Count > 0 ? GetCount(r.Req2) / r.Req2Count : 99;
+            return Mathf.Clamp(Mathf.Min(max1, max2), 0, 99);
+        }
+        public bool CanCraft(int recipeIndex, int amount = 1)
+        {
+            if (amount <= 0) return false;
+            return GetMaxCraftable(recipeIndex) >= amount;
+        }
+        public bool EnqueueCraft(int recipeIndex, int amount = 1)
+        {
+            if (recipeIndex < 0 || recipeIndex >= ItemRegistry.Recipes.Length || amount <= 0) return false;
+            if (!CanCraft(recipeIndex, amount)) return false;
+            var r = ItemRegistry.Recipes[recipeIndex];
+            if (r.Req1 != ItemType.None) RemoveItem(r.Req1, r.Req1Count * amount);
+            if (r.Req2 != ItemType.None) RemoveItem(r.Req2, r.Req2Count * amount);
+            float t = Mathf.Max(0.25f, r.CraftTime);
+            for (int i = 0; i < amount; i++)
+            {
+                _craftQueue.Add(new CraftQueueEntry { RecipeIndex = recipeIndex, TotalTime = t, RemainingTime = t });
+            }
+            OnChanged?.Invoke();
+            return true;
+        }
+        public bool CancelCraftAt(int queueIndex)
+        {
+            if (queueIndex < 0 || queueIndex >= _craftQueue.Count) return false;
+            var entry = _craftQueue[queueIndex];
+            _craftQueue.RemoveAt(queueIndex);
+            if (entry.RecipeIndex >= 0 && entry.RecipeIndex < ItemRegistry.Recipes.Length)
+            {
+                var r = ItemRegistry.Recipes[entry.RecipeIndex];
+                if (r.Req1 != ItemType.None && r.Req1Count > 0) AddItem(r.Req1, r.Req1Count);
+                if (r.Req2 != ItemType.None && r.Req2Count > 0) AddItem(r.Req2, r.Req2Count);
+            }
+            OnChanged?.Invoke();
             return true;
         }
         public void HydrateAndHeal(float thirstAdd, float healthAdd)

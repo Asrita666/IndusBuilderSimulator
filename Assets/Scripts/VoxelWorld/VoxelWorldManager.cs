@@ -41,7 +41,7 @@ namespace IndusBuilder.VoxelWorld
             }
         }
         [SerializeField] private int _worldSeed = 42069;
-        [SerializeField] private int _streamRadiusChunks = 4;
+        [SerializeField] private int _streamRadiusChunks = 6;
         [SerializeField] private int _verticalChunksPerColumn = 4;
         [SerializeField] private Material _terrainMaterial;
         [SerializeField] private Material _distantTerrainMaterial;
@@ -187,8 +187,8 @@ namespace IndusBuilder.VoxelWorld
             var mr = go.GetComponent<MeshRenderer>();
             if (_distantTerrainMaterial != null) mr.sharedMaterial = _distantTerrainMaterial;
             else if (_terrainMaterial != null) mr.sharedMaterial = _terrainMaterial;
-            int segs = 128;
-            float size = 260f;
+            int segs = 196;
+            float size = 280f;
             float half = size * 0.5f;
             int vCount = (segs + 1) * (segs + 1);
             var verts = new Vector3[vCount];
@@ -201,7 +201,7 @@ namespace IndusBuilder.VoxelWorld
                 {
                     float wx = -half + (x / (float)segs) * size;
                     float wz = -half + (z / (float)segs) * size;
-                    float wy = EvaluateTerrainHeight(wx, wz) - 0.02f;
+                    float wy = EvaluateTerrainHeight(wx, wz) - 0.03f;
                     int idx = z * (segs + 1) + x;
                     verts[idx] = new Vector3(wx, wy, wz);
                     bool isRock = IsRockyRidgeZone(wx, wz);
@@ -303,12 +303,12 @@ namespace IndusBuilder.VoxelWorld
             if (!Application.isPlaying) return;
             if (_streamAnchor == null && Camera.main != null) _streamAnchor = Camera.main.transform;
             Vector3 anchorPos = _streamAnchor != null ? _streamAnchor.position : Vector3.zero;
-            UpdateStreaming(anchorPos, 6);
+            UpdateStreaming(anchorPos, 2);
         }
         public void ForceLoadAround(Vector3 anchorPos)
         {
             if (!_initialized) InitializeWorld();
-            UpdateStreaming(anchorPos, 1024);
+            UpdateStreaming(anchorPos, 2048);
         }
         public void UpdateStreaming(Vector3 anchorPos, int maxNewChunksPerFrame)
         {
@@ -321,7 +321,6 @@ namespace IndusBuilder.VoxelWorld
                 UnloadDistantChunks(acx, acz, _streamRadiusChunks + 1);
             }
             _neededCoords.Clear();
-            int created = 0;
             for (int dz = -_streamRadiusChunks; dz <= _streamRadiusChunks; dz++)
             {
                 for (int dx = -_streamRadiusChunks; dx <= _streamRadiusChunks; dx++)
@@ -335,14 +334,21 @@ namespace IndusBuilder.VoxelWorld
                     for (int dy = 0; dy < _verticalChunksPerColumn; dy++)
                     {
                         var coord = new Vector3Int(cx, baseCy + dy, cz);
-                        if (_chunks.ContainsKey(coord)) continue;
-                        if (created < maxNewChunksPerFrame)
-                        {
-                            CreateChunk(coord);
-                            created++;
-                        }
+                        if (!_chunks.ContainsKey(coord)) _neededCoords.Add(coord);
                     }
                 }
+            }
+            _neededCoords.Sort((a, b) =>
+            {
+                int da = (a.x - acx) * (a.x - acx) + (a.z - acz) * (a.z - acz);
+                int db = (b.x - acx) * (b.x - acx) + (b.z - acz) * (b.z - acz);
+                if (da != db) return da.CompareTo(db);
+                return a.y.CompareTo(b.y);
+            });
+            int toCreate = Mathf.Min(maxNewChunksPerFrame, _neededCoords.Count);
+            for (int i = 0; i < toCreate; i++)
+            {
+                CreateChunk(_neededCoords[i]);
             }
             UpdateGlobalClipRect(acx, acz, chunkWorld);
         }
@@ -381,10 +387,10 @@ namespace IndusBuilder.VoxelWorld
                 Shader.SetGlobalVector("_VoxelClipRect", new Vector4(0f, 0f, 0f, 0f));
                 return;
             }
-            float minX = (acx - fullRadius) * chunkWorld + 0.35f;
-            float maxX = (acx + fullRadius + 1) * chunkWorld - 0.35f;
-            float minZ = (acz - fullRadius) * chunkWorld + 0.35f;
-            float maxZ = (acz + fullRadius + 1) * chunkWorld - 0.35f;
+            float minX = (acx - fullRadius) * chunkWorld + 0.85f;
+            float maxX = (acx + fullRadius + 1) * chunkWorld - 0.85f;
+            float minZ = (acz - fullRadius) * chunkWorld + 0.85f;
+            float maxZ = (acz + fullRadius + 1) * chunkWorld - 0.85f;
             Shader.SetGlobalVector("_VoxelClipRect", new Vector4(minX, minZ, maxX, maxZ));
         }
         private void UnloadDistantChunks(int acx, int acz, int keepRadius)
@@ -450,44 +456,45 @@ namespace IndusBuilder.VoxelWorld
         {
             float chunkWorld = VoxelChunk.Size * VoxelChunk.VoxelSize;
             Vector3 chunkBase = new Vector3(chunk.ChunkCoord.x, chunk.ChunkCoord.y, chunk.ChunkCoord.z) * chunkWorld;
-            for (int z = 0; z < VoxelChunk.Stride; z++)
+            int stride = VoxelChunk.Stride;
+            float[] surfYs = new float[stride * stride];
+            byte[] biomeFlags = new byte[stride * stride];
+            for (int z = 0; z < stride; z++)
             {
-                for (int y = 0; y < VoxelChunk.Stride; y++)
+                float wz = chunkBase.z + z * VoxelChunk.VoxelSize;
+                for (int x = 0; x < stride; x++)
                 {
-                    for (int x = 0; x < VoxelChunk.Stride; x++)
+                    float wx = chunkBase.x + x * VoxelChunk.VoxelSize;
+                    int ci = x + z * stride;
+                    surfYs[ci] = EvaluateTerrainHeight(wx, wz);
+                    if (IsRockyRidgeZone(wx, wz)) biomeFlags[ci] = 3;
+                    else if (IsSandyZone(wx, wz)) biomeFlags[ci] = 2;
+                    else if (IsClayQuarryZone(wx, wz)) biomeFlags[ci] = 1;
+                    else biomeFlags[ci] = 0;
+                }
+            }
+            for (int z = 0; z < stride; z++)
+            {
+                for (int y = 0; y < stride; y++)
+                {
+                    float wy = chunkBase.y + y * VoxelChunk.VoxelSize;
+                    for (int x = 0; x < stride; x++)
                     {
-                        Vector3 wp = chunkBase + new Vector3(x, y, z) * VoxelChunk.VoxelSize;
-                        float surfY = EvaluateTerrainHeight(wp.x, wp.z);
-                        float density = surfY - wp.y;
+                        int ci = x + z * stride;
+                        float surfY = surfYs[ci];
+                        float density = surfY - wy;
                         if (Mathf.Abs(density) < 0.002f) density = density >= 0f ? 0.002f : -0.002f;
                         VoxelMaterialType mat = VoxelMaterialType.Air;
                         if (density > 0f)
                         {
-                            float depth = surfY - wp.y;
-                            if (depth >= 4.4f)
-                            {
-                                mat = VoxelMaterialType.Bedrock;
-                            }
-                            else if (IsRockyRidgeZone(wp.x, wp.z) && depth < 1.8f)
-                            {
-                                mat = VoxelMaterialType.Bedrock;
-                            }
-                            else if (IsSandyZone(wp.x, wp.z) && depth < 1.15f)
-                            {
-                                mat = VoxelMaterialType.Sand;
-                            }
-                            else if (IsClayQuarryZone(wp.x, wp.z) && depth < 2.8f)
-                            {
-                                mat = VoxelMaterialType.RawClay;
-                            }
-                            else if (depth < 0.30f)
-                            {
-                                mat = VoxelMaterialType.Topsoil;
-                            }
-                            else
-                            {
-                                mat = VoxelMaterialType.RawClay;
-                            }
+                            float depth = surfY - wy;
+                            byte bf = biomeFlags[ci];
+                            if (depth >= 4.4f) mat = VoxelMaterialType.Bedrock;
+                            else if (bf == 3 && depth < 1.8f) mat = VoxelMaterialType.Bedrock;
+                            else if (bf == 2 && depth < 1.15f) mat = VoxelMaterialType.Sand;
+                            else if (bf == 1 && depth < 2.8f) mat = VoxelMaterialType.RawClay;
+                            else if (depth < 0.30f) mat = VoxelMaterialType.Topsoil;
+                            else mat = VoxelMaterialType.RawClay;
                         }
                         chunk.SetVoxel(x, y, z, Mathf.Clamp(density, -1.5f, 1.5f), mat);
                     }

@@ -45,16 +45,17 @@ namespace IndusBuilder.World
             if (_skyboxMaterial != null)
             {
                 RenderSettings.skybox = _skyboxMaterial;
-                float rot = (_timeOfDay * 6f) % 360f;
+                float rot = (24f + _timeOfDay * 0.6f) % 360f;
                 if (_skyboxMaterial.HasProperty("_Rotation")) _skyboxMaterial.SetFloat("_Rotation", rot);
-                if (_skyboxMaterial.HasProperty("_Exposure")) _skyboxMaterial.SetFloat("_Exposure", Mathf.Lerp(0.75f, 1.18f, Mathf.Clamp01(Mathf.Sin(t * Mathf.PI))));
+                if (_skyboxMaterial.HasProperty("_Exposure")) _skyboxMaterial.SetFloat("_Exposure", Mathf.Lerp(0.82f, 1.12f, Mathf.Clamp01(Mathf.Sin(t * Mathf.PI))));
             }
+            float fogSun = Mathf.Clamp01(Mathf.Sin(t * Mathf.PI));
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
-            RenderSettings.ambientIntensity = Mathf.Lerp(0.75f, 1.05f, Mathf.Clamp01(Mathf.Sin(t * Mathf.PI)));
+            RenderSettings.ambientIntensity = Mathf.Lerp(0.75f, 1.05f, fogSun);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = Color.Lerp(new Color(0.56f, 0.62f, 0.58f), new Color(0.64f, 0.76f, 0.74f), Mathf.Clamp01(Mathf.Sin(t * Mathf.PI)));
-            RenderSettings.fogDensity = 0.0085f;
+            RenderSettings.fogColor = Color.Lerp(new Color(0.62f, 0.66f, 0.68f), new Color(0.70f, 0.78f, 0.82f), fogSun);
+            RenderSettings.fogDensity = 0.0052f;
         }
     }
 }

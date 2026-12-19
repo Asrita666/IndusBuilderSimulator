@@ -8,14 +8,14 @@ namespace IndusBuilder.World
     public class ProceduralVegetationSpawner : MonoBehaviour
     {
         [SerializeField] private VoxelWorldManager _voxelWorld;
-        [SerializeField] private float _spawnRadius = 108f;
-        [SerializeField] private int _palmCount = 48;
-        [SerializeField] private int _jungleTreeCount = 46;
-        [SerializeField] private int _bambooCount = 34;
-        [SerializeField] private int _rockCount = 32;
-        [SerializeField] private int _fernCount = 130;
-        [SerializeField] private int _bushCount = 140;
-        [SerializeField] private int _bushLargeCount = 75;
+        [SerializeField] private float _spawnRadius = 132f;
+        [SerializeField] private int _palmCount = 72;
+        [SerializeField] private int _jungleTreeCount = 68;
+        [SerializeField] private int _bambooCount = 46;
+        [SerializeField] private int _rockCount = 36;
+        [SerializeField] private int _fernCount = 150;
+        [SerializeField] private int _bushCount = 170;
+        [SerializeField] private int _bushLargeCount = 95;
         [SerializeField] private GameObject _palmPrefab;
         [SerializeField] private GameObject _jungleTreePrefab;
         [SerializeField] private GameObject _bambooPrefab;
@@ -108,20 +108,25 @@ namespace IndusBuilder.World
                 if (h < VoxelWorldManager.WaterLevelY + 0.45f) continue;
                 var go = Instantiate(prefab, transform);
                 go.name = $"Starter_{itemType}_{placedCount}";
-                go.transform.position = new Vector3(x, h + 0.04f, z);
+                go.transform.position = new Vector3(x, h + 0.01f, z);
                 go.transform.rotation = Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f);
                 foreach (var c in go.GetComponentsInChildren<Collider>())
                 {
                     if (Application.isPlaying) Destroy(c);
                     else DestroyImmediate(c);
                 }
-                var col = go.AddComponent<SphereCollider>();
-                col.radius = 0.18f;
+                var col = go.AddComponent<BoxCollider>();
+                col.size = new Vector3(0.32f, 0.16f, 0.32f);
+                col.center = new Vector3(0f, 0.08f, 0f);
                 var rb = go.AddComponent<Rigidbody>();
                 rb.mass = 0.7f;
-                rb.isKinematic = false;
+                rb.linearDamping = 1.8f;
+                rb.angularDamping = 4.2f;
+                rb.maxDepenetrationVelocity = 1.5f;
+                rb.isKinematic = true;
+                rb.useGravity = false;
                 var pickup = go.AddComponent<WorldPickupItem>();
-                pickup.Initialize(itemType, 1);
+                pickup.Initialize(itemType, 1, true);
                 placedCount++;
             }
         }

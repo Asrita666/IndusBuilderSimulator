@@ -50,6 +50,10 @@ namespace IndusBuilder.UI
         [SerializeField] private Image _toastBg;
         [SerializeField] private TextMeshProUGUI _toastText;
         [SerializeField] private GameObject _controlsPanel;
+        [SerializeField] private GameObject _miniCraftPanel;
+        [SerializeField] private Image _miniCraftIcon;
+        [SerializeField] private Image _miniCraftFill;
+        [SerializeField] private TextMeshProUGUI _miniCraftText;
         [SerializeField] private GameObject _inventoryOverlay;
         [SerializeField] private RectTransform _inventoryWindowRect;
         [SerializeField] private RawImage _characterPreviewImage;
@@ -59,22 +63,63 @@ namespace IndusBuilder.UI
         [SerializeField] private Image _inspectIcon;
         [SerializeField] private TextMeshProUGUI _inspectTitle;
         [SerializeField] private TextMeshProUGUI _inspectDesc;
+        [SerializeField] private Button _campBtn;
+        [SerializeField] private Button _openCraftFromInvBtn;
+        [SerializeField] private Button _closeInvBtn;
         [SerializeField] private Button _equipBtn;
         [SerializeField] private TextMeshProUGUI _equipBtnText;
         [SerializeField] private Button _splitBtn;
         [SerializeField] private Button _dropBtn;
-        [SerializeField] private Button[] _craftButtons;
-        [SerializeField] private TextMeshProUGUI[] _craftLabels;
         [SerializeField] private TMP_InputField _seedInput;
+        [SerializeField] private Button _applySeedBtn;
+        [SerializeField] private Button _randomSeedBtn;
         [SerializeField] private TextMeshProUGUI _seedStatusText;
+        [SerializeField] private GameObject _craftingOverlay;
+        [SerializeField] private Button _openInvFromCraftBtn;
+        [SerializeField] private Button _closeCraftBtn;
+        [SerializeField] private Button[] _craftCatButtons;
+        [SerializeField] private Image[] _craftCatBgs;
+        [SerializeField] private Button[] _craftRecipeButtons;
+        [SerializeField] private Image[] _craftRecipeBgs;
+        [SerializeField] private Image[] _craftRecipeIcons;
+        [SerializeField] private TextMeshProUGUI[] _craftRecipeLabels;
+        [SerializeField] private Image _craftPreviewIcon;
+        [SerializeField] private TextMeshProUGUI _craftPreviewTitle;
+        [SerializeField] private TextMeshProUGUI _craftPreviewMeta;
+        [SerializeField] private TextMeshProUGUI _craftPreviewDesc;
+        [SerializeField] private GameObject _craftCost1Row;
+        [SerializeField] private Image _craftCost1Icon;
+        [SerializeField] private TextMeshProUGUI _craftCost1Name;
+        [SerializeField] private TextMeshProUGUI _craftCost1Count;
+        [SerializeField] private GameObject _craftCost2Row;
+        [SerializeField] private Image _craftCost2Icon;
+        [SerializeField] private TextMeshProUGUI _craftCost2Name;
+        [SerializeField] private TextMeshProUGUI _craftCost2Count;
+        [SerializeField] private Button _craftMinusBtn;
+        [SerializeField] private TextMeshProUGUI _craftAmountText;
+        [SerializeField] private Button _craftPlusBtn;
+        [SerializeField] private Button _craftMaxBtn;
+        [SerializeField] private Button _craftStartBtn;
+        [SerializeField] private TextMeshProUGUI _craftStartBtnText;
+        [SerializeField] private GameObject _craftQueuePanel;
+        [SerializeField] private Image _craftQueueIcon;
+        [SerializeField] private TextMeshProUGUI _craftQueueTitle;
+        [SerializeField] private Image _craftQueueFill;
+        [SerializeField] private TextMeshProUGUI _craftQueueTime;
+        [SerializeField] private Button _craftCancelBtn;
         [SerializeField] private Image _dragGhost;
         private readonly List<string> _feedLines = new List<string>();
+        private static readonly string[] CategoryFilter = { "", "Инструменты", "Стройка", "Одежда" };
         private float _feedTimer;
         private int _selectedContainer = -1;
         private int _selectedIdx = -1;
         private int _dragContainer = -1;
         private int _dragIdx = -1;
         private bool _droppedOnValidSlot;
+        private int _selectedCategory;
+        private int _selectedRecipeIdx;
+        private int _craftAmount = 1;
+        private UiMenuMode _lastMenuMode = (UiMenuMode)(-1);
         public void ConfigureAll(
             PlayerRigSwitcher player,
             PlayerInventory inventory,
@@ -93,12 +138,22 @@ namespace IndusBuilder.UI
             Image crosshairDot, TextMeshProUGUI hoverLabelText,
             GameObject toastPanel, Image toastBg, TextMeshProUGUI toastText,
             GameObject controlsPanel,
+            GameObject miniCraftPanel, Image miniCraftIcon, Image miniCraftFill, TextMeshProUGUI miniCraftText,
             GameObject inventoryOverlay, RectTransform inventoryWindowRect, RawImage characterPreviewImage,
             TextMeshProUGUI charArmorText, TextMeshProUGUI charWarmthText, TextMeshProUGUI charStatsText,
             Image inspectIcon, TextMeshProUGUI inspectTitle, TextMeshProUGUI inspectDesc,
+            Button campBtn, Button openCraftFromInvBtn, Button closeInvBtn,
             Button equipBtn, TextMeshProUGUI equipBtnText, Button splitBtn, Button dropBtn,
-            Button[] craftButtons, TextMeshProUGUI[] craftLabels,
-            TMP_InputField seedInput, TextMeshProUGUI seedStatusText,
+            TMP_InputField seedInput, Button applySeedBtn, Button randomSeedBtn, TextMeshProUGUI seedStatusText,
+            GameObject craftingOverlay, Button openInvFromCraftBtn, Button closeCraftBtn,
+            Button[] craftCatButtons, Image[] craftCatBgs,
+            Button[] craftRecipeButtons, Image[] craftRecipeBgs, Image[] craftRecipeIcons, TextMeshProUGUI[] craftRecipeLabels,
+            Image craftPreviewIcon, TextMeshProUGUI craftPreviewTitle, TextMeshProUGUI craftPreviewMeta, TextMeshProUGUI craftPreviewDesc,
+            GameObject craftCost1Row, Image craftCost1Icon, TextMeshProUGUI craftCost1Name, TextMeshProUGUI craftCost1Count,
+            GameObject craftCost2Row, Image craftCost2Icon, TextMeshProUGUI craftCost2Name, TextMeshProUGUI craftCost2Count,
+            Button craftMinusBtn, TextMeshProUGUI craftAmountText, Button craftPlusBtn, Button craftMaxBtn,
+            Button craftStartBtn, TextMeshProUGUI craftStartBtnText,
+            GameObject craftQueuePanel, Image craftQueueIcon, TextMeshProUGUI craftQueueTitle, Image craftQueueFill, TextMeshProUGUI craftQueueTime, Button craftCancelBtn,
             Image dragGhost)
         {
             _player = player;
@@ -121,6 +176,10 @@ namespace IndusBuilder.UI
             _toastBg = toastBg;
             _toastText = toastText;
             _controlsPanel = controlsPanel;
+            _miniCraftPanel = miniCraftPanel;
+            _miniCraftIcon = miniCraftIcon;
+            _miniCraftFill = miniCraftFill;
+            _miniCraftText = miniCraftText;
             _inventoryOverlay = inventoryOverlay;
             _inventoryWindowRect = inventoryWindowRect;
             _characterPreviewImage = characterPreviewImage;
@@ -130,27 +189,66 @@ namespace IndusBuilder.UI
             _inspectIcon = inspectIcon;
             _inspectTitle = inspectTitle;
             _inspectDesc = inspectDesc;
+            _campBtn = campBtn;
+            _openCraftFromInvBtn = openCraftFromInvBtn;
+            _closeInvBtn = closeInvBtn;
             _equipBtn = equipBtn;
             _equipBtnText = equipBtnText;
             _splitBtn = splitBtn;
             _dropBtn = dropBtn;
-            _craftButtons = craftButtons;
-            _craftLabels = craftLabels;
             _seedInput = seedInput;
+            _applySeedBtn = applySeedBtn;
+            _randomSeedBtn = randomSeedBtn;
             _seedStatusText = seedStatusText;
+            _craftingOverlay = craftingOverlay;
+            _openInvFromCraftBtn = openInvFromCraftBtn;
+            _closeCraftBtn = closeCraftBtn;
+            _craftCatButtons = craftCatButtons;
+            _craftCatBgs = craftCatBgs;
+            _craftRecipeButtons = craftRecipeButtons;
+            _craftRecipeBgs = craftRecipeBgs;
+            _craftRecipeIcons = craftRecipeIcons;
+            _craftRecipeLabels = craftRecipeLabels;
+            _craftPreviewIcon = craftPreviewIcon;
+            _craftPreviewTitle = craftPreviewTitle;
+            _craftPreviewMeta = craftPreviewMeta;
+            _craftPreviewDesc = craftPreviewDesc;
+            _craftCost1Row = craftCost1Row;
+            _craftCost1Icon = craftCost1Icon;
+            _craftCost1Name = craftCost1Name;
+            _craftCost1Count = craftCost1Count;
+            _craftCost2Row = craftCost2Row;
+            _craftCost2Icon = craftCost2Icon;
+            _craftCost2Name = craftCost2Name;
+            _craftCost2Count = craftCost2Count;
+            _craftMinusBtn = craftMinusBtn;
+            _craftAmountText = craftAmountText;
+            _craftPlusBtn = craftPlusBtn;
+            _craftMaxBtn = craftMaxBtn;
+            _craftStartBtn = craftStartBtn;
+            _craftStartBtnText = craftStartBtnText;
+            _craftQueuePanel = craftQueuePanel;
+            _craftQueueIcon = craftQueueIcon;
+            _craftQueueTitle = craftQueueTitle;
+            _craftQueueFill = craftQueueFill;
+            _craftQueueTime = craftQueueTime;
+            _craftCancelBtn = craftCancelBtn;
             _dragGhost = dragGhost;
             if (_seedInput != null && _voxelWorld != null) _seedInput.text = _voxelWorld.WorldSeed.ToString();
             EnsureUiInputModule();
+            BindButtons();
             BindEvents();
             RefreshAll();
         }
         private void Awake()
         {
             EnsureUiInputModule();
+            BindButtons();
         }
         private void OnEnable()
         {
             EnsureUiInputModule();
+            BindButtons();
             BindEvents();
             RefreshAll();
         }
@@ -161,6 +259,50 @@ namespace IndusBuilder.UI
                 _inventory.OnChanged -= RefreshAll;
                 _inventory.OnPickupFeed -= PushPickupFeed;
             }
+            if (_player != null)
+            {
+                _player.OnMenuModeChanged -= HandleMenuModeChanged;
+            }
+        }
+        private void BindButtons()
+        {
+            Rebind(_campBtn, OnReturnToCampClicked);
+            Rebind(_openCraftFromInvBtn, OnOpenCraftMenuClicked);
+            Rebind(_closeInvBtn, OnResumeClicked);
+            Rebind(_equipBtn, OnEquipClicked);
+            Rebind(_splitBtn, OnSplitClicked);
+            Rebind(_dropBtn, OnDropClicked);
+            Rebind(_applySeedBtn, OnApplySeedClicked);
+            Rebind(_randomSeedBtn, OnRandomSeedClicked);
+            Rebind(_openInvFromCraftBtn, OnOpenInventoryMenuClicked);
+            Rebind(_closeCraftBtn, OnResumeClicked);
+            Rebind(_craftMinusBtn, OnCraftMinusClicked);
+            Rebind(_craftPlusBtn, OnCraftPlusClicked);
+            Rebind(_craftMaxBtn, OnCraftMaxClicked);
+            Rebind(_craftStartBtn, OnCraftStartClicked);
+            Rebind(_craftCancelBtn, OnCraftCancelClicked);
+            if (_craftCatButtons != null)
+            {
+                for (int i = 0; i < _craftCatButtons.Length; i++)
+                {
+                    int catIdx = i;
+                    Rebind(_craftCatButtons[i], () => SelectCategory(catIdx));
+                }
+            }
+            if (_craftRecipeButtons != null)
+            {
+                for (int i = 0; i < _craftRecipeButtons.Length; i++)
+                {
+                    int rIdx = i;
+                    Rebind(_craftRecipeButtons[i], () => SelectRecipe(rIdx));
+                }
+            }
+        }
+        private static void Rebind(Button btn, UnityEngine.Events.UnityAction action)
+        {
+            if (btn == null) return;
+            btn.onClick.RemoveAllListeners();
+            btn.onClick.AddListener(action);
         }
         public static void EnsureUiInputModule()
         {
@@ -191,6 +333,29 @@ namespace IndusBuilder.UI
                 _inventory.OnPickupFeed -= PushPickupFeed;
                 _inventory.OnPickupFeed += PushPickupFeed;
             }
+            if (_player != null)
+            {
+                _player.OnMenuModeChanged -= HandleMenuModeChanged;
+                _player.OnMenuModeChanged += HandleMenuModeChanged;
+            }
+        }
+        private void HandleMenuModeChanged(UiMenuMode mode)
+        {
+            ApplyMenuModeVisuals(mode);
+        }
+        private void ApplyMenuModeVisuals(UiMenuMode mode)
+        {
+            _lastMenuMode = mode;
+            bool invOpen = mode == UiMenuMode.Inventory;
+            bool craftOpen = mode == UiMenuMode.Crafting;
+            if (_inventoryOverlay != null) _inventoryOverlay.SetActive(invOpen);
+            if (_craftingOverlay != null) _craftingOverlay.SetActive(craftOpen);
+            if (_previewRig != null) _previewRig.SetPreviewActive(invOpen);
+            if (invOpen || craftOpen)
+            {
+                if (_seedInput != null && _voxelWorld != null) _seedInput.text = _voxelWorld.WorldSeed.ToString();
+                RefreshAll();
+            }
         }
         private void PushPickupFeed(string msg)
         {
@@ -205,27 +370,23 @@ namespace IndusBuilder.UI
             {
                 _controlsPanel.SetActive(!_controlsPanel.activeSelf);
             }
-            bool invOpen = _player.IsPaused;
-            if (_inventoryOverlay != null && _inventoryOverlay.activeSelf != invOpen)
+            UiMenuMode mode = _player.ActiveMenu;
+            if (mode != _lastMenuMode)
             {
-                _inventoryOverlay.SetActive(invOpen);
-                if (_previewRig != null) _previewRig.SetPreviewActive(invOpen);
-                if (invOpen)
-                {
-                    if (_seedInput != null && _voxelWorld != null) _seedInput.text = _voxelWorld.WorldSeed.ToString();
-                    RefreshAll();
-                }
+                ApplyMenuModeVisuals(mode);
             }
+            bool anyMenu = mode != UiMenuMode.None;
             if (_characterPreviewImage != null && _previewRig != null && _characterPreviewImage.texture != _previewRig.PreviewTexture)
             {
                 _characterPreviewImage.texture = _previewRig.PreviewTexture;
             }
             UpdateBars();
-            UpdateCrosshairAndToast();
+            UpdateCraftQueueVisuals(anyMenu);
+            UpdateCrosshairAndToast(anyMenu);
             if (_basketModeText != null)
             {
                 bool showMode = _player.ActiveItem == ItemType.ClayBasket || _player.ActiveItem == ItemType.PlasterMix;
-                _basketModeText.gameObject.SetActive(showMode && !invOpen);
+                _basketModeText.gameObject.SetActive(showMode && !anyMenu);
                 if (showMode)
                 {
                     string modeName = _player.BasketMode == ClayBasketMode.AddClay ? "ЛЕПКА СТЕН" : "ОБМАЗКА ЯМЫ";
@@ -252,12 +413,45 @@ namespace IndusBuilder.UI
             if (_thirstFill != null) _thirstFill.fillAmount = Mathf.Clamp01(_inventory.Thirst / 100f);
             if (_thirstVal != null) _thirstVal.text = Mathf.RoundToInt(_inventory.Thirst).ToString();
         }
-        private void UpdateCrosshairAndToast()
+        private void UpdateCraftQueueVisuals(bool anyMenu)
         {
-            bool invOpen = _player != null && _player.IsPaused;
+            if (_inventory == null) return;
+            bool hasQueue = _inventory.CraftQueue.Count > 0;
+            if (_miniCraftPanel != null) _miniCraftPanel.SetActive(hasQueue && !anyMenu);
+            if (_craftQueuePanel != null) _craftQueuePanel.SetActive(hasQueue);
+            if (!hasQueue) return;
+            var cur = _inventory.CraftQueue[0];
+            if (cur.RecipeIndex < 0 || cur.RecipeIndex >= ItemRegistry.Recipes.Length) return;
+            var r = ItemRegistry.Recipes[cur.RecipeIndex];
+            float progress = cur.TotalTime > 0.01f ? Mathf.Clamp01(1f - cur.RemainingTime / cur.TotalTime) : 1f;
+            Sprite sp = ItemRegistry.GetIcon(r.OutputItem);
+            if (_miniCraftPanel != null && !anyMenu)
+            {
+                if (_miniCraftIcon != null)
+                {
+                    _miniCraftIcon.sprite = sp;
+                    _miniCraftIcon.enabled = sp != null;
+                }
+                if (_miniCraftFill != null) _miniCraftFill.fillAmount = progress;
+                if (_miniCraftText != null) _miniCraftText.text = $"{r.Title}  {cur.RemainingTime:F1}с  (в очереди: {_inventory.CraftQueue.Count})";
+            }
+            if (_craftQueuePanel != null)
+            {
+                if (_craftQueueIcon != null)
+                {
+                    _craftQueueIcon.sprite = sp;
+                    _craftQueueIcon.enabled = sp != null;
+                }
+                if (_craftQueueTitle != null) _craftQueueTitle.text = $"{r.Title} (в очереди: {_inventory.CraftQueue.Count})";
+                if (_craftQueueFill != null) _craftQueueFill.fillAmount = progress;
+                if (_craftQueueTime != null) _craftQueueTime.text = $"{cur.RemainingTime:F1} сек";
+            }
+        }
+        private void UpdateCrosshairAndToast(bool anyMenu)
+        {
             if (_crosshairDot != null)
             {
-                _crosshairDot.gameObject.SetActive(!invOpen);
+                _crosshairDot.gameObject.SetActive(!anyMenu);
                 _crosshairDot.color = _player.HoverTone switch
                 {
                     CrosshairTone.Allowed => new Color(0.55f, 0.85f, 0.50f, 0.95f),
@@ -268,7 +462,7 @@ namespace IndusBuilder.UI
             }
             if (_hoverLabelText != null)
             {
-                _hoverLabelText.gameObject.SetActive(!invOpen && !string.IsNullOrEmpty(_player.HoverLabel));
+                _hoverLabelText.gameObject.SetActive(!anyMenu && !string.IsNullOrEmpty(_player.HoverLabel));
                 _hoverLabelText.text = _player.HoverLabel;
                 _hoverLabelText.color = _player.HoverTone switch
                 {
@@ -281,7 +475,7 @@ namespace IndusBuilder.UI
             if (_toastPanel != null && _tutorial != null)
             {
                 string toast = _tutorial.ActiveToast;
-                bool show = !string.IsNullOrEmpty(toast) && !invOpen;
+                bool show = !string.IsNullOrEmpty(toast) && !anyMenu;
                 _toastPanel.SetActive(show);
                 if (show)
                 {
@@ -332,7 +526,8 @@ namespace IndusBuilder.UI
                 _charStatsText.text = $"Глина: {_inventory.GetCount(ItemType.RawClay)}   Песок: {_inventory.GetCount(ItemType.Sand)}   Сид: {VoxelWorldManager.ActiveWorldSeed}";
             }
             RefreshInspector();
-            RefreshCraftList();
+            RefreshCraftingMenu();
+            UpdateCraftQueueVisuals(_player != null && _player.IsPaused);
         }
         private ItemSlotData GetSlot(int container, int idx)
         {
@@ -376,24 +571,116 @@ namespace IndusBuilder.UI
             if (_splitBtn != null) _splitBtn.gameObject.SetActive(_selectedContainer != 2 && slot.Count > 1);
             if (_dropBtn != null) _dropBtn.gameObject.SetActive(true);
         }
-        private void RefreshCraftList()
+        public void SelectCategory(int catIndex)
         {
-            if (_craftButtons == null || _craftLabels == null || _inventory == null) return;
-            for (int i = 0; i < _craftButtons.Length && i < ItemRegistry.Recipes.Length; i++)
+            _selectedCategory = Mathf.Clamp(catIndex, 0, CategoryFilter.Length - 1);
+            string filter = CategoryFilter[_selectedCategory];
+            if (!string.IsNullOrEmpty(filter) && _selectedRecipeIdx >= 0 && _selectedRecipeIdx < ItemRegistry.Recipes.Length)
             {
-                var r = ItemRegistry.Recipes[i];
-                var d1 = ItemRegistry.Get(r.Req1);
-                var d2 = ItemRegistry.Get(r.Req2);
-                bool ok1 = r.Req1 == ItemType.None || _inventory.GetCount(r.Req1) >= r.Req1Count;
-                bool ok2 = r.Req2 == ItemType.None || _inventory.GetCount(r.Req2) >= r.Req2Count;
-                string req = d1 != null ? $"{d1.DisplayName} x{r.Req1Count}" : string.Empty;
-                if (d2 != null) req += $" + {d2.DisplayName} x{r.Req2Count}";
-                if (_craftLabels[i] != null)
+                if (ItemRegistry.Recipes[_selectedRecipeIdx].Category != filter)
                 {
-                    _craftLabels[i].text = $"{r.Title} (x{r.OutputCount})\n<size=12>{req}</size>";
-                    _craftLabels[i].color = ok1 && ok2 ? new Color(0.92f, 0.93f, 0.90f, 1f) : new Color(0.56f, 0.58f, 0.59f, 1f);
+                    for (int i = 0; i < ItemRegistry.Recipes.Length; i++)
+                    {
+                        if (ItemRegistry.Recipes[i].Category == filter)
+                        {
+                            _selectedRecipeIdx = i;
+                            break;
+                        }
+                    }
                 }
-                if (_craftButtons[i] != null) _craftButtons[i].interactable = ok1 && ok2;
+            }
+            _craftAmount = 1;
+            RefreshCraftingMenu();
+        }
+        public void SelectRecipe(int recipeIndex)
+        {
+            if (recipeIndex < 0 || recipeIndex >= ItemRegistry.Recipes.Length) return;
+            _selectedRecipeIdx = recipeIndex;
+            _craftAmount = 1;
+            RefreshCraftingMenu();
+        }
+        private void RefreshCraftingMenu()
+        {
+            if (_inventory == null) return;
+            if (_craftCatBgs != null)
+            {
+                for (int i = 0; i < _craftCatBgs.Length; i++)
+                {
+                    if (_craftCatBgs[i] != null)
+                    {
+                        _craftCatBgs[i].color = i == _selectedCategory
+                            ? new Color(0.55f, 0.36f, 0.16f, 1f)
+                            : new Color(0.20f, 0.22f, 0.24f, 1f);
+                    }
+                }
+            }
+            string filter = CategoryFilter[Mathf.Clamp(_selectedCategory, 0, CategoryFilter.Length - 1)];
+            if (_craftRecipeButtons != null)
+            {
+                for (int i = 0; i < _craftRecipeButtons.Length && i < ItemRegistry.Recipes.Length; i++)
+                {
+                    var r = ItemRegistry.Recipes[i];
+                    bool visible = string.IsNullOrEmpty(filter) || r.Category == filter;
+                    if (_craftRecipeButtons[i] != null) _craftRecipeButtons[i].gameObject.SetActive(visible);
+                    if (!visible) continue;
+                    bool canCraft = _inventory.CanCraft(i, 1);
+                    bool selected = i == _selectedRecipeIdx;
+                    if (_craftRecipeBgs != null && i < _craftRecipeBgs.Length && _craftRecipeBgs[i] != null)
+                    {
+                        _craftRecipeBgs[i].color = selected
+                            ? new Color(0.40f, 0.28f, 0.14f, 1f)
+                            : new Color(0.18f, 0.20f, 0.22f, 1f);
+                    }
+                    if (_craftRecipeIcons != null && i < _craftRecipeIcons.Length && _craftRecipeIcons[i] != null)
+                    {
+                        Sprite rsp = ItemRegistry.GetIcon(r.OutputItem);
+                        _craftRecipeIcons[i].sprite = rsp;
+                        _craftRecipeIcons[i].enabled = rsp != null;
+                    }
+                    if (_craftRecipeLabels != null && i < _craftRecipeLabels.Length && _craftRecipeLabels[i] != null)
+                    {
+                        _craftRecipeLabels[i].text = $"{r.Title} (x{r.OutputCount})\n<size=11.5>{r.CraftTime:F1} сек • {r.Category}</size>";
+                        _craftRecipeLabels[i].color = canCraft ? new Color(0.93f, 0.94f, 0.91f, 1f) : new Color(0.60f, 0.62f, 0.64f, 1f);
+                    }
+                }
+            }
+            if (_selectedRecipeIdx < 0 || _selectedRecipeIdx >= ItemRegistry.Recipes.Length) return;
+            var selR = ItemRegistry.Recipes[_selectedRecipeIdx];
+            var outDef = ItemRegistry.Get(selR.OutputItem);
+            if (_craftPreviewIcon != null)
+            {
+                Sprite sp = ItemRegistry.GetIcon(selR.OutputItem);
+                _craftPreviewIcon.sprite = sp;
+                _craftPreviewIcon.enabled = sp != null;
+            }
+            if (_craftPreviewTitle != null) _craftPreviewTitle.text = $"{selR.Title} (x{selR.OutputCount * _craftAmount})";
+            if (_craftPreviewMeta != null) _craftPreviewMeta.text = $"{selR.Category}   •   Время крафта: {selR.CraftTime * _craftAmount:F1} сек";
+            if (_craftPreviewDesc != null) _craftPreviewDesc.text = outDef != null ? outDef.Description : string.Empty;
+            UpdateCostRow(_craftCost1Row, _craftCost1Icon, _craftCost1Name, _craftCost1Count, selR.Req1, selR.Req1Count * _craftAmount);
+            UpdateCostRow(_craftCost2Row, _craftCost2Icon, _craftCost2Name, _craftCost2Count, selR.Req2, selR.Req2Count * _craftAmount);
+            if (_craftAmountText != null) _craftAmountText.text = _craftAmount.ToString();
+            bool enough = _inventory.CanCraft(_selectedRecipeIdx, _craftAmount);
+            if (_craftStartBtn != null) _craftStartBtn.interactable = enough;
+            if (_craftStartBtnText != null) _craftStartBtnText.text = enough ? $"СКРАФТИТЬ ({selR.CraftTime * _craftAmount:F1}с)" : "НЕДОСТАТОЧНО РЕСУРСОВ";
+        }
+        private void UpdateCostRow(GameObject row, Image icon, TextMeshProUGUI nameTxt, TextMeshProUGUI countTxt, ItemType item, int needed)
+        {
+            bool show = item != ItemType.None && needed > 0;
+            if (row != null) row.SetActive(show);
+            if (!show) return;
+            var def = ItemRegistry.Get(item);
+            int have = _inventory != null ? _inventory.GetCount(item) : 0;
+            if (icon != null)
+            {
+                Sprite sp = ItemRegistry.GetIcon(item);
+                icon.sprite = sp;
+                icon.enabled = sp != null;
+            }
+            if (nameTxt != null) nameTxt.text = def != null ? def.DisplayName : item.ToString();
+            if (countTxt != null)
+            {
+                countTxt.text = $"{have} / {needed}";
+                countTxt.color = have >= needed ? new Color(0.55f, 0.88f, 0.52f, 1f) : new Color(0.92f, 0.42f, 0.36f, 1f);
             }
         }
         public void HandleSlotSelect(int container, int idx)
@@ -449,7 +736,7 @@ namespace IndusBuilder.UI
                 if (!RectTransformUtility.RectangleContainsScreenPoint(_inventoryWindowRect, eventData.position, eventData.pressEventCamera))
                 {
                     Vector3 dropPos = _player.HandAnchor != null ? _player.HandAnchor.position + _player.HandAnchor.forward * 0.65f : Vector3.up * 1.5f;
-                    Vector3 impulse = (_player.HandAnchor != null ? _player.HandAnchor.forward * 2.2f : Vector3.forward * 2f) + Vector3.up * 1.2f;
+                    Vector3 impulse = (_player.HandAnchor != null ? _player.HandAnchor.forward * 2.0f : Vector3.forward * 2f) + Vector3.up * 1.0f;
                     _inventory.DropSlot(_dragContainer, _dragIdx, dropPos, impulse);
                 }
             }
@@ -488,14 +775,49 @@ namespace IndusBuilder.UI
         {
             if (_inventory == null || _selectedContainer < 0 || _player == null) return;
             Vector3 dropPos = _player.HandAnchor != null ? _player.HandAnchor.position + _player.HandAnchor.forward * 0.65f : Vector3.up * 1.2f;
-            Vector3 impulse = (_player.HandAnchor != null ? _player.HandAnchor.forward * 2.2f : Vector3.forward * 2f) + Vector3.up * 1.2f;
+            Vector3 impulse = (_player.HandAnchor != null ? _player.HandAnchor.forward * 2.0f : Vector3.forward * 2f) + Vector3.up * 1.0f;
             _inventory.DropSlot(_selectedContainer, _selectedIdx, dropPos, impulse);
             RefreshAll();
         }
-        public void OnCraftClicked(int recipeIdx)
+        public void OnCraftMinusClicked()
         {
-            if (_inventory != null) _inventory.CraftRecipe(recipeIdx);
+            _craftAmount = Mathf.Max(1, _craftAmount - 1);
+            RefreshCraftingMenu();
+        }
+        public void OnCraftPlusClicked()
+        {
+            _craftAmount = Mathf.Min(99, _craftAmount + 1);
+            RefreshCraftingMenu();
+        }
+        public void OnCraftMaxClicked()
+        {
+            if (_inventory == null) return;
+            int mx = _inventory.GetMaxCraftable(_selectedRecipeIdx);
+            _craftAmount = Mathf.Max(1, mx);
+            RefreshCraftingMenu();
+        }
+        public void OnCraftStartClicked()
+        {
+            if (_inventory == null) return;
+            if (_inventory.EnqueueCraft(_selectedRecipeIdx, _craftAmount))
+            {
+                _craftAmount = 1;
+            }
             RefreshAll();
+        }
+        public void OnCraftCancelClicked()
+        {
+            if (_inventory == null || _inventory.CraftQueue.Count == 0) return;
+            _inventory.CancelCraftAt(0);
+            RefreshAll();
+        }
+        public void OnOpenCraftMenuClicked()
+        {
+            if (_player != null) _player.SetMenuMode(UiMenuMode.Crafting);
+        }
+        public void OnOpenInventoryMenuClicked()
+        {
+            if (_player != null) _player.SetMenuMode(UiMenuMode.Inventory);
         }
         public void OnApplySeedClicked()
         {
@@ -526,7 +848,7 @@ namespace IndusBuilder.UI
         }
         public void OnResumeClicked()
         {
-            if (_player != null) _player.SetPaused(false);
+            if (_player != null) _player.SetMenuMode(UiMenuMode.None);
         }
         public void OnReturnToCampClicked()
         {

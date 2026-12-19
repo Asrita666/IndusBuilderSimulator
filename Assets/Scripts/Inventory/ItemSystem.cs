@@ -72,6 +72,8 @@ namespace IndusBuilder.Inventory
     public sealed class CraftRecipe
     {
         public string Title;
+        public string Category;
+        public float CraftTime;
         public ItemType OutputItem;
         public int OutputCount;
         public ItemType Req1;
@@ -86,19 +88,19 @@ namespace IndusBuilder.Inventory
         private static readonly Dictionary<ItemType, GameObject> Prefabs = new Dictionary<ItemType, GameObject>();
         public static readonly CraftRecipe[] Recipes =
         {
-            new CraftRecipe { Title = "Палка-копалка", OutputItem = ItemType.DiggingStick, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 1 },
-            new CraftRecipe { Title = "Каменный топор", OutputItem = ItemType.StoneAxe, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.Stone, Req2Count = 2 },
-            new CraftRecipe { Title = "Бамбуковая лопата", OutputItem = ItemType.BambooShovel, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 2 },
-            new CraftRecipe { Title = "Корзина строителя", OutputItem = ItemType.ClayBasket, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 3, Req2 = ItemType.BambooWood, Req2Count = 1 },
-            new CraftRecipe { Title = "Глиняный кувшин", OutputItem = ItemType.ClayJug, OutputCount = 1, Req1 = ItemType.RawClay, Req1Count = 3, Req2 = ItemType.None, Req2Count = 0 },
-            new CraftRecipe { Title = "Глиняный раствор", OutputItem = ItemType.PlasterMix, OutputCount = 4, Req1 = ItemType.RawClay, Req1Count = 2, Req2 = ItemType.Sand, Req2Count = 1 },
-            new CraftRecipe { Title = "Бамбуковый жёлоб", OutputItem = ItemType.BambooTrough, OutputCount = 2, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 1 },
-            new CraftRecipe { Title = "Факел из смолы", OutputItem = ItemType.ResinTorch, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 2 },
-            new CraftRecipe { Title = "Шляпа из листьев", OutputItem = ItemType.ClothLeafHat, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 3, Req2 = ItemType.None, Req2Count = 0 },
-            new CraftRecipe { Title = "Жилет из волокон", OutputItem = ItemType.ClothFiberVest, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 4, Req2 = ItemType.BambooWood, Req2Count = 1 },
-            new CraftRecipe { Title = "Тканевые бриджи", OutputItem = ItemType.ClothWraps, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 4, Req2 = ItemType.None, Req2Count = 0 },
-            new CraftRecipe { Title = "Плетёные сандалии", OutputItem = ItemType.ClothSandals, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 2, Req2 = ItemType.None, Req2Count = 0 },
-            new CraftRecipe { Title = "Бамбуковый рюкзак", OutputItem = ItemType.ClothBambooPack, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 3 }
+            new CraftRecipe { Title = "Палка-копалка", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.DiggingStick, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 1 },
+            new CraftRecipe { Title = "Каменный топор", Category = "Инструменты", CraftTime = 3.5f, OutputItem = ItemType.StoneAxe, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.Stone, Req2Count = 2 },
+            new CraftRecipe { Title = "Бамбуковая лопата", Category = "Инструменты", CraftTime = 3.0f, OutputItem = ItemType.BambooShovel, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 2 },
+            new CraftRecipe { Title = "Корзина строителя", Category = "Инструменты", CraftTime = 3.0f, OutputItem = ItemType.ClayBasket, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 3, Req2 = ItemType.BambooWood, Req2Count = 1 },
+            new CraftRecipe { Title = "Глиняный кувшин", Category = "Инструменты", CraftTime = 2.5f, OutputItem = ItemType.ClayJug, OutputCount = 1, Req1 = ItemType.RawClay, Req1Count = 3, Req2 = ItemType.None, Req2Count = 0 },
+            new CraftRecipe { Title = "Факел из смолы", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.ResinTorch, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 2 },
+            new CraftRecipe { Title = "Глиняный раствор", Category = "Стройка", CraftTime = 1.5f, OutputItem = ItemType.PlasterMix, OutputCount = 4, Req1 = ItemType.RawClay, Req1Count = 2, Req2 = ItemType.Sand, Req2Count = 1 },
+            new CraftRecipe { Title = "Бамбуковый жёлоб", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.BambooTrough, OutputCount = 2, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 1 },
+            new CraftRecipe { Title = "Шляпа из листьев", Category = "Одежда", CraftTime = 2.5f, OutputItem = ItemType.ClothLeafHat, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 3, Req2 = ItemType.None, Req2Count = 0 },
+            new CraftRecipe { Title = "Жилет из волокон", Category = "Одежда", CraftTime = 4.0f, OutputItem = ItemType.ClothFiberVest, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 4, Req2 = ItemType.BambooWood, Req2Count = 1 },
+            new CraftRecipe { Title = "Тканевые бриджи", Category = "Одежда", CraftTime = 3.5f, OutputItem = ItemType.ClothWraps, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 4, Req2 = ItemType.None, Req2Count = 0 },
+            new CraftRecipe { Title = "Плетёные сандалии", Category = "Одежда", CraftTime = 2.0f, OutputItem = ItemType.ClothSandals, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 2, Req2 = ItemType.None, Req2Count = 0 },
+            new CraftRecipe { Title = "Бамбуковый рюкзак", Category = "Одежда", CraftTime = 4.5f, OutputItem = ItemType.ClothBambooPack, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 3 }
         };
         static ItemRegistry()
         {
