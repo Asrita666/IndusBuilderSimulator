@@ -18,6 +18,8 @@ namespace IndusBuilder.Building
         [SerializeField] private GameObject _clayStairsPrefab;
         [SerializeField] private GameObject _clayPillarPrefab;
         [SerializeField] private GameObject _clayArchPrefab;
+        [SerializeField] private GameObject _stickFrameWallPrefab;
+        [SerializeField] private GameObject _stickFrameRoofPrefab;
         [SerializeField] private Material _rawClayMat;
         [SerializeField] private Material _plasteredClayMat;
         [SerializeField] private Material _firedClayMat;
@@ -51,6 +53,11 @@ namespace IndusBuilder.Building
             _rawClayMat = rawClay;
             _plasteredClayMat = plastered;
             _firedClayMat = fired;
+        }
+        public void ConfigureFrames(GameObject wallFrame, GameObject roofFrame)
+        {
+            _stickFrameWallPrefab = wallFrame;
+            _stickFrameRoofPrefab = roofFrame;
         }
         private void EnsureGhostMaterials()
         {
@@ -157,9 +164,9 @@ namespace IndusBuilder.Building
                 if (player.DigMode == ShovelDigMode.FlatCut)
                 {
                     if (_digSphereGhost != null) _digSphereGhost.SetActive(false);
-                    Vector3 half = isShovel ? new Vector3(0.76f, 0.50f, 0.76f) : new Vector3(0.48f, 0.34f, 0.48f);
+                    Vector3 half = isShovel ? new Vector3(0.46f, 0.28f, 0.46f) : new Vector3(0.30f, 0.20f, 0.30f);
                     float yaw = GetDigYaw(aimDir);
-                    _digBoxGhost.transform.position = digHit.point - Vector3.up * (half.y * 0.62f);
+                    _digBoxGhost.transform.position = digHit.point - Vector3.up * 0.18f;
                     _digBoxGhost.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                     _digBoxGhost.transform.localScale = half * 2f;
                     _digBoxGhost.GetComponent<Renderer>().sharedMaterial = mat;
@@ -168,8 +175,8 @@ namespace IndusBuilder.Building
                 else
                 {
                     if (_digBoxGhost != null) _digBoxGhost.SetActive(false);
-                    float r = isShovel ? 0.86f : 0.58f;
-                    _digSphereGhost.transform.position = digHit.point - digHit.normal * (isShovel ? 0.28f : 0.18f);
+                    float r = isShovel ? 0.52f : 0.36f;
+                    _digSphereGhost.transform.position = digHit.point - digHit.normal * (isShovel ? 0.16f : 0.11f);
                     _digSphereGhost.transform.localScale = Vector3.one * (r * 2f);
                     _digSphereGhost.GetComponent<Renderer>().sharedMaterial = mat;
                     _digSphereGhost.SetActive(true);
@@ -190,36 +197,36 @@ namespace IndusBuilder.Building
             }
             Vector3 size = GetPieceSize(item);
             var targetPiece = hit.collider.GetComponentInParent<ClayBuildPiece>();
-            if (targetPiece != null && !ItemRegistry.IsMoldItem(item))
+            var targetFrame = hit.collider.GetComponentInParent<StickFramePiece>();
+            Transform snapTarget = targetPiece != null ? targetPiece.transform : (targetFrame != null ? targetFrame.transform : null);
+            Vector3 snapSize = targetPiece != null ? targetPiece.BoundsSize : (targetFrame != null ? targetFrame.BoundsSize : Vector3.zero);
+            if (snapTarget != null && !ItemRegistry.IsMoldItem(item))
             {
-                Vector3 localN = targetPiece.transform.InverseTransformDirection(hit.normal);
+                Vector3 localN = snapTarget.InverseTransformDirection(hit.normal);
                 Vector3 axisDir;
                 float tExt;
                 float pExt;
                 if (Mathf.Abs(localN.y) >= Mathf.Abs(localN.x) && Mathf.Abs(localN.y) >= Mathf.Abs(localN.z))
                 {
-                    axisDir = localN.y >= 0f ? targetPiece.transform.up : -targetPiece.transform.up;
-                    tExt = targetPiece.BoundsSize.y;
-                    pExt = size.y;
-                    float yOff = localN.y >= 0f ? tExt : -pExt;
-                    _ghostPos = targetPiece.transform.position + targetPiece.transform.up * yOff;
+                    float yOff = localN.y >= 0f ? snapSize.y : -size.y;
+                    _ghostPos = snapTarget.position + snapTarget.up * yOff;
                 }
                 else if (Mathf.Abs(localN.x) >= Mathf.Abs(localN.z))
                 {
-                    axisDir = localN.x >= 0f ? targetPiece.transform.right : -targetPiece.transform.right;
-                    tExt = targetPiece.BoundsSize.x * 0.5f;
+                    axisDir = localN.x >= 0f ? snapTarget.right : -snapTarget.right;
+                    tExt = snapSize.x * 0.5f;
                     pExt = size.x * 0.5f;
-                    _ghostPos = targetPiece.transform.position + axisDir * (tExt + pExt);
+                    _ghostPos = snapTarget.position + axisDir * (tExt + pExt);
                 }
                 else
                 {
-                    axisDir = localN.z >= 0f ? targetPiece.transform.forward : -targetPiece.transform.forward;
-                    tExt = targetPiece.BoundsSize.z * 0.5f;
+                    axisDir = localN.z >= 0f ? snapTarget.forward : -snapTarget.forward;
+                    tExt = snapSize.z * 0.5f;
                     pExt = size.z * 0.5f;
-                    _ghostPos = targetPiece.transform.position + axisDir * (tExt + pExt);
+                    _ghostPos = snapTarget.position + axisDir * (tExt + pExt);
                 }
                 float snapRotY = Mathf.Round(_yawOffset / 90f) * 90f;
-                _ghostRot = targetPiece.transform.rotation * Quaternion.Euler(0f, snapRotY, 0f);
+                _ghostRot = snapTarget.rotation * Quaternion.Euler(0f, snapRotY, 0f);
                 _hasValidPlacement = true;
             }
             else
@@ -266,10 +273,16 @@ namespace IndusBuilder.Building
                 var station = go.AddComponent<ClayMoldStation>();
                 station.Configure(item == ItemType.ClayMoldBrick ? MoldKind.BrickMold : MoldKind.BlockMold);
             }
+            else if (ItemRegistry.IsStickFrameItem(item))
+            {
+                var frame = go.AddComponent<StickFramePiece>();
+                frame.Configure(item == ItemType.StickFrameWall ? StickFrameKind.Wall : StickFrameKind.Roof, size, _rawClayMat);
+            }
             else
             {
                 var piece = go.AddComponent<ClayBuildPiece>();
                 piece.Configure(ItemToBuildKind(item), size, _rawClayMat);
+                piece.RecalculateStability(true);
             }
             return go;
         }
@@ -345,6 +358,8 @@ namespace IndusBuilder.Building
                 ItemType.ClayStairs => _clayStairsPrefab,
                 ItemType.ClayPillar => _clayPillarPrefab,
                 ItemType.ClayArch => _clayArchPrefab,
+                ItemType.StickFrameWall => _stickFrameWallPrefab,
+                ItemType.StickFrameRoof => _stickFrameRoofPrefab,
                 _ => null
             };
         }
@@ -373,6 +388,8 @@ namespace IndusBuilder.Building
                 ItemType.ClayStairs => new Vector3(1.00f, 0.65f, 1.00f),
                 ItemType.ClayPillar => new Vector3(0.38f, 1.30f, 0.38f),
                 ItemType.ClayArch => new Vector3(1.00f, 1.30f, 0.34f),
+                ItemType.StickFrameWall => new Vector3(1.00f, 1.30f, 0.24f),
+                ItemType.StickFrameRoof => new Vector3(1.00f, 0.22f, 1.00f),
                 _ => new Vector3(1.00f, 0.65f, 0.34f)
             };
         }

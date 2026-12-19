@@ -680,6 +680,20 @@ namespace IndusBuilder.VoxelWorld
             }
             return baseH;
         }
+        public bool HasClaySupport(Vector3 worldPos)
+        {
+            if (SampleDensity(worldPos - Vector3.up * 0.45f) > 0f || SampleDensity(worldPos - Vector3.up * 0.72f) > 0f)
+            {
+                return true;
+            }
+            var near = Physics.OverlapSphere(worldPos, 1.25f);
+            for (int i = 0; i < near.Length; i++)
+            {
+                if (near[i].GetComponentInParent<IndusBuilder.Building.StickFramePiece>() != null) return true;
+                if (near[i].GetComponentInParent<IndusBuilder.Building.ClayBuildPiece>() != null) return true;
+            }
+            return false;
+        }
         private bool TryWorldToVoxel(Vector3 worldPos, out Vector3Int coord, out int lx, out int ly, out int lz)
         {
             float inv = 1f / VoxelChunk.VoxelSize;

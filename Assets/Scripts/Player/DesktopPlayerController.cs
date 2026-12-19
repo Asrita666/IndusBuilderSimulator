@@ -263,11 +263,12 @@ namespace IndusBuilder.Player
                 int next = (_rig.Inventory.SelectedHotbarIndex + dir + 6) % 6;
                 _rig.SelectHotbarSlot(next);
             }
+            bool isClayItem = _rig.ActiveItem == ItemType.RawClay || _rig.ActiveItem == ItemType.PlasterMix;
             if (mouse.rightButton.wasPressedThisFrame)
             {
                 if (_rig.ActiveItem == ItemType.BambooShovel || _rig.ActiveItem == ItemType.DiggingStick) _rig.ToggleShovelMode();
+                else if (isClayItem) _tools.RequestClayPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (_rig.ActiveItem == ItemType.ClayBucket) _tools.DumpMergedClump(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
-                else _rig.ToggleBasketMode();
             }
             if (kb.rKey.wasPressedThisFrame)
             {
@@ -283,6 +284,13 @@ namespace IndusBuilder.Player
                 if (mouse.leftButton.wasPressedThisFrame)
                 {
                     _tools.ExecutePrimary(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+                }
+            }
+            else if (isClayItem)
+            {
+                if (mouse.leftButton.isPressed)
+                {
+                    _tools.RequestClaySmear(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 }
             }
             else if (mouse.leftButton.isPressed)
@@ -353,6 +361,14 @@ namespace IndusBuilder.Player
                 {
                     _rig.HoverLabel = mold.GetPromptText();
                     _rig.HoverTone = mold.State == MoldState.Ready ? CrosshairTone.Allowed : CrosshairTone.Interact;
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
+                var frame = hit.collider.GetComponentInParent<StickFramePiece>();
+                if (frame != null)
+                {
+                    _rig.HoverLabel = frame.GetPromptText();
+                    _rig.HoverTone = CrosshairTone.Interact;
                     _rig.ContextHint = _rig.HoverLabel;
                     return;
                 }

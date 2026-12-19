@@ -387,7 +387,12 @@ namespace IndusBuilder.World
             }
             _currentHealth -= Mathf.Max(1f, dmg);
             _wobbleAxis = Vector3.Cross(Vector3.up, flatDir).normalized;
-            _wobbleTimer = 1f;
+            _wobbleTimer = _resourceKind == TreeResourceKind.BambooClump ? 1.35f : 1f;
+            if (_resourceKind == TreeResourceKind.BambooClump && _currentHealth > 0f)
+            {
+                WorldPickupItem.SpawnDrop(ItemType.BambooWood, 1, hitPoint + Vector3.up * 0.25f - flatDir * 0.35f, -flatDir * 0.9f + Vector3.up * 1.4f);
+                _baseRotation = Quaternion.AngleAxis(10f, _wobbleAxis) * _baseRotation;
+            }
             UpdateChopNotch(hitPoint, flatDir);
             if (_currentHealth <= 0f)
             {

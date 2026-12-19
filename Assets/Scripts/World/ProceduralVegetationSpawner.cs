@@ -93,7 +93,7 @@ namespace IndusBuilder.World
             var treeAnchors = new List<Vector2>();
             SpawnGroup(rng, placed, treeAnchors, _palmPrefab, _palmCount, 5.2f, 0.45f, 0.90f, 1.32f, true, "Пальма", 125f, 3, 0, false);
             SpawnGroup(rng, placed, treeAnchors, _jungleTreePrefab, _jungleTreeCount, 6.2f, 0.50f, 0.88f, 1.28f, true, "Тропическое дерево", 160f, 4, 1, false);
-            SpawnGroup(rng, placed, treeAnchors, _bambooPrefab, _bambooCount, 3.8f, 0.30f, 0.88f, 1.28f, true, "Бамбук", 65f, 4, 2, false);
+            SpawnGroup(rng, placed, treeAnchors, _bambooPrefab, _bambooCount, 3.8f, 0.30f, 0.88f, 1.28f, true, "Бамбук", 55f, 4, 2, false);
             SpawnGroup(rng, placed, treeAnchors, _rockPrefab, _rockCount, 4.4f, 0.36f, 0.85f, 1.65f, false, string.Empty, 90f, 0, 3, false);
             SpawnGroup(rng, placed, treeAnchors, _bushLargePrefab, _bushLargeCount, 2.2f, 0.14f, 0.86f, 1.28f, false, string.Empty, 55f, 0, 0, true);
             SpawnGroup(rng, placed, treeAnchors, _bushPrefab, _bushCount, 1.45f, 0.12f, 0.84f, 1.32f, false, string.Empty, 40f, 0, 0, true);
@@ -201,10 +201,9 @@ namespace IndusBuilder.World
                     {
                         var col = go.GetComponent<CapsuleCollider>();
                         if (col == null) col = go.AddComponent<CapsuleCollider>();
-                        col.center = new Vector3(0f, 2.8f, 0f);
-                        col.radius = 0.52f;
-                        col.height = 5.8f;
-                        AttachTrunkMeshCollider(go, "BambooStalks");
+                        col.center = new Vector3(0f, 2.6f, 0f);
+                        col.radius = 0.36f;
+                        col.height = 5.2f;
                     }
                     else
                     {

@@ -15,7 +15,8 @@ namespace IndusBuilder.Player
         ScoopWater = 6,
         Pickup = 7,
         RockMine = 8,
-        BareHandGather = 9
+        BareHandGather = 9,
+        SmearClay = 10
     }
     public class FirstPersonHandAnimator : MonoBehaviour
     {
@@ -62,12 +63,16 @@ namespace IndusBuilder.Player
         public void SetHeldTool(bool hasTool)
         {
             _hasHeldTool = hasTool;
-            if (!hasTool && _activeAction == HandActionType.None)
+            if (!hasTool)
             {
-                _rightVis = 0f;
-                _leftVis = 0f;
-                if (_armR != null) _armR.gameObject.SetActive(false);
-                if (_armL != null) _armL.gameObject.SetActive(false);
+                if (_activeAction == HandActionType.Equip) _activeAction = HandActionType.None;
+                if (_activeAction == HandActionType.None)
+                {
+                    _rightVis = 0f;
+                    _leftVis = 0f;
+                    if (_armR != null) _armR.gameObject.SetActive(false);
+                    if (_armL != null) _armL.gameObject.SetActive(false);
+                }
             }
         }
         public void Configure(GameObject armsPrefab, PlayerInventory inventory)
@@ -92,9 +97,16 @@ namespace IndusBuilder.Player
             var existing = transform.Find("FPArmsRig");
             if (existing != null)
             {
-                _armsRoot = existing;
-                BindHierarchy();
-                return;
+                if (Application.isPlaying && _armsPrefab != null)
+                {
+                    Destroy(existing.gameObject);
+                }
+                else
+                {
+                    _armsRoot = existing;
+                    BindHierarchy();
+                    return;
+                }
             }
             if (_armsPrefab == null) return;
             var go = Instantiate(_armsPrefab, transform);
@@ -139,8 +151,8 @@ namespace IndusBuilder.Player
             {
                 _basePosR = _armR.localPosition + new Vector3(0f, 0.11f, 0.03f);
                 _baseRotR = _armR.localRotation;
-                _rightVis = _hasHeldTool ? 1f : 0f;
-                _armR.gameObject.SetActive(_hasHeldTool);
+                _rightVis = 0f;
+                _armR.gameObject.SetActive(false);
             }
         }
         private void SyncSleeves()
@@ -169,7 +181,8 @@ namespace IndusBuilder.Player
                 case HandActionType.RockMine: _actionDuration = 0.72f; _impactNormTime = 0.46f; break;
                 case HandActionType.DigShovel: _actionDuration = 0.66f; _impactNormTime = 0.44f; break;
                 case HandActionType.DigStick: _actionDuration = 0.50f; _impactNormTime = 0.44f; break;
-                case HandActionType.SculptClay: _actionDuration = 0.52f; _impactNormTime = 0.48f; break;
+                case HandActionType.SculptClay: _actionDuration = 0.48f; _impactNormTime = 0.46f; break;
+                case HandActionType.SmearClay: _actionDuration = 0.46f; _impactNormTime = 0.45f; break;
                 case HandActionType.ScoopWater: _actionDuration = 0.60f; _impactNormTime = 0.48f; break;
                 case HandActionType.Pickup: _actionDuration = 0.34f; _impactNormTime = 0.46f; break;
                 case HandActionType.BareHandGather: _actionDuration = 0.44f; _impactNormTime = 0.46f; break;
@@ -189,9 +202,9 @@ namespace IndusBuilder.Player
             float dt = Time.deltaTime;
             float speedNorm = Mathf.Clamp01(horizSpeed / Mathf.Max(1f, maxSpeed));
             bool wantRight = _hasHeldTool || (_activeAction != HandActionType.None && _activeAction != HandActionType.Pickup);
-            bool wantLeft = _activeAction == HandActionType.Pickup || _activeAction == HandActionType.BareHandGather || _activeAction == HandActionType.SculptClay || _activeAction == HandActionType.DigShovel;
-            _rightVis = Mathf.MoveTowards(_rightVis, wantRight ? 1f : 0f, dt * (wantRight ? 7.5f : 6.0f));
-            _leftVis = Mathf.MoveTowards(_leftVis, wantLeft ? 1f : 0f, dt * (wantLeft ? 8.5f : 6.5f));
+            bool wantLeft = _activeAction == HandActionType.Pickup || _activeAction == HandActionType.BareHandGather || _activeAction == HandActionType.SculptClay || _activeAction == HandActionType.SmearClay || _activeAction == HandActionType.DigShovel;
+            _rightVis = Mathf.MoveTowards(_rightVis, wantRight ? 1f : 0f, dt * (wantRight ? 12.0f : 7.0f));
+            _leftVis = Mathf.MoveTowards(_leftVis, wantLeft ? 1f : 0f, dt * (wantLeft ? 12.0f : 7.5f));
             bool isSprintCarry = sprinting && grounded && speedNorm > 0.25f && _activeAction == HandActionType.None;
             _sprintBlend = Mathf.Lerp(_sprintBlend, isSprintCarry ? 1f : 0f, dt * 8f);
             _strafeTilt = Mathf.Lerp(_strafeTilt, -strafeInput * 3.5f, dt * 8f);
@@ -326,10 +339,17 @@ namespace IndusBuilder.Player
                     rL += strikeWeight * new Vector3(22f, 12f, 0f);
                     break;
                 case HandActionType.SculptClay:
-                    pR += windWeight * new Vector3(0.05f, 0.04f, 0.04f) + strikeWeight * new Vector3(-0.08f, -0.04f, 0.14f);
-                    rR += strikeWeight * new Vector3(18f, -18f, 0f);
-                    pL += windWeight * new Vector3(-0.05f, 0.04f, 0.04f) + strikeWeight * new Vector3(0.08f, -0.04f, 0.14f);
-                    rL += strikeWeight * new Vector3(18f, 18f, 0f);
+                    pR += windWeight * new Vector3(0.04f, 0.04f, 0.08f) + strikeWeight * new Vector3(-0.08f, -0.02f, 0.18f);
+                    rR += strikeWeight * new Vector3(22f, -18f, 0f);
+                    pL += windWeight * new Vector3(-0.04f, 0.04f, 0.08f) + strikeWeight * new Vector3(0.08f, -0.02f, 0.18f);
+                    rL += strikeWeight * new Vector3(22f, 18f, 0f);
+                    break;
+                case HandActionType.SmearClay:
+                    float sweep = Mathf.Sin(t * Mathf.PI * 2.0f) * 0.10f;
+                    pR += new Vector3(-0.08f + sweep, 0.02f - Mathf.Abs(sweep) * 0.35f, 0.22f);
+                    rR += new Vector3(28f, -12f + sweep * 140f, -10f);
+                    pL += new Vector3(0.08f + sweep * 0.9f, 0.02f - Mathf.Abs(sweep) * 0.35f, 0.22f);
+                    rL += new Vector3(28f, 12f + sweep * 140f, 10f);
                     break;
                 case HandActionType.ScoopWater:
                     pR += windWeight * new Vector3(0.0f, -0.14f, 0.14f) + strikeWeight * new Vector3(0.0f, 0.08f, 0.08f);

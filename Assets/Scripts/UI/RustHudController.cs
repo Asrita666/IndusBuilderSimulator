@@ -353,12 +353,17 @@ namespace IndusBuilder.UI
             UpdateCrosshairAndToast(anyMenu);
             if (_basketModeText != null)
             {
-                bool showMode = _player.ActiveItem == ItemType.ClayBasket || _player.ActiveItem == ItemType.PlasterMix;
-                _basketModeText.gameObject.SetActive(showMode && !anyMenu);
-                if (showMode)
+                bool showClay = _player.ActiveItem == ItemType.RawClay || _player.ActiveItem == ItemType.PlasterMix;
+                bool showDig = _player.ActiveItem == ItemType.BambooShovel || _player.ActiveItem == ItemType.DiggingStick;
+                _basketModeText.gameObject.SetActive((showClay || showDig) && !anyMenu);
+                if (showClay)
                 {
-                    string modeName = _player.BasketMode == ClayBasketMode.AddClay ? "ЛЕПКА СТЕН" : "ОБМАЗКА ЯМЫ";
-                    _basketModeText.text = $"Режим [ПКМ]: {modeName}";
+                    _basketModeText.text = "[ПКМ] Поставить глину  |  [ЛКМ] Размазать руками";
+                }
+                else if (showDig)
+                {
+                    string modeName = _player.DigMode == ShovelDigMode.FlatCut ? "РОВНЫЙ СРЕЗ" : "ПРИРОДНАЯ ЯМА";
+                    _basketModeText.text = $"Копание [ПКМ]: {modeName}";
                 }
             }
             if (_pickupFeedText != null)

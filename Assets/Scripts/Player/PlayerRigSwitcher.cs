@@ -28,9 +28,8 @@ namespace IndusBuilder.Player
         private PlayerToolType _activeTool = PlayerToolType.DiggingStick;
         private ClayBasketMode _basketMode = ClayBasketMode.AddClay;
         private ShovelDigMode _digMode = ShovelDigMode.NaturalPit;
-        private float _plasterBuffer = 4.0f;
         public PlayerToolType ActiveTool => _activeTool;
-        public ItemType ActiveItem => _inventory != null ? _inventory.ActiveHotbarSlot.Item : ItemType.DiggingStick;
+        public ItemType ActiveItem => _inventory != null ? _inventory.ActiveHotbarSlot.Item : ItemType.None;
         public ClayBasketMode BasketMode => _basketMode;
         public ShovelDigMode DigMode => _digMode;
         public int RawClayCount
@@ -46,15 +45,9 @@ namespace IndusBuilder.Player
         }
         public float PlasterClayAmount
         {
-            get => _inventory != null ? _plasterBuffer + _inventory.GetCount(ItemType.PlasterMix) : _plasterBuffer;
+            get => _inventory != null ? _inventory.GetCount(ItemType.PlasterMix) + _inventory.GetCount(ItemType.RawClay) : 0f;
             set
             {
-                _plasterBuffer = Mathf.Max(0f, value);
-                if (_inventory != null && _plasterBuffer < 0.2f && _inventory.GetCount(ItemType.PlasterMix) > 0)
-                {
-                    _inventory.RemoveItem(ItemType.PlasterMix, 1);
-                    _plasterBuffer += 1f;
-                }
             }
         }
         public float WaterInJug
@@ -120,6 +113,7 @@ namespace IndusBuilder.Player
                 _voxelWorld.ForceLoadAround(anchor.position);
             }
             SelectHotbarSlot(0);
+            SyncToolFromInventory();
         }
         public void ApplyRigMode(bool vrActive)
         {

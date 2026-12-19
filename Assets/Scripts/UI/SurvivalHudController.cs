@@ -131,13 +131,11 @@ namespace IndusBuilder.UI
             }
             if (_basketModeText != null)
             {
-                bool showMode = _player.ActiveTool == PlayerToolType.ClayBasket;
-                _basketModeText.gameObject.SetActive(showMode);
-                if (showMode)
+                bool showClay = _player.ActiveItem == IndusBuilder.Inventory.ItemType.RawClay || _player.ActiveItem == IndusBuilder.Inventory.ItemType.PlasterMix;
+                _basketModeText.gameObject.SetActive(showClay);
+                if (showClay)
                 {
-                    _basketModeText.text = _player.BasketMode == ClayBasketMode.AddClay
-                        ? "Режим корзины: Лепка стен  [ПКМ — сменить]"
-                        : "Режим корзины: Обмазка стен  [ПКМ — сменить]";
+                    _basketModeText.text = "[ПКМ] Поставить глину  |  [ЛКМ] Размазать руками";
                 }
             }
         }

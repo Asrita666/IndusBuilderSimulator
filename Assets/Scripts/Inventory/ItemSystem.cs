@@ -37,7 +37,9 @@ namespace IndusBuilder.Inventory
         ClayStairs = 28,
         ClayPillar = 29,
         ClayArch = 30,
-        ClayBucket = 31
+        ClayBucket = 31,
+        StickFrameWall = 32,
+        StickFrameRoof = 33
     }
     public enum EquipSlotType
     {
@@ -119,7 +121,9 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Глиняная плита", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.ClaySlab, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 3, Req2 = ItemType.RawClay, Req2Count = 1 },
             new CraftRecipe { Title = "Глиняные ступеньки", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.ClayStairs, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 4, Req2 = ItemType.RawClay, Req2Count = 2 },
             new CraftRecipe { Title = "Глиняный столб", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.ClayPillar, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 3, Req2 = ItemType.RawClay, Req2Count = 1 },
-            new CraftRecipe { Title = "Глиняная арка", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.ClayArch, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 5, Req2 = ItemType.RawClay, Req2Count = 2 }
+            new CraftRecipe { Title = "Глиняная арка", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.ClayArch, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 5, Req2 = ItemType.RawClay, Req2Count = 2 },
+            new CraftRecipe { Title = "Каркас стены из палок", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.StickFrameWall, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 4, Req2 = ItemType.PlantFiber, Req2Count = 2 },
+            new CraftRecipe { Title = "Каркас крыши из палок", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.StickFrameRoof, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 4, Req2 = ItemType.BambooWood, Req2Count = 2 }
         };
         static ItemRegistry()
         {
@@ -154,6 +158,12 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.ClayPillar, "Глиняный столб", "Опорная колонна для навесов и крыш ([R] — поворот).", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ClayArch, "Глиняная арка", "Дверная арка из формованной глины ([R] — поворот).", 8, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ClayBucket, "Ведро для глины", "Деревянное ведро. Одним нажатием [ЛКМ] собирает все куски глины и земли вокруг и слепляет их в один ком.", 1, EquipSlotType.None, 0f, 0f, true);
+            AddDef(ItemType.StickFrameWall, "Каркас стены из палок", "Армирует стены и удерживает глину. Заполняйте глиной [ПКМ], размазывайте [ЛКМ].", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.StickFrameRoof, "Каркас крыши из палок", "Опора для нависающей глины, навесов и перекрытий. Без него глина падает.", 16, EquipSlotType.None, 0f, 0f, false);
+        }
+        public static bool IsStickFrameItem(ItemType type)
+        {
+            return type == ItemType.StickFrameWall || type == ItemType.StickFrameRoof;
         }
         public static bool IsMoldItem(ItemType type)
         {
@@ -163,7 +173,8 @@ namespace IndusBuilder.Inventory
         {
             return type == ItemType.ClayMoldBrick || type == ItemType.ClayMoldBlock || type == ItemType.ClayBrick
                 || type == ItemType.ClayWallBlock || type == ItemType.ClaySlab || type == ItemType.ClayStairs
-                || type == ItemType.ClayPillar || type == ItemType.ClayArch;
+                || type == ItemType.ClayPillar || type == ItemType.ClayArch
+                || type == ItemType.StickFrameWall || type == ItemType.StickFrameRoof;
         }
         private static void AddDef(ItemType type, string name, string desc, int maxStack, EquipSlotType slot, float armor, float warmth, bool isTool)
         {
