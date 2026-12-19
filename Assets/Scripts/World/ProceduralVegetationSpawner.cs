@@ -45,6 +45,9 @@ namespace IndusBuilder.World
         [SerializeField] private GameObject _resinPickupPrefab;
         [SerializeField] private GameObject _strawPickupPrefab;
         [SerializeField] private GameObject _limestonePickupPrefab;
+        [SerializeField] private GameObject _coconutPickupPrefab;
+        [SerializeField] private GameObject _berryPickupPrefab;
+        [SerializeField] private GameObject _mushroomPickupPrefab;
         [SerializeField] private GameObject _treeStumpPrefab;
         [SerializeField] private GameObject _palmStumpPrefab;
         [SerializeField] private GameObject _trunkCutCapPrefab;
@@ -110,6 +113,12 @@ namespace IndusBuilder.World
             _taigaPinePrefab = pine;
             _desertCactusPrefab = cactus;
             _desertScrubPrefab = desertScrub;
+        }
+        public void ConfigureForagingPrefabs(GameObject coconut, GameObject berry, GameObject mushroom)
+        {
+            _coconutPickupPrefab = coconut;
+            _berryPickupPrefab = berry;
+            _mushroomPickupPrefab = mushroom;
         }
         private void OnEnable()
         {
@@ -357,6 +366,7 @@ namespace IndusBuilder.World
                 SpawnSectorPickup(detailGo.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, 2);
                 SpawnSectorPickup(detailGo.transform, sec, 12, rng, _fiberPickupPrefab, ItemType.PlantFiber, 2);
                 SpawnSectorPickup(detailGo.transform, sec, 17, rng, _resinPickupPrefab, ItemType.TreeResin, 2);
+                SpawnSectorPickup(detailGo.transform, sec, 20, rng, _mushroomPickupPrefab, ItemType.ForestMushroom, 2);
                 return;
             }
             int largeBushes = rng.Next(2, 5);
@@ -373,6 +383,9 @@ namespace IndusBuilder.World
             if (rec.SandyBiome || rec.RockyBiome) SpawnSectorPickup(detailGo.transform, sec, 15, rng, _flintPickupPrefab, ItemType.Flint, 1);
             if (!rec.RockyBiome) SpawnSectorPickup(detailGo.transform, sec, 16, rng, _strawPickupPrefab, ItemType.Straw, rec.SandyBiome ? 2 : 1);
             if (rec.TreeCount >= 3) SpawnSectorPickup(detailGo.transform, sec, 17, rng, _resinPickupPrefab, ItemType.TreeResin, 1);
+            SpawnSectorPickup(detailGo.transform, sec, 18, rng, _coconutPickupPrefab, ItemType.Coconut, 1);
+            SpawnSectorPickup(detailGo.transform, sec, 19, rng, _berryPickupPrefab, ItemType.TropicalBerry, 2);
+            SpawnSectorPickup(detailGo.transform, sec, 20, rng, _mushroomPickupPrefab, ItemType.ForestMushroom, 1);
         }
         private void SpawnSectorGroup(Transform parent, Vector2Int sec, int groupIdx, System.Random rng, List<Vector2> placed, GameObject prefab, int count, float minSpacing, float sinkDepth, float scaleMin, float scaleMax, bool choppable, string treeName, float hp, int woodCount, int biomeRule)
         {

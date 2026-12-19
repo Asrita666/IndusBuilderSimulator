@@ -543,6 +543,11 @@ namespace IndusBuilder.Player
                     }
                     return HandActionType.AxeChop;
                 }
+                var animal = hit.collider.GetComponentInParent<WildlifeAgent>();
+                if (animal != null)
+                {
+                    return player.ActiveItem == ItemType.BambooSpear ? HandActionType.SpearThrust : (ItemRegistry.IsAxeItem(player.ActiveItem) ? HandActionType.AxeChop : HandActionType.BareHandGather);
+                }
                 var node = hit.collider.GetComponentInParent<HarvestableResourceNode>();
                 if (node != null)
                 {
@@ -613,6 +618,10 @@ namespace IndusBuilder.Player
             if (FreeformFrameSystem.IsFramePoleItem(player.ActiveItem))
             {
                 return FreeformFrameSystem.Instance != null && FreeformFrameSystem.Instance.HandlePrimaryClick(player, aimOrigin, aimDir);
+            }
+            if (ItemRegistry.IsEdibleItem(player.ActiveItem) && player.Inventory != null)
+            {
+                return player.Inventory.ConsumeEdible(player.ActiveItem);
             }
             if (ItemRegistry.IsPlaceableBuildItem(player.ActiveItem))
             {
@@ -714,6 +723,14 @@ namespace IndusBuilder.Player
                 float dmg = tree.IsFallenTrunk ? (isFlint ? 55f : 35f) : (isFlint ? 56f : 32f);
                 tree.TakeChopDamage(dmg, hit.point, aimDir);
                 ConsumeToolDurability(player, isFlint ? 1.8f : 2.2f);
+                return true;
+            }
+            var animal = hit.collider.GetComponentInParent<WildlifeAgent>();
+            if (animal != null)
+            {
+                float dmg = player.ActiveItem == ItemType.BambooSpear ? 38f : (player.ActiveItem == ItemType.FlintAxe ? 32f : (player.ActiveItem == ItemType.StoneAxe ? 24f : 10f));
+                animal.TakeHit(dmg, aimDir);
+                if (player.ActiveItem == ItemType.BambooSpear || ItemRegistry.IsAxeItem(player.ActiveItem)) ConsumeToolDurability(player, 1.5f);
                 return true;
             }
             var node = hit.collider.GetComponentInParent<HarvestableResourceNode>();

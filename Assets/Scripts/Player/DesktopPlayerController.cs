@@ -352,6 +352,7 @@ namespace IndusBuilder.Player
                 else if (_rig.ActiveItem == ItemType.PalmLeaf) _tools.ExecuteThatchPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (isClayItem) _tools.RequestClayPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (_rig.ActiveItem == ItemType.ClayBucket) _tools.DumpMergedClump(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+                else if (ItemRegistry.IsEdibleItem(_rig.ActiveItem) && _rig.Inventory != null) _rig.Inventory.ConsumeEdible(_rig.ActiveItem);
             }
             if (kb.rKey.wasPressedThisFrame)
             {
@@ -478,6 +479,14 @@ namespace IndusBuilder.Player
                 {
                     _rig.HoverLabel = door.GetPromptText();
                     _rig.HoverTone = CrosshairTone.Interact;
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
+                var animal = hit.collider.GetComponentInParent<WildlifeAgent>();
+                if (animal != null)
+                {
+                    _rig.HoverLabel = animal.GetPromptText(_rig.ActiveItem);
+                    _rig.HoverTone = CrosshairTone.Allowed;
                     _rig.ContextHint = _rig.HoverLabel;
                     return;
                 }

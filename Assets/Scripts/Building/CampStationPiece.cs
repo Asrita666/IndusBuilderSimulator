@@ -13,7 +13,8 @@ namespace IndusBuilder.Building
         Campfire = 1,
         ClayKiln = 2,
         StorageChest = 3,
-        StandingTorch = 4
+        StandingTorch = 4,
+        LeafBedroll = 5
     }
     public class CampStationPiece : MonoBehaviour
     {
@@ -31,6 +32,8 @@ namespace IndusBuilder.Building
         private int _kilnReadyCount;
         private ItemType _kilnReadyItem = ItemType.None;
         private int _kilnReadyBonus;
+        private float _cookTimer;
+        private ItemType _cookReadyItem = ItemType.None;
         private float _noiseSeed;
         private Light _fireLight;
         private ParticleSystem _fireFx;
@@ -231,10 +234,21 @@ namespace IndusBuilder.Building
                 {
                     _fuelTimer -= Time.deltaTime;
                     _charcoalTimer += Time.deltaTime;
+                    if (_cookTimer > 0f)
+                    {
+                        _cookTimer -= Time.deltaTime;
+                        if (_cookTimer <= 0f)
+                        {
+                            _cookTimer = 0f;
+                            _kilnReadyItem = _cookReadyItem;
+                            _kilnReadyCount = 1;
+                            if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
+                        }
+                    }
                     if (_charcoalTimer >= 18f)
                     {
                         _charcoalTimer = 0f;
-                        if (_kilnReadyCount < 6)
+                        if (_cookTimer <= 0f && (_kilnReadyItem == ItemType.None || _kilnReadyItem == ItemType.Charcoal) && _kilnReadyCount < 6)
                         {
                             _kilnReadyItem = ItemType.Charcoal;
                             _kilnReadyCount++;
@@ -298,13 +312,38 @@ namespace IndusBuilder.Building
                 }
                 case CampStationKind.Campfire:
                 {
-                    if (_kilnReadyCount > 0 && _kilnReadyItem != ItemType.None)
+                    if (_cookTimer <= 0f && _kilnReadyCount > 0 && _kilnReadyItem != ItemType.None)
                     {
                         int left = player.Inventory.AddItem(_kilnReadyItem, _kilnReadyCount);
                         _kilnReadyCount = left;
-                        if (left == 0) _kilnReadyItem = ItemType.None;
+                        if (left == 0)
+                        {
+                            _kilnReadyItem = ItemType.None;
+                            _cookReadyItem = ItemType.None;
+                        }
                         if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
                         return true;
+                    }
+                    if (_isLit && _cookTimer <= 0f)
+                    {
+                        ItemType raw = (player.ActiveItem == ItemType.RawMeat || player.ActiveItem == ItemType.RawFish)
+                            ? player.ActiveItem
+                            : (player.Inventory.GetCount(ItemType.RawMeat) > 0 ? ItemType.RawMeat : (player.Inventory.GetCount(ItemType.RawFish) > 0 ? ItemType.RawFish : ItemType.None));
+                        if (raw != ItemType.None && (player.ActiveItem == raw || player.ActiveItem == ItemType.None))
+                        {
+                            player.Inventory.RemoveItem(raw, 1);
+                            _cookReadyItem = raw == ItemType.RawMeat ? ItemType.CookedMeat : ItemType.CookedFish;
+                            _kilnReadyItem = _cookReadyItem;
+                            _kilnReadyCount = 0;
+                            _cookTimer = 4.0f;
+                            if (player.Tutorial != null) player.Tutorial.ShowToast("Жарка началась (4 с)", false);
+                            return true;
+                        }
+                    }
+                    if (_cookTimer > 0f)
+                    {
+                        if (player.Tutorial != null) player.Tutorial.ShowToast($"Жарка: {Mathf.CeilToInt(_cookTimer)} с", false);
+                        return false;
                     }
                     if (!_isLit && player.Inventory.GetCount(ItemType.Stick) > 0 && _fuelTimer < 60f)
                     {
@@ -315,6 +354,23 @@ namespace IndusBuilder.Building
                     if (_isLit && _fuelTimer <= 0f) _fuelTimer = 120f;
                     SyncFireVisuals();
                     if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(transform.position);
+                    return true;
+                }
+                case CampStationKind.LeafBedroll:
+                {
+                    player.Inventory.SetRespawnPoint(transform.position + Vector3.up * 0.35f);
+                    var atm = Object.FindAnyObjectByType<IndusBuilder.World.DayNightAtmosphere>();
+                    if (atm != null && (atm.TimeOfDay < 6.5f || atm.TimeOfDay >= 18.5f))
+                    {
+                        atm.SetTimeConfig(7.0f, true);
+                        player.Inventory.WarmUp(36.6f, 25f);
+                        if (player.Tutorial != null) player.Tutorial.ShowToast("Доброе утро! Вы отдохнули и согрелись", false);
+                    }
+                    else
+                    {
+                        player.Inventory.WarmUp(36.6f, 10f);
+                        if (player.Tutorial != null) player.Tutorial.ShowToast("Точка возрождения установлена", false);
+                    }
                     return true;
                 }
                 case CampStationKind.ClayKiln:
@@ -409,6 +465,7 @@ namespace IndusBuilder.Building
                 CampStationKind.ClayKiln => ItemType.ClayKiln,
                 CampStationKind.StorageChest => ItemType.StorageChest,
                 CampStationKind.StandingTorch => ItemType.ResinTorch,
+                CampStationKind.LeafBedroll => ItemType.LeafBedroll,
                 _ => ItemType.None
             };
         }
@@ -453,6 +510,7 @@ namespace IndusBuilder.Building
                 CampStationKind.Campfire => ItemType.Stone,
                 CampStationKind.ClayKiln => ItemType.RawClay,
                 CampStationKind.StorageChest => ItemType.BambooWood,
+                CampStationKind.LeafBedroll => ItemType.PalmLeaf,
                 _ => ItemType.ResinTorch
             };
             int cnt = _kind == CampStationKind.StandingTorch ? 1 : 2;
@@ -466,9 +524,12 @@ namespace IndusBuilder.Building
             return _kind switch
             {
                 CampStationKind.Workbench => "Верстак — [E] Открыть крафт | [X] Разобрать",
-                CampStationKind.Campfire => _kilnReadyCount > 0
-                    ? $"Костёр — [E] Забрать уголь (×{_kilnReadyCount}) | [X] Разобрать"
-                    : (_isLit ? "Костёр (горит) — [E] Потушить | [X] Разобрать" : "Костёр — [E] Зажечь | [X] Разобрать"),
+                CampStationKind.Campfire => _cookTimer > 0f
+                    ? $"Костёр — жарка ({Mathf.CeilToInt(_cookTimer)} с)"
+                    : (_kilnReadyCount > 0
+                        ? $"Костёр — [E] Забрать {(ItemRegistry.Get(_kilnReadyItem)?.DisplayName ?? "готовое")} (×{_kilnReadyCount}) | [X] Разобрать"
+                        : (_isLit ? "Костёр (горит) — [E] Жарить мясо/рыбу или потушить | [X] Разобрать" : "Костёр — [E] Зажечь | [X] Разобрать")),
+                CampStationKind.LeafBedroll => "Шалаш-лежанка — [E] Отдохнуть / точка возрождения | [X] Разобрать",
                 CampStationKind.ClayKiln => _kilnReadyCount > 0
                     ? $"Глиняная печь — [E] Забрать готовое (×{_kilnReadyCount}) | [X] Разобрать"
                     : (_kilnTimer > 0f ? $"Глиняная печь — обжиг ({Mathf.CeilToInt(_kilnTimer)} с)" : "Глиняная печь — [E] 4 глины / 3 известняка | [X] Разобрать"),

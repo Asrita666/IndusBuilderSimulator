@@ -466,6 +466,12 @@ namespace IndusBuilder.World
                     Vector3 dropPos = transform.position + trunkAxis * (3.4f + i * 0.7f) + Vector3.up * 0.55f + Random.insideUnitSphere * 0.35f;
                     WorldPickupItem.SpawnDrop(ItemType.PalmLeaf, 1, dropPos, Random.insideUnitSphere * 0.6f + Vector3.up * 1.1f);
                 }
+                int cocoCount = Random.Range(1, 3);
+                for (int i = 0; i < cocoCount; i++)
+                {
+                    Vector3 dropPos = transform.position + trunkAxis * (3.8f + i * 0.5f) + Vector3.up * 0.55f + Random.insideUnitSphere * 0.35f;
+                    WorldPickupItem.SpawnDrop(ItemType.Coconut, 1, dropPos, Random.insideUnitSphere * 0.7f + Vector3.up * 1.2f);
+                }
             }
             else if (_resourceKind == TreeResourceKind.TimberTree)
             {

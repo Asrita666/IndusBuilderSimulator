@@ -27,6 +27,11 @@ namespace IndusBuilder.Inventory
         private float _hunger = 88f;
         private float _thirst = 82f;
         private float _jugWater;
+        private float _bodyTemp = 36.6f;
+        private float _ambientTemp = 22f;
+        private bool _hasRespawnPoint;
+        private Vector3 _respawnPoint;
+        private float _tempCheckTimer;
         public event Action OnChanged;
         public event Action<string> OnPickupFeed;
         public IReadOnlyList<CraftQueueEntry> CraftQueue => _craftQueue;
@@ -34,6 +39,11 @@ namespace IndusBuilder.Inventory
         public float Health => _health;
         public float Hunger => _hunger;
         public float Thirst => _thirst;
+        public float BodyTemperature => _bodyTemp;
+        public float AmbientTemperature => _ambientTemp;
+        public bool IsFreezing => _bodyTemp < 35.0f;
+        public bool HasRespawnPoint => _hasRespawnPoint;
+        public Vector3 RespawnPoint => _respawnPoint;
         public float JugWater
         {
             get => _jugWater;
@@ -83,6 +93,7 @@ namespace IndusBuilder.Inventory
             if (_rig != null && _rig.ActiveMenu == IndusBuilder.Player.UiMenuMode.StartMenu) return;
             _hunger = Mathf.Max(15f, _hunger - Time.deltaTime * 0.04f);
             _thirst = Mathf.Max(15f, _thirst - Time.deltaTime * 0.055f);
+            UpdateBodyTemperature(Time.deltaTime);
             if (_craftQueue.Count > 0)
             {
                 var cur = _craftQueue[0];
@@ -423,7 +434,101 @@ namespace IndusBuilder.Inventory
             _hunger = 88f;
             _thirst = 82f;
             _jugWater = 0f;
+            _bodyTemp = 36.6f;
+            _ambientTemp = 22f;
+            _hasRespawnPoint = false;
             SeedStarterLoadout();
+        }
+        public void SetRespawnPoint(Vector3 pos)
+        {
+            _respawnPoint = pos;
+            _hasRespawnPoint = true;
+            OnPickupFeed?.Invoke("Точка возрождения обновлена");
+            OnChanged?.Invoke();
+        }
+        public void WarmUp(float targetTemp = 36.6f, float healthAdd = 0f)
+        {
+            _bodyTemp = Mathf.Max(_bodyTemp, targetTemp);
+            if (healthAdd > 0f) _health = Mathf.Clamp(_health + healthAdd, 0f, 100f);
+            OnChanged?.Invoke();
+        }
+        public void ForceSetBodyTempForTest(float temp)
+        {
+            _bodyTemp = Mathf.Clamp(temp, 30f, 38.5f);
+            OnChanged?.Invoke();
+        }
+        public bool ConsumeEdible(ItemType type)
+        {
+            if (!ItemRegistry.GetFoodStats(type, out float hunger, out float thirst, out float health, out float warmthBoost)) return false;
+            if (!RemoveItem(type, 1)) return false;
+            _hunger = Mathf.Clamp(_hunger + hunger, 0f, 100f);
+            _thirst = Mathf.Clamp(_thirst + thirst, 0f, 100f);
+            _health = Mathf.Clamp(_health + health, 1f, 100f);
+            if (warmthBoost > 0f) _bodyTemp = Mathf.Clamp(_bodyTemp + warmthBoost, 31f, 37.0f);
+            var def = ItemRegistry.Get(type);
+            if (def != null) OnPickupFeed?.Invoke($"Съедено: {def.DisplayName}");
+            if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
+            OnChanged?.Invoke();
+            return true;
+        }
+        private void UpdateBodyTemperature(float dt)
+        {
+            _tempCheckTimer -= dt;
+            if (_tempCheckTimer <= 0f)
+            {
+                _tempCheckTimer = 0.25f;
+                Vector3 pos = transform.position;
+                var dpc = GetComponentInChildren<IndusBuilder.Player.DesktopPlayerController>();
+                if (dpc != null && dpc.gameObject.activeInHierarchy) pos = dpc.transform.position;
+                var biome = IndusBuilder.VoxelWorld.VoxelWorldManager.GetBiomeAt(pos.x, pos.z);
+                float baseTemp = 20f + IndusBuilder.VoxelWorld.VoxelWorldManager.GetBiomeTemperatureOffset(biome);
+                var atm = FindAnyObjectByType<IndusBuilder.World.DayNightAtmosphere>();
+                if (atm != null)
+                {
+                    float daySin = Mathf.Sin(Mathf.Clamp01((atm.TimeOfDay - 6f) / 12f) * Mathf.PI);
+                    baseTemp += Mathf.Lerp(-10f, 5f, daySin);
+                }
+                bool inWater = IndusBuilder.VoxelWorld.VoxelWorldManager.IsUnderwater(pos.x, pos.z) && pos.y < IndusBuilder.VoxelWorld.VoxelWorldManager.WaterLevelY + 0.15f;
+                if (inWater) baseTemp -= 10f;
+                float clothingWarmth = TotalWarmth * 0.55f;
+                float fireWarmth = IndusBuilder.Building.CampStationPiece.GetWarmthBonusAt(pos);
+                var tools = _rig != null ? _rig.GetComponent<IndusBuilder.Player.ToolController>() : GetComponent<IndusBuilder.Player.ToolController>();
+                float torchWarmth = (tools != null && tools.IsTorchLit && _rig != null && _rig.ActiveItem == ItemType.ResinTorch) ? 8.5f : 0f;
+                _ambientTemp = baseTemp + clothingWarmth + fireWarmth + torchWarmth;
+            }
+            float targetBody = _ambientTemp < 12f
+                ? Mathf.Lerp(36.6f, 32.0f, Mathf.Clamp01((12f - _ambientTemp) / 26f))
+                : 36.6f;
+            float rate = targetBody < _bodyTemp ? 0.12f : 0.48f;
+            _bodyTemp = Mathf.MoveTowards(_bodyTemp, targetBody, rate * dt);
+            if (_bodyTemp < 35.0f)
+            {
+                _health = Mathf.Max(0f, _health - dt * Mathf.Lerp(0.8f, 2.8f, Mathf.Clamp01((35.0f - _bodyTemp) / 3.0f)));
+                if (_health <= 0f) HandlePlayerDeath();
+            }
+            else if (_hunger > 45f && _thirst > 45f && _health < 100f)
+            {
+                _health = Mathf.Min(100f, _health + dt * 0.35f);
+            }
+        }
+        private void HandlePlayerDeath()
+        {
+            _health = 100f;
+            _hunger = 80f;
+            _thirst = 80f;
+            _bodyTemp = 36.6f;
+            var dpc = GetComponentInChildren<IndusBuilder.Player.DesktopPlayerController>();
+            if (dpc != null)
+            {
+                Vector3 dest = _hasRespawnPoint ? _respawnPoint : new Vector3(0f, IndusBuilder.VoxelWorld.VoxelWorldManager.EvaluateTerrainHeight(0f, -6.5f) + 0.3f, -6.5f);
+                var cc = dpc.GetComponent<CharacterController>();
+                if (cc != null) cc.enabled = false;
+                dpc.transform.position = dest;
+                if (cc != null) cc.enabled = true;
+                dpc.ResetMotion();
+            }
+            OnPickupFeed?.Invoke("Возрождение у лежанки");
+            OnChanged?.Invoke();
         }
         public void HydrateAndHeal(float thirstAdd, float healthAdd)
         {

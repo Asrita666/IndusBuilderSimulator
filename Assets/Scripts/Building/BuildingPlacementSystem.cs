@@ -30,6 +30,7 @@ namespace IndusBuilder.Building
         [SerializeField] private GameObject _woodBeamPrefab;
         [SerializeField] private GameObject _windowWallPrefab;
         [SerializeField] private GameObject _bambooDoorPrefab;
+        [SerializeField] private GameObject _leafBedrollPrefab;
         [SerializeField] private Material _rawClayMat;
         [SerializeField] private Material _plasteredClayMat;
         [SerializeField] private Material _firedClayMat;
@@ -72,6 +73,10 @@ namespace IndusBuilder.Building
             _woodBeamPrefab = woodBeam;
             _windowWallPrefab = windowWall;
             _bambooDoorPrefab = bambooDoor;
+        }
+        public void ConfigureBedroll(GameObject leafBedroll)
+        {
+            _leafBedrollPrefab = leafBedroll;
         }
         public Material RawClayMaterial => _rawClayMat;
         public Material PlasteredMaterial => _plasteredClayMat;
@@ -461,6 +466,7 @@ namespace IndusBuilder.Building
                     ItemType.Workbench => CampStationKind.Workbench,
                     ItemType.Campfire => CampStationKind.Campfire,
                     ItemType.ClayKiln => CampStationKind.ClayKiln,
+                    ItemType.LeafBedroll => CampStationKind.LeafBedroll,
                     _ => CampStationKind.StorageChest
                 };
                 station.Configure(sk, size);
@@ -693,6 +699,7 @@ namespace IndusBuilder.Building
                 ItemType.WoodBeam => _woodBeamPrefab,
                 ItemType.WindowWall => _windowWallPrefab,
                 ItemType.BambooDoor => _bambooDoorPrefab,
+                ItemType.LeafBedroll => _leafBedrollPrefab,
                 _ => null
             };
         }
@@ -734,6 +741,7 @@ namespace IndusBuilder.Building
                 ItemType.WoodBeam => new Vector3(1.20f, 0.24f, 0.24f),
                 ItemType.WindowWall => new Vector3(1.00f, 1.30f, 0.30f),
                 ItemType.BambooDoor => new Vector3(1.00f, 1.32f, 0.20f),
+                ItemType.LeafBedroll => new Vector3(1.10f, 0.28f, 2.05f),
                 _ => new Vector3(1.00f, 0.65f, 0.34f)
             };
         }

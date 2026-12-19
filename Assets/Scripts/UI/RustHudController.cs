@@ -110,6 +110,8 @@ namespace IndusBuilder.UI
         [SerializeField] private Button _invCloseBtn;
         [SerializeField] private TextMeshProUGUI _craftHeaderCountText;
         [SerializeField] private TextMeshProUGUI _biomeLabelText;
+        [SerializeField] private TextMeshProUGUI _tempLabelText;
+        [SerializeField] private Image _frostVignetteImg;
         private readonly List<string> _feedLines = new List<string>();
         private float _biomeUpdateTimer;
         private static readonly string[] CategoryFilter = { "", "Инструменты", "Стройка", "Одежда" };
@@ -145,6 +147,11 @@ namespace IndusBuilder.UI
         public void SetBiomeLabelText(TextMeshProUGUI txt)
         {
             _biomeLabelText = txt;
+        }
+        public void ConfigureTempHud(TextMeshProUGUI tempTxt, Image frostVig)
+        {
+            _tempLabelText = tempTxt;
+            _frostVignetteImg = frostVig;
         }
         public void ApplyHudSettings(bool showTopHints, int crosshairMode)
         {
@@ -508,6 +515,20 @@ namespace IndusBuilder.UI
             if (_hungerVal != null) _hungerVal.text = Mathf.RoundToInt(_inventory.Hunger).ToString();
             if (_thirstFill != null) _thirstFill.fillAmount = Mathf.Clamp01(_inventory.Thirst / 100f);
             if (_thirstVal != null) _thirstVal.text = Mathf.RoundToInt(_inventory.Thirst).ToString();
+            if (_tempLabelText != null)
+            {
+                bool cold = _inventory.AmbientTemperature < 12f || _inventory.IsFreezing;
+                string col = _inventory.IsFreezing ? "#82CFFF" : (cold ? "#BFDFF5" : (_inventory.AmbientTemperature > 30f ? "#F0A868" : "#E8E4DA"));
+                _tempLabelText.text = $"<color={col}>{_inventory.BodyTemperature:F1}°C · {(_inventory.AmbientTemperature >= 0f ? "+" : "")}{Mathf.RoundToInt(_inventory.AmbientTemperature)}°</color>";
+            }
+            if (_frostVignetteImg != null)
+            {
+                float cold01 = Mathf.Clamp01((36.0f - _inventory.BodyTemperature) / 3.5f);
+                var fc = _frostVignetteImg.color;
+                fc.a = cold01 * 0.28f;
+                _frostVignetteImg.color = fc;
+                _frostVignetteImg.gameObject.SetActive(cold01 > 0.02f);
+            }
         }
         private void UpdateCraftQueueVisuals(bool anyMenu)
         {
@@ -850,6 +871,13 @@ namespace IndusBuilder.UI
         public void HandleSlotRightClick(int container, int idx)
         {
             if (_inventory == null) return;
+            var slot = GetSlot(container, idx);
+            if (!slot.IsEmpty && ItemRegistry.IsEdibleItem(slot.Item))
+            {
+                _inventory.ConsumeEdible(slot.Item);
+                RefreshAll();
+                return;
+            }
             _inventory.ToggleEquip(container, idx);
             _selectedContainer = container;
             _selectedIdx = idx;

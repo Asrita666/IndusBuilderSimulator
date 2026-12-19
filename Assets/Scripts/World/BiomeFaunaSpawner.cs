@@ -1,0 +1,138 @@
+using System.Collections.Generic;
+using UnityEngine;
+using IndusBuilder.Player;
+using IndusBuilder.VoxelWorld;
+
+namespace IndusBuilder.World
+{
+    public class BiomeFaunaSpawner : MonoBehaviour
+    {
+        [SerializeField] private GameObject _boarPrefab;
+        [SerializeField] private GameObject _deerPrefab;
+        [SerializeField] private GameObject _rabbitPrefab;
+        [SerializeField] private GameObject _fishPrefab;
+        [SerializeField] private int _targetLandAnimals = 14;
+        [SerializeField] private int _targetFish = 6;
+        private readonly List<WildlifeAgent> _active = new List<WildlifeAgent>();
+        private float _checkTimer;
+        public int ActiveCount => _active.Count;
+        public void ConfigurePrefabs(GameObject boar, GameObject deer, GameObject rabbit, GameObject fish)
+        {
+            _boarPrefab = boar;
+            _deerPrefab = deer;
+            _rabbitPrefab = rabbit;
+            _fishPrefab = fish;
+        }
+        private void Update()
+        {
+            if (!Application.isPlaying) return;
+            _checkTimer -= Time.deltaTime;
+            if (_checkTimer > 0f) return;
+            _checkTimer = 1.6f;
+            MaintainPopulation();
+        }
+        public void ForceSpawnAround(Vector3 center)
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                TrySpawnOne(center, false);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                TrySpawnOne(center, true);
+            }
+        }
+        private void MaintainPopulation()
+        {
+            Vector3 center = new Vector3(0f, 1.5f, -6.5f);
+            var dpc = Object.FindAnyObjectByType<DesktopPlayerController>();
+            if (dpc != null && dpc.gameObject.activeInHierarchy) center = dpc.transform.position;
+            else if (Camera.main != null) center = Camera.main.transform.position;
+            int landCount = 0;
+            int fishCount = 0;
+            for (int i = _active.Count - 1; i >= 0; i--)
+            {
+                var a = _active[i];
+                if (a == null)
+                {
+                    _active.RemoveAt(i);
+                    continue;
+                }
+                if ((a.transform.position - center).sqrMagnitude > 115f * 115f)
+                {
+                    Destroy(a.gameObject);
+                    _active.RemoveAt(i);
+                    continue;
+                }
+                if (a.Kind == FaunaKind.Fish) fishCount++;
+                else landCount++;
+            }
+            if (landCount < _targetLandAnimals) TrySpawnOne(center, false);
+            if (fishCount < _targetFish) TrySpawnOne(center, true);
+        }
+        private void TrySpawnOne(Vector3 center, bool wantFish)
+        {
+            if (wantFish)
+            {
+                if (_fishPrefab == null) return;
+                for (int tries = 0; tries < 20; tries++)
+                {
+                    float a = Random.Range(0f, Mathf.PI * 2f);
+                    float d = Random.Range(8f, 44f);
+                    float x = center.x + Mathf.Cos(a) * d;
+                    float z = center.z + Mathf.Sin(a) * d;
+                    float h = VoxelWorldManager.EvaluateTerrainHeight(x, z);
+                    if (h < VoxelWorldManager.WaterLevelY - 0.38f)
+                    {
+                        var pos = new Vector3(x, VoxelWorldManager.WaterLevelY - 0.25f, z);
+                        var go = Instantiate(_fishPrefab, pos, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), transform);
+                        var agent = go.AddComponent<WildlifeAgent>();
+                        agent.Configure(FaunaKind.Fish, pos);
+                        _active.Add(agent);
+                        return;
+                    }
+                }
+                return;
+            }
+            for (int tries = 0; tries < 20; tries++)
+            {
+                float a = Random.Range(0f, Mathf.PI * 2f);
+                float d = Random.Range(14f, 62f);
+                float x = center.x + Mathf.Cos(a) * d;
+                float z = center.z + Mathf.Sin(a) * d;
+                float h = VoxelWorldManager.EvaluateTerrainHeight(x, z);
+                if (h < VoxelWorldManager.WaterLevelY + 0.35f) continue;
+                var biome = VoxelWorldManager.GetBiomeAt(x, z);
+                FaunaKind kind;
+                GameObject prefab;
+                float roll = Random.value;
+                if (biome == WorldBiomeType.Taiga)
+                {
+                    kind = roll < 0.48f ? FaunaKind.Deer : (roll < 0.80f ? FaunaKind.Boar : FaunaKind.Rabbit);
+                }
+                else if (biome == WorldBiomeType.Desert)
+                {
+                    kind = FaunaKind.Rabbit;
+                }
+                else
+                {
+                    kind = roll < 0.45f ? FaunaKind.Boar : (roll < 0.78f ? FaunaKind.Rabbit : FaunaKind.Deer);
+                }
+                prefab = kind switch
+                {
+                    FaunaKind.Boar => _boarPrefab,
+                    FaunaKind.Deer => _deerPrefab,
+                    FaunaKind.Rabbit => _rabbitPrefab,
+                    _ => _fishPrefab
+                };
+                if (prefab == null) continue;
+                var pos = new Vector3(x, h, z);
+                var go = Instantiate(prefab, pos, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), transform);
+                var agent = go.AddComponent<WildlifeAgent>();
+                agent.Configure(kind, pos);
+                _active.Add(agent);
+                return;
+            }
+        }
+    }
+}

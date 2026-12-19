@@ -59,7 +59,17 @@ namespace IndusBuilder.Inventory
         ThatchRoof = 50,
         WoodBeam = 51,
         WindowWall = 52,
-        BambooDoor = 53
+        BambooDoor = 53,
+        LeafBedroll = 54,
+        Coconut = 55,
+        TropicalBerry = 56,
+        ForestMushroom = 57,
+        RawMeat = 58,
+        CookedMeat = 59,
+        AnimalHide = 60,
+        RawFish = 61,
+        CookedFish = 62,
+        ClothHideCoat = 63
     }
     public enum EquipSlotType
     {
@@ -165,7 +175,9 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Соломенная крыша", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.ThatchRoof, OutputCount = 1, Req1 = ItemType.Straw, Req1Count = 4, Req2 = ItemType.Stick, Req2Count = 3 },
             new CraftRecipe { Title = "Деревянная балка", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.WoodBeam, OutputCount = 2, Req1 = ItemType.TimberLog, Req1Count = 1, Req2 = ItemType.Rope, Req2Count = 1 },
             new CraftRecipe { Title = "Оконный проём", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.WindowWall, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 4, Req2 = ItemType.BambooWood, Req2Count = 2, RequiresWorkbench = true },
-            new CraftRecipe { Title = "Бамбуковая дверь", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.BambooDoor, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 4, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true }
+            new CraftRecipe { Title = "Бамбуковая дверь", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.BambooDoor, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 4, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Шалаш-лежанка", Category = "Стройка", CraftTime = 3.5f, OutputItem = ItemType.LeafBedroll, OutputCount = 1, Req1 = ItemType.PalmLeaf, Req1Count = 4, Req2 = ItemType.Stick, Req2Count = 4 },
+            new CraftRecipe { Title = "Меховая накидка", Category = "Одежда", CraftTime = 4.5f, OutputItem = ItemType.ClothHideCoat, OutputCount = 1, Req1 = ItemType.AnimalHide, Req1Count = 3, Req2 = ItemType.Rope, Req2Count = 2, RequiresWorkbench = true }
         };
         static ItemRegistry()
         {
@@ -222,10 +234,44 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.WoodBeam, "Деревянная балка", "Горизонтальная несущая балка с обвязкой ([R] — поворот).", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.WindowWall, "Оконный проём", "Стена из глины и дерева с открытым окном и бамбуковой решёткой.", 12, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.BambooDoor, "Бамбуковая дверь", "Открывающаяся дверь в деревянной раме. [E] — открыть или закрыть.", 6, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.LeafBedroll, "Шалаш-лежанка", "Точка возрождения и пропуск ночи до утра ([E] возле лежанки).", 4, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Coconut, "Кокос", "Питательный тропический плод. Утоляет жажду и голод.", 12, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.TropicalBerry, "Лесные ягоды", "Спелые ягоды. Слегка восполняют голод и жажду.", 24, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ForestMushroom, "Лесной гриб", "Съедобный гриб из джунглей и тайги.", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.RawMeat, "Сырое мясо", "Можно пожарить на костре ([E] у горящего костра) или съесть сырым.", 12, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.CookedMeat, "Жареное мясо", "Сытное мясо с костра. Восстанавливает голод, здоровье и тепло.", 12, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.AnimalHide, "Шкура зверя", "Плотная шкура для пошива тёплой меховой накидки на верстаке.", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.RawFish, "Сырая рыба", "Речная рыба. Пожарьте на костре для лучшего питания.", 12, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.CookedFish, "Жареная рыба", "Ароматная рыба с костра. Утоляет голод и согревает.", 12, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClothHideCoat, "Меховая накидка", "Тёплая одежда из шкур. Защищает от холода в тайге и ночью.", 1, EquipSlotType.Torso, 14f, 20f, false);
+        }
+        public static bool IsEdibleItem(ItemType type)
+        {
+            return type == ItemType.Coconut || type == ItemType.TropicalBerry || type == ItemType.ForestMushroom
+                || type == ItemType.RawMeat || type == ItemType.CookedMeat
+                || type == ItemType.RawFish || type == ItemType.CookedFish;
+        }
+        public static bool GetFoodStats(ItemType type, out float hunger, out float thirst, out float health, out float warmthBoost)
+        {
+            hunger = 0f;
+            thirst = 0f;
+            health = 0f;
+            warmthBoost = 0f;
+            switch (type)
+            {
+                case ItemType.Coconut: hunger = 12f; thirst = 24f; health = 4f; return true;
+                case ItemType.TropicalBerry: hunger = 8f; thirst = 10f; health = 2f; return true;
+                case ItemType.ForestMushroom: hunger = 14f; thirst = 2f; health = 2f; return true;
+                case ItemType.RawMeat: hunger = 14f; thirst = 0f; health = -4f; return true;
+                case ItemType.CookedMeat: hunger = 38f; thirst = 2f; health = 16f; warmthBoost = 1.2f; return true;
+                case ItemType.RawFish: hunger = 10f; thirst = 4f; health = -2f; return true;
+                case ItemType.CookedFish: hunger = 28f; thirst = 6f; health = 12f; warmthBoost = 0.8f; return true;
+                default: return false;
+            }
         }
         public static bool IsCampStationItem(ItemType type)
         {
-            return type == ItemType.Workbench || type == ItemType.Campfire || type == ItemType.ClayKiln || type == ItemType.StorageChest;
+            return type == ItemType.Workbench || type == ItemType.Campfire || type == ItemType.ClayKiln || type == ItemType.StorageChest || type == ItemType.LeafBedroll;
         }
         public static bool IsAxeItem(ItemType type)
         {
