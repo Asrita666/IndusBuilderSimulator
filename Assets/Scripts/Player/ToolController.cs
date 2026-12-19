@@ -10,11 +10,12 @@ namespace IndusBuilder.Player
 {
     public class ToolController : MonoBehaviour
     {
-        [SerializeField] private GameObject[] _toolPrefabs = new GameObject[7];
+        [SerializeField] private GameObject[] _toolPrefabs = new GameObject[8];
         [SerializeField] private AqueductManager _aqueductManager;
         [SerializeField] private BuildingPlacementSystem _buildingSystem;
         [SerializeField] private Transform _waterSourcePoint;
-        private readonly GameObject[] _spawnedModels = new GameObject[7];
+        private readonly GameObject[] _spawnedModels = new GameObject[8];
+        private Transform _bucketFillVisual;
         private Light _torchLight;
         private Transform _handAnchor;
         private FirstPersonHandAnimator _handAnim;
@@ -63,6 +64,7 @@ namespace IndusBuilder.Player
                 ItemType.ResinTorch => (int)PlayerToolType.ResinTorch,
                 ItemType.BambooTrough => (int)PlayerToolType.BambooTrough,
                 ItemType.StoneAxe => (int)PlayerToolType.StoneAxe,
+                ItemType.ClayBucket => (int)PlayerToolType.ClayBucket,
                 _ => -1
             };
         }
@@ -75,14 +77,41 @@ namespace IndusBuilder.Player
                 if (_toolPrefabs != null && i < _toolPrefabs.Length && _toolPrefabs[i] != null)
                 {
                     var go = Instantiate(_toolPrefabs[i], _handAnchor);
-                    go.transform.localPosition = new Vector3(0f, -0.02f, 0.04f);
-                    go.transform.localRotation = Quaternion.Euler(8f, 180f, 0f);
+                    go.transform.localPosition = new Vector3(0.015f, -0.02f, 0.03f);
+                    go.transform.localRotation = Quaternion.Euler(10f, 180f, 0f);
                     go.transform.localScale = i == (int)PlayerToolType.BambooTrough ? Vector3.one * 0.25f : Vector3.one * 0.62f;
                     if (i == (int)PlayerToolType.StoneAxe)
                     {
                         go.transform.localPosition = new Vector3(0.024f, -0.15f, -0.015f);
                         go.transform.localRotation = Quaternion.Euler(14f, -26f, 8f);
                         go.transform.localScale = Vector3.one * 0.72f;
+                    }
+                    else if (i == (int)PlayerToolType.BambooShovel)
+                    {
+                        go.transform.localPosition = new Vector3(0.015f, -0.05f, 0.05f);
+                        go.transform.localRotation = Quaternion.Euler(-112f, -12f, 6f);
+                        go.transform.localScale = Vector3.one * 0.94f;
+                    }
+                    else if (i == (int)PlayerToolType.DiggingStick)
+                    {
+                        go.transform.localPosition = new Vector3(0.018f, -0.05f, 0.02f);
+                        go.transform.localRotation = Quaternion.Euler(28f, -10f, 4f);
+                        go.transform.localScale = Vector3.one * 0.72f;
+                    }
+                    else if (i == (int)PlayerToolType.ClayBucket)
+                    {
+                        go.transform.localPosition = new Vector3(0.015f, -0.01f, 0.02f);
+                        go.transform.localRotation = Quaternion.Euler(8f, 15f, -4f);
+                        go.transform.localScale = Vector3.one * 0.92f;
+                        foreach (var tr in go.GetComponentsInChildren<Transform>(true))
+                        {
+                            if (tr.name == "BucketFill")
+                            {
+                                _bucketFillVisual = tr;
+                                tr.gameObject.SetActive(false);
+                                break;
+                            }
+                        }
                     }
                     foreach (var col in go.GetComponentsInChildren<Collider>()) Destroy(col);
                     foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -176,6 +205,7 @@ namespace IndusBuilder.Player
                 ItemType.ClayJug => HandActionType.ScoopWater,
                 ItemType.ResinTorch => HandActionType.SculptClay,
                 ItemType.BambooTrough => HandActionType.SculptClay,
+                ItemType.ClayBucket => HandActionType.ScoopWater,
                 _ => HandActionType.BareHandGather
             };
         }
@@ -198,8 +228,35 @@ namespace IndusBuilder.Player
                 if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
                 return _buildingSystem != null && _buildingSystem.TryPlaceCurrent(player, aimOrigin, aimDir);
             }
+            if (player.ActiveItem == ItemType.ClayBucket)
+            {
+                if (Physics.Raycast(aimOrigin, aimDir, out RaycastHit mHit, 5.2f))
+                {
+                    var mStation = mHit.collider.GetComponentInParent<ClayMoldStation>();
+                    if (mStation != null)
+                    {
+                        bool anyFilled = false;
+                        while ((mStation.State == MoldState.Empty || mStation.State == MoldState.Filling) && mStation.Interact(player))
+                        {
+                            anyFilled = true;
+                        }
+                        SyncBucketVisual(player.Inventory);
+                        return anyFilled;
+                    }
+                }
+                Vector3 scoopPos = TryRaycastTerrain(aimOrigin, aimDir, 5.2f, out RaycastHit sHit) ? sHit.point : (aimOrigin + aimDir * 2.2f);
+                return ScoopNearbyClumps(player, scoopPos, 3.8f);
+            }
             if (player.VoxelWorld == null) return false;
-            if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 5.2f)) return false;
+            RaycastHit hit;
+            if (player.ActiveItem == ItemType.BambooShovel || player.ActiveItem == ItemType.DiggingStick)
+            {
+                if (!TryRaycastTerrain(aimOrigin, aimDir, 5.4f, out hit)) return false;
+            }
+            else if (!Physics.Raycast(aimOrigin, aimDir, out hit, 5.2f))
+            {
+                return false;
+            }
             var mold = hit.collider.GetComponentInParent<ClayMoldStation>();
             if (mold != null)
             {
@@ -275,16 +332,16 @@ namespace IndusBuilder.Player
                     VoxelOpResult res;
                     if (player.DigMode == ShovelDigMode.FlatCut)
                     {
-                        Vector3 half = isShovel ? new Vector3(0.68f, 0.32f, 0.68f) : new Vector3(0.42f, 0.24f, 0.42f);
+                        Vector3 half = isShovel ? new Vector3(0.76f, 0.50f, 0.76f) : new Vector3(0.48f, 0.34f, 0.48f);
                         float yaw = _buildingSystem != null ? _buildingSystem.GetDigYaw(aimDir) : Mathf.Round(Mathf.Atan2(aimDir.x, aimDir.z) * Mathf.Rad2Deg / 15f) * 15f;
-                        Vector3 boxCenter = hit.point - Vector3.up * (half.y * 0.55f);
-                        res = player.VoxelWorld.ApplyOp(new VoxelOp(boxCenter, half, yaw, isShovel ? 1.15f : 0.85f, VoxelOpMode.DigFlatBox, VoxelMaterialType.Air));
+                        Vector3 boxCenter = hit.point - Vector3.up * (half.y * 0.62f);
+                        res = player.VoxelWorld.ApplyOp(new VoxelOp(boxCenter, half, yaw, isShovel ? 2.4f : 1.6f, VoxelOpMode.DigFlatBox, VoxelMaterialType.Air));
                     }
                     else
                     {
-                        float radius = isShovel ? 0.74f : 0.46f;
-                        float strength = isShovel ? 0.88f : 0.68f;
-                        Vector3 pos = hit.point - hit.normal * (isShovel ? 0.16f : 0.11f);
+                        float radius = isShovel ? 0.86f : 0.58f;
+                        float strength = isShovel ? 2.2f : 1.45f;
+                        Vector3 pos = hit.point - hit.normal * (isShovel ? 0.28f : 0.18f);
                         res = player.VoxelWorld.ApplyOp(new VoxelOp(pos, radius, strength, VoxelOpMode.Dig, VoxelMaterialType.Air));
                     }
                     if (res.ModifiedVoxels > 0 && JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
@@ -405,6 +462,10 @@ namespace IndusBuilder.Player
                 var mold = hit.collider.GetComponentInParent<ClayMoldStation>();
                 if (mold != null) return mold.Interact(player);
             }
+            if (player.ActiveItem == ItemType.ClayBucket)
+            {
+                if (ScoopNearbyClumps(player, aimOrigin + aimDir * 1.6f, 3.8f)) return true;
+            }
             var nearby = FindClosestPickup(aimOrigin + aimDir * 1.4f, 2.4f);
             if (nearby != null && player.Inventory != null)
             {
@@ -413,6 +474,88 @@ namespace IndusBuilder.Player
                 return ok;
             }
             return TryUseJug(player, aimOrigin + aimDir * 2.2f);
+        }
+        public bool ScoopNearbyClumps(IPlayerInteractor player, Vector3 center, float radius)
+        {
+            if (player == null || player.Inventory == null) return false;
+            var cols = Physics.OverlapSphere(center, radius);
+            var seen = new System.Collections.Generic.HashSet<WorldPickupItem>();
+            int totalClay = 0;
+            int totalDirt = 0;
+            int totalSand = 0;
+            int totalPlaster = 0;
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var p = cols[i].GetComponentInParent<WorldPickupItem>();
+                if (p == null || seen.Contains(p) || !WorldPickupItem.IsMergeableSoil(p.Item)) continue;
+                seen.Add(p);
+                int cnt = p.Count;
+                ItemType tp = p.Item;
+                if (p.Collect(player.Inventory))
+                {
+                    if (tp == ItemType.RawClay) totalClay += cnt;
+                    else if (tp == ItemType.Dirt) totalDirt += cnt;
+                    else if (tp == ItemType.Sand) totalSand += cnt;
+                    else if (tp == ItemType.PlasterMix) totalPlaster += cnt;
+                }
+            }
+            int total = totalClay + totalDirt + totalSand + totalPlaster;
+            if (total > 0)
+            {
+                if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
+                if (player.Tutorial != null)
+                {
+                    if (totalClay >= totalDirt && totalClay >= totalSand) player.Tutorial.ShowToast($"Собрано в ведро: Сырая глина x{totalClay}", false);
+                    else if (totalDirt >= totalSand) player.Tutorial.ShowToast($"Собрано в ведро: Земля x{totalDirt}", false);
+                    else player.Tutorial.ShowToast($"Собрано в ведро: Песок x{totalSand}", false);
+                }
+                SyncBucketVisual(player.Inventory);
+                return true;
+            }
+            return false;
+        }
+        public bool DumpMergedClump(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (player == null || player.Inventory == null) return false;
+            ItemType dumpType = player.Inventory.GetCount(ItemType.RawClay) > 0 ? ItemType.RawClay : (player.Inventory.GetCount(ItemType.PlasterMix) > 0 ? ItemType.PlasterMix : ItemType.Dirt);
+            int avail = player.Inventory.GetCount(dumpType);
+            if (avail <= 0) return false;
+            int amount = Mathf.Min(avail, 4);
+            if (!TryRaycastTerrain(aimOrigin, aimDir, 4.8f, out RaycastHit hit)) return false;
+            player.Inventory.RemoveItem(dumpType, amount);
+            WorldPickupItem.SpawnDrop(dumpType, amount, hit.point + Vector3.up * 0.16f, Vector3.up * 0.6f);
+            SyncBucketVisual(player.Inventory);
+            return true;
+        }
+        public void SyncBucketVisual(PlayerInventory inv)
+        {
+            if (_bucketFillVisual == null || inv == null) return;
+            int total = inv.GetCount(ItemType.RawClay) + inv.GetCount(ItemType.Dirt) + inv.GetCount(ItemType.Sand) + inv.GetCount(ItemType.PlasterMix);
+            bool has = total > 0;
+            _bucketFillVisual.gameObject.SetActive(has);
+            if (has)
+            {
+                float h = Mathf.Lerp(0.35f, 1.35f, Mathf.Clamp01(total / 12f));
+                _bucketFillVisual.localScale = new Vector3(1f, h, 1f);
+            }
+        }
+        private static bool TryRaycastTerrain(Vector3 origin, Vector3 dir, float maxDist, out RaycastHit bestHit)
+        {
+            var hits = Physics.RaycastAll(origin, dir, maxDist);
+            float bestDist = float.MaxValue;
+            bestHit = default;
+            bool found = false;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (hits[i].collider.GetComponentInParent<WorldPickupItem>() != null) continue;
+                if (hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    bestHit = hits[i];
+                    found = true;
+                }
+            }
+            return found;
         }
         public bool TryDismantleOrPickup(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {

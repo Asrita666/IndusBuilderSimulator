@@ -141,30 +141,25 @@ namespace IndusBuilder.Building
                 HideAllPreviews();
                 return;
             }
-            if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 5.2f))
-            {
-                HideAllPreviews();
-                return;
-            }
             if (isDigTool)
             {
                 HidePieceGhost();
                 _hasValidPlacement = false;
-                if (hit.collider.GetComponentInParent<VoxelChunk>() == null || player.VoxelWorld == null)
+                if (!TryRaycastSkippingPickups(aimOrigin, aimDir, 5.2f, out RaycastHit digHit) || digHit.collider.GetComponentInParent<VoxelChunk>() == null || player.VoxelWorld == null)
                 {
                     HideDigGhosts();
                     return;
                 }
                 EnsureDigGhosts();
-                bool allowed = player.VoxelWorld.CheckDigPermission(hit.point, out _) == DigPermission.Allowed;
+                bool allowed = player.VoxelWorld.CheckDigPermission(digHit.point, out _) == DigPermission.Allowed;
                 bool isShovel = item == ItemType.BambooShovel;
                 Material mat = allowed ? _ghostValidMat : _ghostInvalidMat;
                 if (player.DigMode == ShovelDigMode.FlatCut)
                 {
                     if (_digSphereGhost != null) _digSphereGhost.SetActive(false);
-                    Vector3 half = isShovel ? new Vector3(0.68f, 0.32f, 0.68f) : new Vector3(0.42f, 0.24f, 0.42f);
+                    Vector3 half = isShovel ? new Vector3(0.76f, 0.50f, 0.76f) : new Vector3(0.48f, 0.34f, 0.48f);
                     float yaw = GetDigYaw(aimDir);
-                    _digBoxGhost.transform.position = hit.point - Vector3.up * (half.y * 0.55f);
+                    _digBoxGhost.transform.position = digHit.point - Vector3.up * (half.y * 0.62f);
                     _digBoxGhost.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                     _digBoxGhost.transform.localScale = half * 2f;
                     _digBoxGhost.GetComponent<Renderer>().sharedMaterial = mat;
@@ -173,12 +168,17 @@ namespace IndusBuilder.Building
                 else
                 {
                     if (_digBoxGhost != null) _digBoxGhost.SetActive(false);
-                    float r = isShovel ? 0.74f : 0.46f;
-                    _digSphereGhost.transform.position = hit.point - hit.normal * (isShovel ? 0.16f : 0.11f);
+                    float r = isShovel ? 0.86f : 0.58f;
+                    _digSphereGhost.transform.position = digHit.point - digHit.normal * (isShovel ? 0.28f : 0.18f);
                     _digSphereGhost.transform.localScale = Vector3.one * (r * 2f);
                     _digSphereGhost.GetComponent<Renderer>().sharedMaterial = mat;
                     _digSphereGhost.SetActive(true);
                 }
+                return;
+            }
+            if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 5.2f))
+            {
+                HideAllPreviews();
                 return;
             }
             HideDigGhosts();
@@ -308,6 +308,24 @@ namespace IndusBuilder.Building
         private void HidePieceGhost()
         {
             if (_pieceGhost != null) _pieceGhost.SetActive(false);
+        }
+        private static bool TryRaycastSkippingPickups(Vector3 origin, Vector3 dir, float maxDist, out RaycastHit bestHit)
+        {
+            var hits = Physics.RaycastAll(origin, dir, maxDist);
+            float bestDist = float.MaxValue;
+            bestHit = default;
+            bool found = false;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (hits[i].collider.GetComponentInParent<WorldPickupItem>() != null) continue;
+                if (hits[i].distance < bestDist)
+                {
+                    bestDist = hits[i].distance;
+                    bestHit = hits[i];
+                    found = true;
+                }
+            }
+            return found;
         }
         private void HideAllPreviews()
         {

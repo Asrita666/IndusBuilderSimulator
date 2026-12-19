@@ -36,7 +36,8 @@ namespace IndusBuilder.Inventory
         ClaySlab = 27,
         ClayStairs = 28,
         ClayPillar = 29,
-        ClayArch = 30
+        ClayArch = 30,
+        ClayBucket = 31
     }
     public enum EquipSlotType
     {
@@ -103,6 +104,7 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Бамбуковая лопата", Category = "Инструменты", CraftTime = 3.0f, OutputItem = ItemType.BambooShovel, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 2 },
             new CraftRecipe { Title = "Корзина строителя", Category = "Инструменты", CraftTime = 3.0f, OutputItem = ItemType.ClayBasket, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 3, Req2 = ItemType.BambooWood, Req2Count = 1 },
             new CraftRecipe { Title = "Глиняный кувшин", Category = "Инструменты", CraftTime = 2.5f, OutputItem = ItemType.ClayJug, OutputCount = 1, Req1 = ItemType.RawClay, Req1Count = 3, Req2 = ItemType.None, Req2Count = 0 },
+            new CraftRecipe { Title = "Ведро для глины", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.ClayBucket, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 2 },
             new CraftRecipe { Title = "Факел из смолы", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.ResinTorch, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 2 },
             new CraftRecipe { Title = "Глиняный раствор", Category = "Стройка", CraftTime = 1.5f, OutputItem = ItemType.PlasterMix, OutputCount = 4, Req1 = ItemType.RawClay, Req1Count = 2, Req2 = ItemType.Sand, Req2Count = 1 },
             new CraftRecipe { Title = "Бамбуковый жёлоб", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.BambooTrough, OutputCount = 2, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 1 },
@@ -151,6 +153,7 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.ClayStairs, "Глиняные ступеньки", "Трёхступенчатая лестница для бассейнов и террас ([R] — поворот).", 12, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ClayPillar, "Глиняный столб", "Опорная колонна для навесов и крыш ([R] — поворот).", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ClayArch, "Глиняная арка", "Дверная арка из формованной глины ([R] — поворот).", 8, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayBucket, "Ведро для глины", "Деревянное ведро. Одним нажатием [ЛКМ] собирает все куски глины и земли вокруг и слепляет их в один ком.", 1, EquipSlotType.None, 0f, 0f, true);
         }
         public static bool IsMoldItem(ItemType type)
         {

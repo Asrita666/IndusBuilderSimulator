@@ -191,8 +191,16 @@ namespace IndusBuilder.VoxelWorld
             }
             var mf = go.GetComponent<MeshFilter>();
             var mr = go.GetComponent<MeshRenderer>();
-            if (_distantTerrainMaterial != null) mr.sharedMaterial = _distantTerrainMaterial;
-            else if (_terrainMaterial != null) mr.sharedMaterial = _terrainMaterial;
+            if (_distantTerrainMaterial == null && _terrainMaterial != null)
+            {
+                _distantTerrainMaterial = new Material(_terrainMaterial);
+                _distantTerrainMaterial.name = "DistantSkirtMat";
+            }
+            if (_distantTerrainMaterial != null)
+            {
+                _distantTerrainMaterial.SetFloat("_UseVoxelClip", 1f);
+                mr.sharedMaterial = _distantTerrainMaterial;
+            }
             int segs = 196;
             float size = 280f;
             float half = size * 0.5f;
@@ -505,7 +513,7 @@ namespace IndusBuilder.VoxelWorld
                         {
                             float depth = surfY - wy;
                             byte bf = biomeFlags[ci];
-                            if (depth >= 4.4f) mat = VoxelMaterialType.Bedrock;
+                            if (depth >= 5.2f) mat = VoxelMaterialType.Bedrock;
                             else if (bf == 3 && depth < 1.8f) mat = VoxelMaterialType.Bedrock;
                             else if (bf == 2 && depth < 1.15f) mat = VoxelMaterialType.Sand;
                             else if (bf == 1 && depth < 2.8f) mat = VoxelMaterialType.RawClay;
@@ -550,8 +558,9 @@ namespace IndusBuilder.VoxelWorld
         public static bool IsRockyRidgeZone(float x, float z)
         {
             if (_activeSeed == int.MinValue) EnsureSeedData(42069);
-            if (z > 32.0f && Mathf.PerlinNoise(x * 0.08f + _offX + 3.2f, z * 0.08f + _offZ + 1.9f) > 0.48f) return true;
-            return Vector2.Distance(new Vector2(x, z), _rockyCenter) < 6.0f;
+            if (Vector2.Distance(new Vector2(x, z), SpawnCenter) < 22.0f) return false;
+            if (z > 36.0f && Mathf.PerlinNoise(x * 0.08f + _offX + 3.2f, z * 0.08f + _offZ + 1.9f) > 0.52f) return true;
+            return Vector2.Distance(new Vector2(x, z), _rockyCenter) < 5.0f;
         }
         public static float EvaluateTerrainHeight(float x, float z)
         {
@@ -617,12 +626,12 @@ namespace IndusBuilder.VoxelWorld
         public DigPermission CheckDigPermission(Vector3 worldPos, out string reason)
         {
             float surfY = EvaluateTerrainHeight(worldPos.x, worldPos.z);
-            if (worldPos.y < surfY - 4.35f)
+            if (worldPos.y < surfY - 5.0f)
             {
                 reason = "Твёрдая скальная порода на глубине";
                 return DigPermission.HardBedrock;
             }
-            VoxelMaterialType mat = GetMaterialAt(worldPos);
+            VoxelMaterialType mat = GetMaterialAt(worldPos - Vector3.up * 0.12f);
             if (mat == VoxelMaterialType.Bedrock)
             {
                 reason = "Твёрдая скальная порода на глубине";
@@ -727,7 +736,7 @@ namespace IndusBuilder.VoxelWorld
                             if (dist > maxCheckR) continue;
                             float surfY = EvaluateTerrainHeight(wp.x, wp.z);
                             bool isDig = op.Mode == VoxelOpMode.Dig || op.Mode == VoxelOpMode.DigFlatBox;
-                            if (wp.y < surfY - 4.35f && isDig) continue;
+                            if (wp.y < surfY - 5.0f && isDig) continue;
                             float falloff = 0f;
                             if (op.Mode == VoxelOpMode.DigFlatBox)
                             {
@@ -737,7 +746,7 @@ namespace IndusBuilder.VoxelWorld
                                 float ez = op.BoxHalfExtents.z - Mathf.Abs(lp.z);
                                 float minMargin = Mathf.Min(ex, Mathf.Min(ey, ez));
                                 if (minMargin <= -0.06f) continue;
-                                falloff = Mathf.Clamp01((minMargin + 0.06f) / 0.14f);
+                                falloff = Mathf.Clamp01((minMargin + 0.06f) / 0.18f);
                             }
                             else
                             {

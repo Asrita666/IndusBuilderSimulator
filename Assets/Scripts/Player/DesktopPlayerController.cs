@@ -266,6 +266,7 @@ namespace IndusBuilder.Player
             if (mouse.rightButton.wasPressedThisFrame)
             {
                 if (_rig.ActiveItem == ItemType.BambooShovel || _rig.ActiveItem == ItemType.DiggingStick) _rig.ToggleShovelMode();
+                else if (_rig.ActiveItem == ItemType.ClayBucket) _tools.DumpMergedClump(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else _rig.ToggleBasketMode();
             }
             if (kb.rKey.wasPressedThisFrame)

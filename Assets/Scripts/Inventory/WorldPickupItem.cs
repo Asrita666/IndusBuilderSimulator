@@ -73,6 +73,32 @@ namespace IndusBuilder.Inventory
                 _rb.isKinematic = true;
                 _rb.useGravity = false;
                 _isSettled = true;
+                if (IsMergeableSoil(_item)) TryMergeIntoNearby();
+            }
+        }
+        public static bool IsMergeableSoil(ItemType item)
+        {
+            return item == ItemType.RawClay || item == ItemType.Dirt || item == ItemType.Sand || item == ItemType.PlasterMix;
+        }
+        public void AddMergedCount(int extra)
+        {
+            if (extra <= 0) return;
+            _count += extra;
+            float s = Mathf.Lerp(1.0f, 1.52f, Mathf.Clamp01((_count - 1) / 10f));
+            transform.localScale = Vector3.one * s;
+            gameObject.name = $"Pickup_{_item}_{_count}";
+        }
+        private void TryMergeIntoNearby()
+        {
+            var cols = Physics.OverlapSphere(transform.position, 1.05f);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var other = cols[i].GetComponentInParent<WorldPickupItem>();
+                if (other == null || other == this || other._item != _item) continue;
+                if (other._count + _count > 16) continue;
+                other.AddMergedCount(_count);
+                Destroy(gameObject);
+                return;
             }
         }
         public void Initialize(ItemType item, int count, bool startSettled = false)
@@ -111,6 +137,19 @@ namespace IndusBuilder.Inventory
         }
         public static WorldPickupItem SpawnDrop(ItemType item, int count, Vector3 position, Vector3 impulse)
         {
+            if (IsMergeableSoil(item))
+            {
+                var near = Physics.OverlapSphere(position, 1.05f);
+                for (int i = 0; i < near.Length; i++)
+                {
+                    var existing = near[i].GetComponentInParent<WorldPickupItem>();
+                    if (existing != null && existing._item == item && existing._count < 16)
+                    {
+                        existing.AddMergedCount(count);
+                        return existing;
+                    }
+                }
+            }
             GameObject prefab = ItemRegistry.GetDropPrefab(item);
             GameObject go;
             if (prefab != null)

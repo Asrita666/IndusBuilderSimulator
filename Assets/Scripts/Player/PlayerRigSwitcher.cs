@@ -158,6 +158,7 @@ namespace IndusBuilder.Player
                 ItemType.ClayJug => PlayerToolType.ClayJug,
                 ItemType.ResinTorch => PlayerToolType.ResinTorch,
                 ItemType.BambooTrough => PlayerToolType.BambooTrough,
+                ItemType.ClayBucket => PlayerToolType.ClayBucket,
                 ItemType.PlasterMix => PlayerToolType.ClayBasket,
                 _ => PlayerToolType.DiggingStick
             };
