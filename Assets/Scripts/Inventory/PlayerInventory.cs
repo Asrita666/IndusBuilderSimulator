@@ -364,9 +364,27 @@ namespace IndusBuilder.Inventory
             int max2 = r.Req2 != ItemType.None && r.Req2Count > 0 ? GetCount(r.Req2) / r.Req2Count : 99;
             return Mathf.Clamp(Mathf.Min(max1, max2), 0, 99);
         }
+        public bool TryRemoveActiveSlot(out ItemSlotData removed)
+        {
+            int idx = Mathf.Clamp(_selectedHotbarIndex, 0, HotbarSize - 1);
+            removed = _hotbar[idx];
+            if (removed.IsEmpty) return false;
+            _hotbar[idx].Clear();
+            OnChanged?.Invoke();
+            return true;
+        }
+        public bool IsWorkbenchAvailable()
+        {
+            Vector3 p = transform.position;
+            var dpc = GetComponentInChildren<IndusBuilder.Player.DesktopPlayerController>();
+            if (dpc != null && dpc.gameObject.activeInHierarchy) p = dpc.transform.position;
+            else if (Camera.main != null) p = Camera.main.transform.position;
+            return IndusBuilder.Building.CampStationPiece.IsNearWorkbench(p, 8.5f);
+        }
         public bool CanCraft(int recipeIndex, int amount = 1)
         {
-            if (amount <= 0) return false;
+            if (recipeIndex < 0 || recipeIndex >= ItemRegistry.Recipes.Length || amount <= 0) return false;
+            if (ItemRegistry.Recipes[recipeIndex].RequiresWorkbench && !IsWorkbenchAvailable()) return false;
             return GetMaxCraftable(recipeIndex) >= amount;
         }
         public bool EnqueueCraft(int recipeIndex, int amount = 1)

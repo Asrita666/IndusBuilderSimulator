@@ -51,7 +51,11 @@ namespace IndusBuilder.Inventory
         FlintAxe = 42,
         StonePickaxe = 43,
         PlasterTrowel = 44,
-        BambooSpear = 45
+        BambooSpear = 45,
+        Workbench = 46,
+        Campfire = 47,
+        ClayKiln = 48,
+        StorageChest = 49
     }
     public enum EquipSlotType
     {
@@ -108,6 +112,7 @@ namespace IndusBuilder.Inventory
         public int Req1Count;
         public ItemType Req2;
         public int Req2Count;
+        public bool RequiresWorkbench;
     }
     public static class ItemRegistry
     {
@@ -134,9 +139,9 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Форма для кирпичей", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.ClayMoldBrick, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 2 },
             new CraftRecipe { Title = "Форма для блоков", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.ClayMoldBlock, OutputCount = 1, Req1 = ItemType.TimberLog, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 2 },
             new CraftRecipe { Title = "Глиняная плита", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.ClaySlab, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 3, Req2 = ItemType.RawClay, Req2Count = 1 },
-            new CraftRecipe { Title = "Глиняные ступеньки", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.ClayStairs, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 4, Req2 = ItemType.RawClay, Req2Count = 2 },
-            new CraftRecipe { Title = "Глиняный столб", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.ClayPillar, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 3, Req2 = ItemType.RawClay, Req2Count = 1 },
-            new CraftRecipe { Title = "Глиняная арка", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.ClayArch, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 5, Req2 = ItemType.RawClay, Req2Count = 2 },
+            new CraftRecipe { Title = "Глиняные ступеньки", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.ClayStairs, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 4, Req2 = ItemType.RawClay, Req2Count = 2, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Глиняный столб", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.ClayPillar, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 3, Req2 = ItemType.RawClay, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Глиняная арка", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.ClayArch, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 5, Req2 = ItemType.RawClay, Req2Count = 2, RequiresWorkbench = true },
             new CraftRecipe { Title = "Каркас стены из палок", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.StickFrameWall, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 4, Req2 = ItemType.PlantFiber, Req2Count = 2 },
             new CraftRecipe { Title = "Каркас крыши из палок", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.StickFrameRoof, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 4, Req2 = ItemType.BambooWood, Req2Count = 2 },
             new CraftRecipe { Title = "Плетёная верёвка", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.Rope, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 3, Req2 = ItemType.None, Req2Count = 0 },
@@ -145,10 +150,14 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Белая известь", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.LimePlaster, OutputCount = 4, Req1 = ItemType.Quicklime, Req1Count = 2, Req2 = ItemType.Sand, Req2Count = 1 },
             new CraftRecipe { Title = "Саманный раствор", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.PlasterMix, OutputCount = 6, Req1 = ItemType.RawClay, Req1Count = 2, Req2 = ItemType.Straw, Req2Count = 2 },
             new CraftRecipe { Title = "Факел из смолы (смола)", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.ResinTorch, OutputCount = 2, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.TreeResin, Req2Count = 1 },
-            new CraftRecipe { Title = "Кремнёвый топор", Category = "Инструменты", CraftTime = 4.0f, OutputItem = ItemType.FlintAxe, OutputCount = 1, Req1 = ItemType.Flint, Req1Count = 3, Req2 = ItemType.Rope, Req2Count = 1 },
-            new CraftRecipe { Title = "Каменная кирка", Category = "Инструменты", CraftTime = 4.0f, OutputItem = ItemType.StonePickaxe, OutputCount = 1, Req1 = ItemType.Stone, Req1Count = 3, Req2 = ItemType.Rope, Req2Count = 1 },
-            new CraftRecipe { Title = "Мастерок-гладилка", Category = "Инструменты", CraftTime = 3.0f, OutputItem = ItemType.PlasterTrowel, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 2, Req2 = ItemType.Flint, Req2Count = 1 },
-            new CraftRecipe { Title = "Бамбуковое копьё", Category = "Инструменты", CraftTime = 3.5f, OutputItem = ItemType.BambooSpear, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.Flint, Req2Count = 1 }
+            new CraftRecipe { Title = "Кремнёвый топор", Category = "Инструменты", CraftTime = 4.0f, OutputItem = ItemType.FlintAxe, OutputCount = 1, Req1 = ItemType.Flint, Req1Count = 3, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Каменная кирка", Category = "Инструменты", CraftTime = 4.0f, OutputItem = ItemType.StonePickaxe, OutputCount = 1, Req1 = ItemType.Stone, Req1Count = 3, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Мастерок-гладилка", Category = "Инструменты", CraftTime = 3.0f, OutputItem = ItemType.PlasterTrowel, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 2, Req2 = ItemType.Flint, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Бамбуковое копьё", Category = "Инструменты", CraftTime = 3.5f, OutputItem = ItemType.BambooSpear, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.Flint, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Верстак", Category = "Стройка", CraftTime = 4.0f, OutputItem = ItemType.Workbench, OutputCount = 1, Req1 = ItemType.TimberLog, Req1Count = 2, Req2 = ItemType.Rope, Req2Count = 2 },
+            new CraftRecipe { Title = "Костёр из камней", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.Campfire, OutputCount = 1, Req1 = ItemType.Stone, Req1Count = 5, Req2 = ItemType.Stick, Req2Count = 4 },
+            new CraftRecipe { Title = "Глиняная печь", Category = "Стройка", CraftTime = 5.0f, OutputItem = ItemType.ClayKiln, OutputCount = 1, Req1 = ItemType.RawClay, Req1Count = 8, Req2 = ItemType.Stone, Req2Count = 4, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Плетёный сундук", Category = "Стройка", CraftTime = 3.5f, OutputItem = ItemType.StorageChest, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 4, Req2 = ItemType.Rope, Req2Count = 2, RequiresWorkbench = true }
         };
         static ItemRegistry()
         {
@@ -197,6 +206,14 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.StonePickaxe, "Каменная кирка", "Заострённая кирка для быстрой добычи камня, известняка, кремня и плотного грунта.", 1, EquipSlotType.None, 0f, 0f, true, 120f);
             AddDef(ItemType.PlasterTrowel, "Мастерок-гладилка", "Гладилка для быстрой и экономной обмазки стен глиной и белой известью (вдвое меньше расхода).", 1, EquipSlotType.None, 0f, 0f, true, 130f);
             AddDef(ItemType.BambooSpear, "Бамбуковое копьё", "Длинное бамбуковое копьё с кремнёвым наконечником для охоты, рыбалки и сбора плодов.", 1, EquipSlotType.None, 0f, 0f, true, 100f);
+            AddDef(ItemType.Workbench, "Верстак", "Открывает продвинутый крафт инструментов тир-2, печи, сундука и сложных конструкций рядом со столом.", 4, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Campfire, "Костёр из камней", "Даёт тепло и свет ночью, вырабатывает древесный уголь. Зажигается и тушится на [E].", 4, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayKiln, "Глиняная печь", "Обжигает партии кирпичей (из 4 глины) или обожжённой извести (из 3 известняка) с углём.", 4, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.StorageChest, "Плетёный сундук", "Хранит до 12 стопок предметов. [E] — положить активный предмет или забрать последний.", 4, EquipSlotType.None, 0f, 0f, false);
+        }
+        public static bool IsCampStationItem(ItemType type)
+        {
+            return type == ItemType.Workbench || type == ItemType.Campfire || type == ItemType.ClayKiln || type == ItemType.StorageChest;
         }
         public static bool IsAxeItem(ItemType type)
         {
@@ -223,7 +240,8 @@ namespace IndusBuilder.Inventory
             return type == ItemType.ClayMoldBrick || type == ItemType.ClayMoldBlock || type == ItemType.ClayBrick
                 || type == ItemType.ClayWallBlock || type == ItemType.ClaySlab || type == ItemType.ClayStairs
                 || type == ItemType.ClayPillar || type == ItemType.ClayArch
-                || type == ItemType.StickFrameWall || type == ItemType.StickFrameRoof;
+                || type == ItemType.StickFrameWall || type == ItemType.StickFrameRoof
+                || IsCampStationItem(type);
         }
         private static void AddDef(ItemType type, string name, string desc, int maxStack, EquipSlotType slot, float armor, float warmth, bool isTool, float maxDurability = 0f)
         {

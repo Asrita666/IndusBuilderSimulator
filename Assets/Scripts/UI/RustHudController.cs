@@ -409,13 +409,27 @@ namespace IndusBuilder.UI
                 bool showLime = _player.ActiveItem == ItemType.LimePlaster;
                 bool showTrowel = _player.ActiveItem == ItemType.PlasterTrowel;
                 bool showSpear = _player.ActiveItem == ItemType.BambooSpear;
+                bool showTorch = _player.ActiveItem == ItemType.ResinTorch;
+                bool showBuild = ItemRegistry.IsPlaceableBuildItem(_player.ActiveItem);
                 bool showDig = ItemRegistry.IsDigTool(_player.ActiveItem);
                 bool showBucket = _player.ActiveItem == ItemType.ClayBucket;
                 bool showPole = IndusBuilder.Building.FreeformFrameSystem.IsFramePoleItem(_player.ActiveItem);
                 bool showLeaf = _player.ActiveItem == ItemType.PalmLeaf;
                 bool toastVisible = _toastPanel != null && _toastPanel.activeSelf;
-                _basketModeText.gameObject.SetActive((showClay || showLime || showTrowel || showSpear || showDig || showBucket || showPole || showLeaf) && !anyMenu && !toastVisible);
-                if (showTrowel)
+                _basketModeText.gameObject.SetActive((showClay || showLime || showTrowel || showSpear || showTorch || showBuild || showDig || showBucket || showPole || showLeaf) && !anyMenu && !toastVisible);
+                if (showTorch)
+                {
+                    _basketModeText.text = "[F] Зажечь/потушить  |  [ПКМ] Воткнуть в землю  |  [ЛКМ] Обжечь";
+                }
+                else if (showBuild)
+                {
+                    var bs = Object.FindAnyObjectByType<IndusBuilder.Building.BuildingPlacementSystem>();
+                    bool gridOn = bs != null && bs.IsRelativeGridActive;
+                    _basketModeText.text = gridOn
+                        ? "Сетка от блока (шаг 0.5м)  |  [R] Поворот 90°  |  [ЛКМ] Поставить"
+                        : "[Зажать Tab] Сетка от блока  |  [R] Поворот  |  [ЛКМ] Поставить";
+                }
+                else if (showTrowel)
                 {
                     _basketModeText.text = "[ЛКМ] Обмазка глиной (экономно)  |  [ПКМ] Белая известь";
                 }
@@ -738,12 +752,20 @@ namespace IndusBuilder.UI
                 _craftPreviewIcon.sprite = sp;
                 _craftPreviewIcon.enabled = sp != null;
             }
+            bool wbOk = _inventory.IsWorkbenchAvailable();
             if (_craftPreviewTitle != null) _craftPreviewTitle.text = $"{selR.Title} ×{selR.OutputCount * _craftAmount}";
-            if (_craftPreviewMeta != null) _craftPreviewMeta.text = $"{selR.Category}  ·  {selR.CraftTime * _craftAmount:F1} с";
+            if (_craftPreviewMeta != null)
+            {
+                string wbTag = selR.RequiresWorkbench
+                    ? (wbOk ? "  ·  <color=#78BD70>Верстак рядом</color>" : "  ·  <color=#D4A459>Нужен верстак</color>")
+                    : string.Empty;
+                _craftPreviewMeta.text = $"{selR.Category}  ·  {selR.CraftTime * _craftAmount:F1} с{wbTag}";
+            }
             if (_craftPreviewDesc != null) _craftPreviewDesc.text = outDef != null ? outDef.Description : string.Empty;
             UpdateCostRow(_craftCost1Row, _craftCost1Icon, _craftCost1Name, _craftCost1Count, selR.Req1, selR.Req1Count * _craftAmount);
             UpdateCostRow(_craftCost2Row, _craftCost2Icon, _craftCost2Name, _craftCost2Count, selR.Req2, selR.Req2Count * _craftAmount);
             if (_craftAmountText != null) _craftAmountText.text = _craftAmount.ToString();
+            bool needWb = selR.RequiresWorkbench && !wbOk;
             bool enough = _inventory.CanCraft(_selectedRecipeIdx, _craftAmount);
             if (_craftStartBtn != null) _craftStartBtn.interactable = enough;
             if (_craftStartBtnBg != null)
@@ -754,10 +776,18 @@ namespace IndusBuilder.UI
             }
             if (_craftStartBtnText != null)
             {
-                _craftStartBtnText.text = enough ? $"Скрафтить · {selR.CraftTime * _craftAmount:F1} с" : "Недостаточно ресурсов";
-                _craftStartBtnText.color = enough
-                    ? new Color(0.08f, 0.09f, 0.10f, 1f)
-                    : new Color(0.58f, 0.56f, 0.52f, 1f);
+                if (needWb)
+                {
+                    _craftStartBtnText.text = "Подойдите к верстаку";
+                    _craftStartBtnText.color = new Color(0.83f, 0.64f, 0.35f, 1f);
+                }
+                else
+                {
+                    _craftStartBtnText.text = enough ? $"Скрафтить · {selR.CraftTime * _craftAmount:F1} с" : "Недостаточно ресурсов";
+                    _craftStartBtnText.color = enough
+                        ? new Color(0.08f, 0.09f, 0.10f, 1f)
+                        : new Color(0.58f, 0.56f, 0.52f, 1f);
+                }
             }
         }
         private void UpdateCostRow(GameObject row, Image icon, TextMeshProUGUI nameTxt, TextMeshProUGUI countTxt, ItemType item, int needed)

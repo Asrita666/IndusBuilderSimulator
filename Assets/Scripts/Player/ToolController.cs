@@ -17,7 +17,14 @@ namespace IndusBuilder.Player
         private readonly GameObject[] _spawnedModels = new GameObject[12];
         private Transform _bucketFillVisual;
         private Light _torchLight;
+        private ParticleSystem _torchParticles;
+        private bool _torchLit;
+        private float _torchBurnAccum;
+        private float _torchNoiseSeed;
+        private static Material _torchFxMat;
+        private static Mesh _torchCubeMesh;
         private Transform _handAnchor;
+        public bool IsTorchLit => _torchLit;
         private FirstPersonHandAnimator _handAnim;
         private PlayerToolType _currentTool;
         private ItemType _currentItem = ItemType.None;
@@ -145,14 +152,54 @@ namespace IndusBuilder.Player
                     foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     if (i == (int)PlayerToolType.ResinTorch)
                     {
+                        _torchNoiseSeed = Random.Range(0f, 100f);
                         var lgo = new GameObject("TorchFlameLight");
                         lgo.transform.SetParent(go.transform, false);
-                        lgo.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+                        lgo.transform.localPosition = new Vector3(0f, 0.78f, 0f);
                         _torchLight = lgo.AddComponent<Light>();
                         _torchLight.type = LightType.Point;
-                        _torchLight.color = Palette.TorchFlame;
-                        _torchLight.range = 6.5f;
-                        _torchLight.intensity = 2.4f;
+                        _torchLight.color = new Color(1.0f, 0.62f, 0.24f, 1f);
+                        _torchLight.range = 10.5f;
+                        _torchLight.intensity = 2.6f;
+                        _torchLight.enabled = _torchLit;
+                        var pgo = new GameObject("TorchFlameFX");
+                        pgo.transform.SetParent(go.transform, false);
+                        pgo.transform.localPosition = new Vector3(0f, 0.70f, 0f);
+                        pgo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+                        _torchParticles = pgo.AddComponent<ParticleSystem>();
+                        var main = _torchParticles.main;
+                        main.playOnAwake = false;
+                        main.loop = true;
+                        main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.52f);
+                        main.startSpeed = new ParticleSystem.MinMaxCurve(0.45f, 1.15f);
+                        main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.055f);
+                        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1.0f, 0.74f, 0.20f, 1f), new Color(0.95f, 0.30f, 0.06f, 1f));
+                        main.gravityModifier = -0.35f;
+                        var em = _torchParticles.emission;
+                        em.rateOverTime = 16f;
+                        var shape = _torchParticles.shape;
+                        shape.shapeType = ParticleSystemShapeType.Cone;
+                        shape.angle = 20f;
+                        shape.radius = 0.032f;
+                        var pr = pgo.GetComponent<ParticleSystemRenderer>();
+                        pr.renderMode = ParticleSystemRenderMode.Mesh;
+                        if (_torchCubeMesh == null)
+                        {
+                            var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                            _torchCubeMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+                            Destroy(tmp);
+                        }
+                        if (_torchFxMat == null)
+                        {
+                            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+                            _torchFxMat = new Material(sh);
+                            Color fc = new Color(1.0f, 0.58f, 0.16f, 1f);
+                            _torchFxMat.SetColor("_BaseColor", fc);
+                            _torchFxMat.color = fc;
+                        }
+                        pr.mesh = _torchCubeMesh;
+                        pr.sharedMaterial = _torchFxMat;
+                        pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     }
                     go.SetActive(false);
                     _spawnedModels[i] = go;
@@ -194,6 +241,74 @@ namespace IndusBuilder.Player
                     _handAnim.TriggerAction(HandActionType.Equip);
                 }
             }
+        }
+        private void Update()
+        {
+            if (!Application.isPlaying) return;
+            bool torchHeldAndLit = _currentItem == ItemType.ResinTorch && _torchLit && _torchLight != null;
+            if (torchHeldAndLit)
+            {
+                var dpc = Object.FindAnyObjectByType<DesktopPlayerController>();
+                if (dpc != null && VoxelWorldManager.IsUnderwater(dpc.transform.position.x, dpc.transform.position.z) && dpc.transform.position.y < VoxelWorldManager.WaterLevelY - 0.1f)
+                {
+                    _torchLit = false;
+                    var rig = Object.FindAnyObjectByType<PlayerRigSwitcher>();
+                    if (rig != null && rig.Tutorial != null) rig.Tutorial.ShowToast("Факел погас в воде", true);
+                    torchHeldAndLit = false;
+                }
+            }
+            if (_torchLight != null) _torchLight.enabled = torchHeldAndLit;
+            if (_torchParticles != null)
+            {
+                if (torchHeldAndLit && !_torchParticles.isPlaying) _torchParticles.Play();
+                else if (!torchHeldAndLit && _torchParticles.isPlaying) _torchParticles.Stop();
+            }
+            if (torchHeldAndLit)
+            {
+                float n = Mathf.PerlinNoise(Time.time * 8.2f, _torchNoiseSeed);
+                _torchLight.intensity = 2.2f + n * 1.15f;
+                _torchBurnAccum += Time.deltaTime * 0.55f;
+                if (_torchBurnAccum >= 2.0f)
+                {
+                    _torchBurnAccum -= 2.0f;
+                    var rig = Object.FindAnyObjectByType<PlayerRigSwitcher>();
+                    if (rig != null)
+                    {
+                        ConsumeToolDurability(rig, 2.0f);
+                        if (rig.ActiveItem != ItemType.ResinTorch) _torchLit = false;
+                    }
+                }
+            }
+        }
+        public bool ToggleTorchIgnite(IPlayerInteractor player)
+        {
+            if (_currentItem != ItemType.ResinTorch) return false;
+            _torchLit = !_torchLit;
+            if (_torchLight != null) _torchLight.enabled = _torchLit;
+            if (_torchParticles != null)
+            {
+                if (_torchLit) _torchParticles.Play();
+                else _torchParticles.Stop();
+            }
+            if (player != null && player.Tutorial != null)
+            {
+                player.Tutorial.ShowToast(_torchLit ? "Факел зажжён" : "Факел потушен", false);
+            }
+            if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(transform.position);
+            return true;
+        }
+        public bool TryPlantTorch(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (player == null || player.Inventory == null || player.ActiveItem != ItemType.ResinTorch) return false;
+            if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
+            if (_buildingSystem == null) return false;
+            if (!TryRaycastTerrain(aimOrigin, aimDir, 4.5f, out RaycastHit hit) || hit.normal.y < 0.45f) return false;
+            var go = _buildingSystem.SpawnStandingTorch(hit.point, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+            if (go == null) return false;
+            player.Inventory.RemoveItem(ItemType.ResinTorch, 1);
+            _torchLit = false;
+            if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
+            return true;
         }
         public bool RequestClayPlace(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
@@ -247,11 +362,23 @@ namespace IndusBuilder.Player
             if (mold != null) return mold.Interact(player);
             if (player.VoxelWorld == null) return false;
             Vector3 placePos = hit.point + hit.normal * 0.14f;
-            if (!player.VoxelWorld.HasClaySupport(placePos))
+            float baseGround = VoxelWorldManager.EvaluateTerrainHeight(placePos.x, placePos.z);
+            bool isPatchingHole = placePos.y <= baseGround + 0.18f;
+            bool touchesStructure = false;
+            var nearCols = Physics.OverlapSphere(placePos, 0.95f);
+            for (int i = 0; i < nearCols.Length; i++)
             {
-                player.Inventory.RemoveItem(clayItem, 1);
-                WorldPickupItem.SpawnDrop(ItemType.RawClay, 1, placePos, Vector3.down * 1.4f + Random.insideUnitSphere * 0.35f);
-                if (player.Tutorial != null) player.Tutorial.ShowToast("Глина упала — нужен каркас из палок [Q]!", true);
+                if (nearCols[i].GetComponentInParent<StickFramePiece>() != null
+                    || nearCols[i].GetComponentInParent<FrameBeam>() != null
+                    || nearCols[i].GetComponentInParent<ClayBuildPiece>() != null)
+                {
+                    touchesStructure = true;
+                    break;
+                }
+            }
+            if (!isPatchingHole && !touchesStructure)
+            {
+                if (player.Tutorial != null) player.Tutorial.ShowToast("Стены строятся от каркаса — глина для каркасов, форм и заделки щелей", true);
                 return false;
             }
             var res = player.VoxelWorld.ApplyOp(new VoxelOp(placePos, 0.40f, 0.95f, VoxelOpMode.AddClay, VoxelMaterialType.RawClay));
@@ -526,6 +653,11 @@ namespace IndusBuilder.Player
             {
                 if (player.ActiveItem == ItemType.ResinTorch)
                 {
+                    if (!_torchLit)
+                    {
+                        if (player.Tutorial != null) player.Tutorial.ShowToast("Зажгите факел [F]", true);
+                        return false;
+                    }
                     mold.AccelerateDrying(2.5f);
                     ConsumeToolDurability(player, 2.5f);
                     return true;
@@ -556,6 +688,11 @@ namespace IndusBuilder.Player
                 }
                 if (player.ActiveItem == ItemType.ResinTorch)
                 {
+                    if (!_torchLit)
+                    {
+                        if (player.Tutorial != null) player.Tutorial.ShowToast("Зажгите факел [F]", true);
+                        return false;
+                    }
                     bool changed = _buildingSystem != null && buildPiece.ApplyFire(_buildingSystem.FiredMaterial);
                     if (changed)
                     {
@@ -623,6 +760,7 @@ namespace IndusBuilder.Player
                     {
                         ConsumeToolDurability(player, 1.5f);
                         if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
+                        StructuralSupportChecker.CheckAround(player.VoxelWorld, hit.point, 2.2f);
                     }
                     SpawnExcavatedDrops(res, hit.point + hit.normal * 0.25f, aimOrigin);
                     if (player.Tutorial != null && res.RawClayHarvested > 0) player.Tutorial.NotifyDigClay(res.RawClayHarvested);
@@ -640,6 +778,11 @@ namespace IndusBuilder.Player
                 }
                 case ItemType.ResinTorch:
                 {
+                    if (!_torchLit)
+                    {
+                        if (player.Tutorial != null) player.Tutorial.ShowToast("Зажгите факел [F]", true);
+                        return false;
+                    }
                     var face = hit.collider.GetComponentInParent<FrameFacePanel>();
                     if (face != null && _buildingSystem != null && face.ApplyFire(_buildingSystem.FiredMaterial))
                     {
@@ -726,6 +869,8 @@ namespace IndusBuilder.Player
                 {
                     return node.TryHarvest(player.ActiveItem, hit.point, aimDir, out _);
                 }
+                var station = hit.collider.GetComponentInParent<CampStationPiece>();
+                if (station != null) return station.Interact(player);
                 var mold = hit.collider.GetComponentInParent<ClayMoldStation>();
                 if (mold != null) return mold.Interact(player);
             }
@@ -829,6 +974,12 @@ namespace IndusBuilder.Player
         {
             if (player == null || player.Inventory == null) return false;
             if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 4.8f)) return false;
+            var station = hit.collider.GetComponentInParent<CampStationPiece>();
+            if (station != null)
+            {
+                station.Dismantle(player);
+                return true;
+            }
             var mold = hit.collider.GetComponentInParent<ClayMoldStation>();
             if (mold != null) return mold.TryPickupEmpty(player);
             var hitFace = hit.collider.GetComponentInParent<FrameFacePanel>();

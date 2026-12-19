@@ -21,6 +21,11 @@ namespace IndusBuilder.Building
         [SerializeField] private GameObject _clayArchPrefab;
         [SerializeField] private GameObject _stickFrameWallPrefab;
         [SerializeField] private GameObject _stickFrameRoofPrefab;
+        [SerializeField] private GameObject _workbenchPrefab;
+        [SerializeField] private GameObject _campfirePrefab;
+        [SerializeField] private GameObject _clayKilnPrefab;
+        [SerializeField] private GameObject _storageChestPrefab;
+        [SerializeField] private GameObject _standingTorchPrefab;
         [SerializeField] private Material _rawClayMat;
         [SerializeField] private Material _plasteredClayMat;
         [SerializeField] private Material _firedClayMat;
@@ -31,13 +36,32 @@ namespace IndusBuilder.Building
         private GameObject _digSphereGhost;
         private GameObject _bucketScoopGhost;
         private GameObject _pieceGhost;
+        private GameObject _relativeGridObj;
+        private GameObject _gridCellHighlight;
+        private Material _gridLineMat;
+        private Material _gridCellMat;
         private ItemType _pieceGhostType = ItemType.None;
         private float _yawOffset;
         private float _previewAlpha = 0.18f;
         private bool _hasValidPlacement;
+        private bool _relativeGridActive;
         private Vector3 _ghostPos;
         private Quaternion _ghostRot = Quaternion.identity;
         private readonly List<Renderer> _ghostRenderers = new List<Renderer>();
+        public bool IsRelativeGridActive => _relativeGridActive;
+        public void SetRelativeGridActive(bool active)
+        {
+            _relativeGridActive = active;
+            if (!active) HideRelativeGrid();
+        }
+        public void ConfigureStations(GameObject workbench, GameObject campfire, GameObject kiln, GameObject chest, GameObject standingTorch)
+        {
+            _workbenchPrefab = workbench;
+            _campfirePrefab = campfire;
+            _clayKilnPrefab = kiln;
+            _storageChestPrefab = chest;
+            _standingTorchPrefab = standingTorch;
+        }
         public Material RawClayMaterial => _rawClayMat;
         public Material PlasteredMaterial => _plasteredClayMat;
         public Material FiredMaterial => _firedClayMat;
@@ -231,7 +255,7 @@ namespace IndusBuilder.Building
                 HideAllPreviews(false);
                 return;
             }
-            bool isDigTool = item == ItemType.BambooShovel || item == ItemType.DiggingStick;
+            bool isDigTool = ItemRegistry.IsDigTool(item);
             bool isBucket = item == ItemType.ClayBucket;
             bool isBuild = ItemRegistry.IsPlaceableBuildItem(item);
             if (!isDigTool && !isBucket && !isBuild)
@@ -243,6 +267,7 @@ namespace IndusBuilder.Building
             {
                 HideDigGhosts();
                 HidePieceGhost();
+                HideRelativeGrid();
                 _hasValidPlacement = false;
                 if (!TryRaycastSkippingPickups(aimOrigin, aimDir, 5.2f, out RaycastHit bucketHit) || bucketHit.collider.GetComponentInParent<ClayMoldStation>() != null)
                 {
@@ -262,6 +287,7 @@ namespace IndusBuilder.Building
             {
                 HideBucketGhost();
                 HidePieceGhost();
+                HideRelativeGrid();
                 _hasValidPlacement = false;
                 if (!TryRaycastSkippingPickups(aimOrigin, aimDir, 5.2f, out RaycastHit digHit) || digHit.collider.GetComponentInParent<VoxelChunk>() == null || player.VoxelWorld == null)
                 {
@@ -271,11 +297,12 @@ namespace IndusBuilder.Building
                 EnsureDigGhosts();
                 bool allowed = player.VoxelWorld.CheckDigPermission(digHit.point, out _) == DigPermission.Allowed;
                 bool isShovel = item == ItemType.BambooShovel;
+                bool isPick = item == ItemType.StonePickaxe;
                 Material mat = allowed ? _ghostValidMat : _ghostInvalidMat;
                 if (player.DigMode == ShovelDigMode.FlatCut)
                 {
                     if (_digSphereGhost != null) _digSphereGhost.SetActive(false);
-                    Vector3 half = isShovel ? new Vector3(0.46f, 0.28f, 0.46f) : new Vector3(0.30f, 0.20f, 0.30f);
+                    Vector3 half = isShovel ? new Vector3(0.46f, 0.28f, 0.46f) : (isPick ? new Vector3(0.38f, 0.26f, 0.38f) : new Vector3(0.30f, 0.20f, 0.30f));
                     float yaw = GetDigYaw(aimDir);
                     _digBoxGhost.transform.position = digHit.point - Vector3.up * 0.18f;
                     _digBoxGhost.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
@@ -286,8 +313,8 @@ namespace IndusBuilder.Building
                 else
                 {
                     if (_digBoxGhost != null) _digBoxGhost.SetActive(false);
-                    float r = isShovel ? 0.52f : 0.36f;
-                    _digSphereGhost.transform.position = digHit.point - digHit.normal * (isShovel ? 0.16f : 0.11f);
+                    float r = isShovel ? 0.52f : (isPick ? 0.44f : 0.36f);
+                    _digSphereGhost.transform.position = digHit.point - digHit.normal * (isShovel ? 0.16f : 0.12f);
                     _digSphereGhost.transform.localScale = Vector3.one * (r * 2f);
                     _digSphereGhost.GetComponent<Renderer>().sharedMaterial = mat;
                     _digSphereGhost.SetActive(true);
@@ -308,45 +335,69 @@ namespace IndusBuilder.Building
                 return;
             }
             Vector3 size = GetPieceSize(item);
-            var targetPiece = hit.collider.GetComponentInParent<ClayBuildPiece>();
-            var targetFrame = hit.collider.GetComponentInParent<StickFramePiece>();
-            Transform snapTarget = targetPiece != null ? targetPiece.transform : (targetFrame != null ? targetFrame.transform : null);
-            Vector3 snapSize = targetPiece != null ? targetPiece.BoundsSize : (targetFrame != null ? targetFrame.BoundsSize : Vector3.zero);
-            if (snapTarget != null && !ItemRegistry.IsMoldItem(item))
+            if (_relativeGridActive && TryFindNearestAnchorBlock(hit.point, 12f, out Transform anchor, out Vector3 anchorSize))
             {
-                Vector3 localN = snapTarget.InverseTransformDirection(hit.normal);
-                Vector3 axisDir;
-                float tExt;
-                float pExt;
-                if (Mathf.Abs(localN.y) >= Mathf.Abs(localN.x) && Mathf.Abs(localN.y) >= Mathf.Abs(localN.z))
-                {
-                    float yOff = localN.y >= 0f ? snapSize.y : -size.y;
-                    _ghostPos = snapTarget.position + snapTarget.up * yOff;
-                }
-                else if (Mathf.Abs(localN.x) >= Mathf.Abs(localN.z))
-                {
-                    axisDir = localN.x >= 0f ? snapTarget.right : -snapTarget.right;
-                    tExt = snapSize.x * 0.5f;
-                    pExt = size.x * 0.5f;
-                    _ghostPos = snapTarget.position + axisDir * (tExt + pExt);
-                }
-                else
-                {
-                    axisDir = localN.z >= 0f ? snapTarget.forward : -snapTarget.forward;
-                    tExt = snapSize.z * 0.5f;
-                    pExt = size.z * 0.5f;
-                    _ghostPos = snapTarget.position + axisDir * (tExt + pExt);
-                }
+                Vector3 lp = anchor.InverseTransformPoint(hit.point);
+                lp.x = Mathf.Round(lp.x / 0.5f) * 0.5f;
+                lp.z = Mathf.Round(lp.z / 0.5f) * 0.5f;
+                float stepY = Mathf.Max(0.25f, anchorSize.y);
+                lp.y = Mathf.Abs(lp.y) < anchorSize.y * 0.65f ? 0f : Mathf.Round(lp.y / stepY) * stepY;
+                _ghostPos = anchor.TransformPoint(lp);
                 float snapRotY = Mathf.Round(_yawOffset / 90f) * 90f;
-                _ghostRot = snapTarget.rotation * Quaternion.Euler(0f, snapRotY, 0f);
+                _ghostRot = anchor.rotation * Quaternion.Euler(0f, snapRotY, 0f);
                 _hasValidPlacement = true;
+                EnsureRelativeGrid();
+                _relativeGridObj.transform.position = anchor.position + anchor.up * (lp.y + 0.04f);
+                _relativeGridObj.transform.rotation = anchor.rotation;
+                _relativeGridObj.SetActive(true);
+                _gridCellHighlight.transform.position = _ghostPos + anchor.up * 0.055f;
+                _gridCellHighlight.transform.rotation = _ghostRot;
+                _gridCellHighlight.transform.localScale = new Vector3(Mathf.Max(0.32f, size.x), 1f, Mathf.Max(0.32f, size.z));
+                _gridCellHighlight.SetActive(true);
             }
             else
             {
-                float yaw = GetDigYaw(aimDir);
-                _ghostPos = hit.point;
-                _ghostRot = Quaternion.Euler(0f, yaw, 0f);
-                _hasValidPlacement = hit.normal.y > 0.35f;
+                HideRelativeGrid();
+                var targetPiece = hit.collider.GetComponentInParent<ClayBuildPiece>();
+                var targetFrame = hit.collider.GetComponentInParent<StickFramePiece>();
+                Transform snapTarget = targetPiece != null ? targetPiece.transform : (targetFrame != null ? targetFrame.transform : null);
+                Vector3 snapSize = targetPiece != null ? targetPiece.BoundsSize : (targetFrame != null ? targetFrame.BoundsSize : Vector3.zero);
+                if (snapTarget != null && !ItemRegistry.IsMoldItem(item) && !ItemRegistry.IsCampStationItem(item))
+                {
+                    Vector3 localN = snapTarget.InverseTransformDirection(hit.normal);
+                    Vector3 axisDir;
+                    float tExt;
+                    float pExt;
+                    if (Mathf.Abs(localN.y) >= Mathf.Abs(localN.x) && Mathf.Abs(localN.y) >= Mathf.Abs(localN.z))
+                    {
+                        float yOff = localN.y >= 0f ? snapSize.y : -size.y;
+                        _ghostPos = snapTarget.position + snapTarget.up * yOff;
+                    }
+                    else if (Mathf.Abs(localN.x) >= Mathf.Abs(localN.z))
+                    {
+                        axisDir = localN.x >= 0f ? snapTarget.right : -snapTarget.right;
+                        tExt = snapSize.x * 0.5f;
+                        pExt = size.x * 0.5f;
+                        _ghostPos = snapTarget.position + axisDir * (tExt + pExt);
+                    }
+                    else
+                    {
+                        axisDir = localN.z >= 0f ? snapTarget.forward : -snapTarget.forward;
+                        tExt = snapSize.z * 0.5f;
+                        pExt = size.z * 0.5f;
+                        _ghostPos = snapTarget.position + axisDir * (tExt + pExt);
+                    }
+                    float snapRotY = Mathf.Round(_yawOffset / 90f) * 90f;
+                    _ghostRot = snapTarget.rotation * Quaternion.Euler(0f, snapRotY, 0f);
+                    _hasValidPlacement = true;
+                }
+                else
+                {
+                    float yaw = GetDigYaw(aimDir);
+                    _ghostPos = hit.point;
+                    _ghostRot = Quaternion.Euler(0f, yaw, 0f);
+                    _hasValidPlacement = hit.normal.y > 0.35f;
+                }
             }
             _pieceGhost.transform.position = _ghostPos;
             _pieceGhost.transform.rotation = _ghostRot;
@@ -384,6 +435,18 @@ namespace IndusBuilder.Building
             {
                 var station = go.AddComponent<ClayMoldStation>();
                 station.Configure(item == ItemType.ClayMoldBrick ? MoldKind.BrickMold : MoldKind.BlockMold);
+            }
+            else if (ItemRegistry.IsCampStationItem(item))
+            {
+                var station = go.AddComponent<CampStationPiece>();
+                CampStationKind sk = item switch
+                {
+                    ItemType.Workbench => CampStationKind.Workbench,
+                    ItemType.Campfire => CampStationKind.Campfire,
+                    ItemType.ClayKiln => CampStationKind.ClayKiln,
+                    _ => CampStationKind.StorageChest
+                };
+                station.Configure(sk, size);
             }
             else if (ItemRegistry.IsStickFrameItem(item))
             {
@@ -456,11 +519,130 @@ namespace IndusBuilder.Building
             }
             return found;
         }
+        public GameObject SpawnStandingTorch(Vector3 pos, Quaternion rot)
+        {
+            if (_standingTorchPrefab == null) return null;
+            var go = Instantiate(_standingTorchPrefab, pos, rot);
+            go.name = "Placed_StandingTorch";
+            var existingCols = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < existingCols.Length; i++) Destroy(existingCols[i]);
+            var bc = go.AddComponent<BoxCollider>();
+            bc.size = new Vector3(0.24f, 0.95f, 0.24f);
+            bc.center = new Vector3(0f, 0.475f, 0f);
+            var st = go.AddComponent<CampStationPiece>();
+            st.Configure(CampStationKind.StandingTorch, new Vector3(0.24f, 0.95f, 0.24f));
+            return go;
+        }
+        private static bool TryFindNearestAnchorBlock(Vector3 aimPoint, float maxRadius, out Transform anchor, out Vector3 anchorSize)
+        {
+            anchor = null;
+            anchorSize = Vector3.one;
+            float bestSq = maxRadius * maxRadius;
+            var cols = Physics.OverlapSphere(aimPoint, maxRadius);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var c = cols[i];
+                if (c == null) continue;
+                var bp = c.GetComponentInParent<ClayBuildPiece>();
+                if (bp != null)
+                {
+                    float d = (bp.transform.position - aimPoint).sqrMagnitude;
+                    if (d < bestSq) { bestSq = d; anchor = bp.transform; anchorSize = bp.BoundsSize; }
+                    continue;
+                }
+                var sf = c.GetComponentInParent<StickFramePiece>();
+                if (sf != null)
+                {
+                    float d = (sf.transform.position - aimPoint).sqrMagnitude;
+                    if (d < bestSq) { bestSq = d; anchor = sf.transform; anchorSize = sf.BoundsSize; }
+                    continue;
+                }
+                var st = c.GetComponentInParent<CampStationPiece>();
+                if (st != null && st.Kind != CampStationKind.StandingTorch)
+                {
+                    float d = (st.transform.position - aimPoint).sqrMagnitude;
+                    if (d < bestSq) { bestSq = d; anchor = st.transform; anchorSize = st.BoundsSize; }
+                }
+            }
+            return anchor != null;
+        }
+        private void EnsureRelativeGrid()
+        {
+            if (_relativeGridObj != null && _gridCellHighlight != null) return;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            if (_gridLineMat == null) _gridLineMat = MakeGhostMat(sh, new Color(0.38f, 0.84f, 1.0f, 0.56f));
+            if (_gridCellMat == null) _gridCellMat = MakeGhostMat(sh, new Color(0.55f, 0.94f, 1.0f, 0.34f));
+            if (_relativeGridObj == null)
+            {
+                _relativeGridObj = new GameObject("RelativeBuildGrid");
+                var mf = _relativeGridObj.AddComponent<MeshFilter>();
+                var mr = _relativeGridObj.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = _gridLineMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mf.sharedMesh = BuildGridQuadMesh(5.0f, 1.0f, 0.022f);
+                _relativeGridObj.SetActive(false);
+            }
+            if (_gridCellHighlight == null)
+            {
+                _gridCellHighlight = new GameObject("RelativeGridCell");
+                var mf = _gridCellHighlight.AddComponent<MeshFilter>();
+                var mr = _gridCellHighlight.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = _gridCellMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                var m = new Mesh();
+                m.vertices = new[]
+                {
+                    new Vector3(-0.5f, 0f, -0.5f), new Vector3(-0.5f, 0f, 0.5f),
+                    new Vector3(0.5f, 0f, 0.5f), new Vector3(0.5f, 0f, -0.5f)
+                };
+                m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+                m.RecalculateNormals();
+                mf.sharedMesh = m;
+                _gridCellHighlight.SetActive(false);
+            }
+        }
+        private static Mesh BuildGridQuadMesh(float halfExtent, float step, float thickness)
+        {
+            var verts = new List<Vector3>();
+            var tris = new List<int>();
+            float ht = thickness * 0.5f;
+            for (float p = -halfExtent; p <= halfExtent + 0.001f; p += step)
+            {
+                bool isMajor = Mathf.Abs(p) < 0.01f;
+                float w = isMajor ? ht * 2.2f : ht;
+                int b1 = verts.Count;
+                verts.Add(new Vector3(p - w, 0f, -halfExtent));
+                verts.Add(new Vector3(p - w, 0f, halfExtent));
+                verts.Add(new Vector3(p + w, 0f, halfExtent));
+                verts.Add(new Vector3(p + w, 0f, -halfExtent));
+                tris.Add(b1); tris.Add(b1 + 1); tris.Add(b1 + 2);
+                tris.Add(b1); tris.Add(b1 + 2); tris.Add(b1 + 3);
+                int b2 = verts.Count;
+                verts.Add(new Vector3(-halfExtent, 0f, p - w));
+                verts.Add(new Vector3(-halfExtent, 0f, p + w));
+                verts.Add(new Vector3(halfExtent, 0f, p + w));
+                verts.Add(new Vector3(halfExtent, 0f, p - w));
+                tris.Add(b2); tris.Add(b2 + 1); tris.Add(b2 + 2);
+                tris.Add(b2); tris.Add(b2 + 2); tris.Add(b2 + 3);
+            }
+            var mesh = new Mesh();
+            mesh.name = "RelativeGridMesh";
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+        private void HideRelativeGrid()
+        {
+            if (_relativeGridObj != null) _relativeGridObj.SetActive(false);
+            if (_gridCellHighlight != null) _gridCellHighlight.SetActive(false);
+        }
         private void HideAllPreviews(bool hideFreeform = true)
         {
             HideDigGhosts();
             HideBucketGhost();
             HidePieceGhost();
+            HideRelativeGrid();
             if (hideFreeform && FreeformFrameSystem.Instance != null) FreeformFrameSystem.Instance.HideAll();
             _hasValidPlacement = false;
         }
@@ -478,6 +660,10 @@ namespace IndusBuilder.Building
                 ItemType.ClayArch => _clayArchPrefab,
                 ItemType.StickFrameWall => _stickFrameWallPrefab,
                 ItemType.StickFrameRoof => _stickFrameRoofPrefab,
+                ItemType.Workbench => _workbenchPrefab,
+                ItemType.Campfire => _campfirePrefab,
+                ItemType.ClayKiln => _clayKilnPrefab,
+                ItemType.StorageChest => _storageChestPrefab,
                 _ => null
             };
         }
@@ -508,6 +694,10 @@ namespace IndusBuilder.Building
                 ItemType.ClayArch => new Vector3(1.00f, 1.30f, 0.34f),
                 ItemType.StickFrameWall => new Vector3(1.00f, 1.30f, 0.24f),
                 ItemType.StickFrameRoof => new Vector3(1.00f, 0.22f, 1.00f),
+                ItemType.Workbench => new Vector3(1.35f, 0.86f, 0.72f),
+                ItemType.Campfire => new Vector3(0.95f, 0.34f, 0.95f),
+                ItemType.ClayKiln => new Vector3(1.15f, 1.22f, 1.15f),
+                ItemType.StorageChest => new Vector3(0.96f, 0.58f, 0.56f),
                 _ => new Vector3(1.00f, 0.65f, 0.34f)
             };
         }

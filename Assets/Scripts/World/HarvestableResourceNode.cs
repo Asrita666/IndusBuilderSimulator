@@ -109,6 +109,22 @@ namespace IndusBuilder.World
             _fx.transform.position = hitPoint;
             _fx.Emit(_kind == ResourceNodeKind.Boulder ? 16 : 14);
         }
+        public void ForceCollapse()
+        {
+            Vector3 basePos = transform.position + Vector3.up * 0.25f;
+            if (_kind == ResourceNodeKind.Boulder)
+            {
+                WorldPickupItem.SpawnDrop(ItemType.Stone, 1, basePos, Vector3.up * 1.1f + Random.insideUnitSphere * 0.5f);
+            }
+            else
+            {
+                WorldPickupItem.SpawnDrop(ItemType.PlantFiber, 1, basePos, Vector3.up * 1.0f + Random.insideUnitSphere * 0.5f);
+                WorldPickupItem.SpawnDrop(ItemType.Stick, 1, basePos, Vector3.up * 1.1f + Random.insideUnitSphere * 0.5f);
+            }
+            OnConsumed?.Invoke();
+            OnConsumed = null;
+            Destroy(gameObject);
+        }
         public bool TryHarvest(ItemType tool, Vector3 hitPoint, Vector3 hitDir, out string failReason)
         {
             failReason = string.Empty;

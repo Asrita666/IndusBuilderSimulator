@@ -41,6 +41,9 @@ namespace IndusBuilder.Player
         private bool _invertY;
         private float _headBobScale = 1f;
         private float _stepTimer;
+        private bool _tabHeldForGrid;
+        private float _tabHoldTimer;
+        private bool _placedDuringTabHold;
         public Camera PlayerCamera => _playerCamera;
         public Transform HandAnchor => _handAnchor;
         public FirstPersonHandAnimator HandAnimator => _handAnim;
@@ -127,10 +130,45 @@ namespace IndusBuilder.Player
                 _playerCamera.transform.localRotation = Quaternion.Euler(9f, pan, 0f);
                 return;
             }
-            if (kb.tabKey.wasPressedThisFrame && _rig != null && _rig.ActiveMenu != UiMenuMode.StartMenu)
+            bool holdingBuild = _rig != null && (ItemRegistry.IsPlaceableBuildItem(_rig.ActiveItem) || FreeformFrameSystem.IsFramePoleItem(_rig.ActiveItem));
+            if (_rig != null && _rig.ActiveMenu == UiMenuMode.None && holdingBuild)
             {
-                _rig.SetMenuMode(_rig.ActiveMenu == UiMenuMode.Inventory ? UiMenuMode.None : UiMenuMode.Inventory);
-                return;
+                if (kb.tabKey.wasPressedThisFrame)
+                {
+                    _tabHeldForGrid = true;
+                    _tabHoldTimer = 0f;
+                    _placedDuringTabHold = false;
+                    if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
+                    if (_buildingSystem != null) _buildingSystem.SetRelativeGridActive(true);
+                }
+                if (_tabHeldForGrid && kb.tabKey.isPressed)
+                {
+                    _tabHoldTimer += Time.unscaledDeltaTime;
+                }
+                if (_tabHeldForGrid && kb.tabKey.wasReleasedThisFrame)
+                {
+                    if (_buildingSystem != null) _buildingSystem.SetRelativeGridActive(false);
+                    bool shouldOpenInv = _tabHoldTimer < 0.22f && !_placedDuringTabHold;
+                    _tabHeldForGrid = false;
+                    if (shouldOpenInv)
+                    {
+                        _rig.SetMenuMode(UiMenuMode.Inventory);
+                        return;
+                    }
+                }
+            }
+            else
+            {
+                if (_tabHeldForGrid)
+                {
+                    _tabHeldForGrid = false;
+                    if (_buildingSystem != null) _buildingSystem.SetRelativeGridActive(false);
+                }
+                if (kb.tabKey.wasPressedThisFrame && _rig != null && _rig.ActiveMenu != UiMenuMode.StartMenu)
+                {
+                    _rig.SetMenuMode(_rig.ActiveMenu == UiMenuMode.Inventory ? UiMenuMode.None : UiMenuMode.Inventory);
+                    return;
+                }
             }
             if (kb.qKey.wasPressedThisFrame && _rig != null && _rig.ActiveMenu != UiMenuMode.StartMenu)
             {
@@ -301,9 +339,14 @@ namespace IndusBuilder.Player
             }
             bool isClayItem = _rig.ActiveItem == ItemType.RawClay || _rig.ActiveItem == ItemType.PlasterMix;
             bool isPoleItem = FreeformFrameSystem.IsFramePoleItem(_rig.ActiveItem);
+            if (kb.fKey.wasPressedThisFrame && _rig.ActiveItem == ItemType.ResinTorch)
+            {
+                _tools.ToggleTorchIgnite(_rig);
+            }
             if (mouse.rightButton.wasPressedThisFrame)
             {
                 if (ItemRegistry.IsDigTool(_rig.ActiveItem)) _rig.ToggleShovelMode();
+                else if (_rig.ActiveItem == ItemType.ResinTorch) _tools.TryPlantTorch(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (_rig.ActiveItem == ItemType.PlasterTrowel) _tools.RequestTrowelLime(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (isPoleItem && FreeformFrameSystem.Instance != null) FreeformFrameSystem.Instance.HandleSecondaryClick(_rig);
                 else if (_rig.ActiveItem == ItemType.PalmLeaf) _tools.ExecuteThatchPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
@@ -319,7 +362,7 @@ namespace IndusBuilder.Player
                 else
                 {
                     if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
-                    if (_buildingSystem != null) _buildingSystem.RotatePreview(kb.leftShiftKey.isPressed ? 15f : 45f);
+                    if (_buildingSystem != null) _buildingSystem.RotatePreview(_tabHeldForGrid ? 90f : (kb.leftShiftKey.isPressed ? 15f : 45f));
                 }
             }
             if (kb.xKey.wasPressedThisFrame)
@@ -330,6 +373,7 @@ namespace IndusBuilder.Player
             {
                 if (mouse.leftButton.wasPressedThisFrame)
                 {
+                    if (_tabHeldForGrid) _placedDuringTabHold = true;
                     _tools.ExecutePrimary(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 }
             }
@@ -418,6 +462,14 @@ namespace IndusBuilder.Player
                         _rig.HoverLabel = $"[E / ЛКМ] Собрать: {node.DisplayName}";
                         _rig.HoverTone = CrosshairTone.Interact;
                     }
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
+                var station = hit.collider.GetComponentInParent<CampStationPiece>();
+                if (station != null)
+                {
+                    _rig.HoverLabel = station.GetPromptText(_rig.ActiveItem);
+                    _rig.HoverTone = CrosshairTone.Interact;
                     _rig.ContextHint = _rig.HoverLabel;
                     return;
                 }
