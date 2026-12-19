@@ -778,6 +778,12 @@ namespace IndusBuilder.Player
                         ConsumeToolDurability(player, 1.5f);
                         if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
                         StructuralSupportChecker.CheckAround(player.VoxelWorld, hit.point, 2.2f);
+                        if (IndusBuilder.Networking.CoopNetworkManager.Instance != null)
+                        {
+                            float brR = isShovel ? 0.52f : (isPick ? 0.44f : 0.36f);
+                            float brS = isShovel ? 1.75f : (isPick ? 1.70f : 1.30f);
+                            IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastVoxelOp(hit.point - hit.normal * 0.14f, brR, brS, VoxelOpMode.Dig, VoxelMaterialType.Air);
+                        }
                     }
                     SpawnExcavatedDrops(res, hit.point + hit.normal * 0.25f, aimOrigin);
                     if (player.Tutorial != null && res.RawClayHarvested > 0) player.Tutorial.NotifyDigClay(res.RawClayHarvested);

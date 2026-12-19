@@ -131,6 +131,23 @@ namespace IndusBuilder.Inventory
         public ItemSlotData GetHotbar(int idx) => idx >= 0 && idx < HotbarSize ? _hotbar[idx] : default;
         public ItemSlotData GetMain(int idx) => idx >= 0 && idx < MainSize ? _main[idx] : default;
         public ItemSlotData GetEquip(int idx) => idx >= 0 && idx < EquipSize ? _equipment[idx] : default;
+        public void SetSlotDirect(int containerType, int idx, ItemSlotData data)
+        {
+            var arr = GetContainerArray(containerType);
+            if (arr == null || idx < 0 || idx >= arr.Length) return;
+            arr[idx] = data;
+            OnChanged?.Invoke();
+        }
+        public void RestoreVitals(float hp, float hunger, float thirst, float bodyTemp, bool hasRespawn, Vector3 respawn)
+        {
+            _health = Mathf.Clamp(hp, 1f, 100f);
+            _hunger = Mathf.Clamp(hunger, 0f, 100f);
+            _thirst = Mathf.Clamp(thirst, 0f, 100f);
+            _bodyTemp = Mathf.Clamp(bodyTemp, 30f, 38.5f);
+            _hasRespawnPoint = hasRespawn;
+            _respawnPoint = respawn;
+            OnChanged?.Invoke();
+        }
         public void SelectHotbar(int idx)
         {
             _selectedHotbarIndex = Mathf.Clamp(idx, 0, HotbarSize - 1);

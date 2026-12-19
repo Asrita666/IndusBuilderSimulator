@@ -517,6 +517,8 @@ namespace IndusBuilder.UI
             if (_thirstVal != null) _thirstVal.text = Mathf.RoundToInt(_inventory.Thirst).ToString();
             if (_tempLabelText != null)
             {
+                bool hideInStart = _player != null && _player.ActiveMenu == UiMenuMode.StartMenu;
+                _tempLabelText.gameObject.SetActive(!hideInStart);
                 bool cold = _inventory.AmbientTemperature < 12f || _inventory.IsFreezing;
                 string col = _inventory.IsFreezing ? "#82CFFF" : (cold ? "#BFDFF5" : (_inventory.AmbientTemperature > 30f ? "#F0A868" : "#E8E4DA"));
                 _tempLabelText.text = $"<color={col}>{_inventory.BodyTemperature:F1}°C · {(_inventory.AmbientTemperature >= 0f ? "+" : "")}{Mathf.RoundToInt(_inventory.AmbientTemperature)}°</color>";

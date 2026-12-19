@@ -433,6 +433,7 @@ namespace IndusBuilder.Building
             if (go == null) return false;
             player.Inventory.RemoveItem(item, 1);
             if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(_ghostPos);
+            if (IndusBuilder.Networking.CoopNetworkManager.Instance != null) IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastPlacePiece(item, _ghostPos, _ghostRot.eulerAngles.y);
             return true;
         }
         public GameObject SpawnPlacedObject(ItemType item, Vector3 pos, Quaternion rot)

@@ -154,6 +154,13 @@ namespace IndusBuilder.UI
         [SerializeField] private TextMeshProUGUI _confirmDesc;
         [SerializeField] private Button _confirmCancelBtn;
         [SerializeField] private Button _confirmOkBtn;
+        [SerializeField] private Button _saveWorldBtn;
+        [SerializeField] private Button _loadWorldBtn;
+        [SerializeField] private Button _coopHostBtn;
+        [SerializeField] private Button _coopJoinBtn;
+        [SerializeField] private Button _coopDisconnectBtn;
+        [SerializeField] private TMP_InputField _coopIpInput;
+        [SerializeField] private TextMeshProUGUI _coopStatusText;
         private MenuSection _activeSection = MenuSection.None;
         private SettingsTab _activeSettingsTab = SettingsTab.Graphics;
         private ConfirmKind _confirmKind = ConfirmKind.None;
@@ -293,6 +300,16 @@ namespace IndusBuilder.UI
             _confirmCancelBtn = cancelBtn;
             _confirmOkBtn = okBtn;
         }
+        public void ConfigureSaveAndCoop(Button saveBtn, Button loadBtn, Button hostBtn, Button joinBtn, Button discBtn, TMP_InputField ipInput, TextMeshProUGUI statusTxt)
+        {
+            _saveWorldBtn = saveBtn;
+            _loadWorldBtn = loadBtn;
+            _coopHostBtn = hostBtn;
+            _coopJoinBtn = joinBtn;
+            _coopDisconnectBtn = discBtn;
+            _coopIpInput = ipInput;
+            _coopStatusText = statusTxt;
+        }
         private void Awake()
         {
             RustHudController.EnsureUiInputModule();
@@ -326,6 +343,10 @@ namespace IndusBuilder.UI
         {
             if (_player == null) return;
             if (_player.ActiveMenu != _lastMode) ApplyMode(_player.ActiveMenu);
+            if (_coopStatusText != null && IndusBuilder.Networking.CoopNetworkManager.Instance != null)
+            {
+                _coopStatusText.text = IndusBuilder.Networking.CoopNetworkManager.Instance.StatusText;
+            }
         }
         private void BindAllControls()
         {
@@ -335,6 +356,33 @@ namespace IndusBuilder.UI
             Rebind(_openControlsBtn, () => OpenSection(MenuSection.Controls));
             Rebind(_returnCampBtn, () => ShowConfirm(ConfirmKind.ReturnCamp));
             Rebind(_quitBtn, () => ShowConfirm(ConfirmKind.Quit));
+            Rebind(_saveWorldBtn, () =>
+            {
+                if (WorldSaveManager.Instance != null) WorldSaveManager.Instance.SaveWorld();
+            });
+            Rebind(_loadWorldBtn, () =>
+            {
+                if (WorldSaveManager.Instance != null && WorldSaveManager.Instance.LoadWorld() && _player != null)
+                {
+                    _player.SetMenuMode(UiMenuMode.None);
+                }
+            });
+            Rebind(_coopHostBtn, () =>
+            {
+                if (IndusBuilder.Networking.CoopNetworkManager.Instance != null) IndusBuilder.Networking.CoopNetworkManager.Instance.StartHost(7777);
+            });
+            Rebind(_coopJoinBtn, () =>
+            {
+                if (IndusBuilder.Networking.CoopNetworkManager.Instance != null)
+                {
+                    string ip = _coopIpInput != null ? _coopIpInput.text : "127.0.0.1";
+                    if (IndusBuilder.Networking.CoopNetworkManager.Instance.JoinServer(ip, 7777) && _player != null) _player.SetMenuMode(UiMenuMode.None);
+                }
+            });
+            Rebind(_coopDisconnectBtn, () =>
+            {
+                if (IndusBuilder.Networking.CoopNetworkManager.Instance != null) IndusBuilder.Networking.CoopNetworkManager.Instance.Disconnect();
+            });
             Rebind(_randomSeedBtn, OnRandomSeedClicked);
             Rebind(_presetValleyBtn, () => SetSeedText("42069"));
             Rebind(_presetQuarryBtn, () => SetSeedText("777123"));

@@ -85,6 +85,17 @@ namespace IndusBuilder.Building
             }
             return true;
         }
+        public void RestoreState(int fillSteps, ClayCureState cure, Material mat)
+        {
+            _clayFillSteps = Mathf.Clamp(fillSteps, 0, 3);
+            _cureState = cure;
+            if (_clayFill != null && mat != null)
+            {
+                var r = _clayFill.GetComponent<Renderer>();
+                if (r != null) r.sharedMaterial = mat;
+            }
+            UpdateFillVisual();
+        }
         public ItemType GetItemType()
         {
             return _kind == StickFrameKind.Wall ? ItemType.StickFrameWall : ItemType.StickFrameRoof;

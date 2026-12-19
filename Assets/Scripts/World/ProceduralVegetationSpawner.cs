@@ -60,6 +60,30 @@ namespace IndusBuilder.World
         private GameObject _starterRoot;
         public int LoadedSectorCount => _loadedSectors.Count;
         public int ConsumedNodeCount => _consumedNodes.Count;
+        public List<ulong> ExportConsumedNodes()
+        {
+            return new List<ulong>(_consumedNodes);
+        }
+        public void ImportConsumedNodes(List<ulong> ids)
+        {
+            _consumedNodes.Clear();
+            if (ids != null)
+            {
+                for (int i = 0; i < ids.Count; i++) _consumedNodes.Add(ids[i]);
+            }
+            foreach (var kv in _loadedSectors)
+            {
+                if (kv.Value != null && kv.Value.Root != null)
+                {
+                    if (Application.isPlaying) Destroy(kv.Value.Root);
+                    else DestroyImmediate(kv.Value.Root);
+                }
+            }
+            _loadedSectors.Clear();
+            ResolveAnchor();
+            Vector3 p = _streamAnchor != null ? _streamAnchor.position : new Vector3(0f, 0f, -6.5f);
+            ForceStreamAround(p, Mathf.Min(_skylineSectorRadius, 6));
+        }
         public int SkylineSectorRadius => _skylineSectorRadius;
         private int UnloadRadius => _skylineSectorRadius + 2;
         public void SetSkylineRadius(int radius)

@@ -291,6 +291,19 @@ namespace IndusBuilder.Building
             if (lit && _fuelTimer < 15f) _fuelTimer = 180f;
             SyncFireVisuals();
         }
+        public float FuelTimer => _fuelTimer;
+        public List<ItemSlotData> ExportChestItems()
+        {
+            return new List<ItemSlotData>(_storedItems);
+        }
+        public void RestoreStationState(bool lit, float fuel, List<ItemSlotData> items)
+        {
+            _isLit = lit;
+            _fuelTimer = Mathf.Max(0f, fuel);
+            _storedItems.Clear();
+            if (items != null) _storedItems.AddRange(items);
+            SyncFireVisuals();
+        }
         public void ForceStartKilnBricks()
         {
             if (_kind != CampStationKind.ClayKiln) return;

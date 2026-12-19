@@ -168,6 +168,11 @@ namespace IndusBuilder.Building
             if (firedMat != null) ApplyMaterial(firedMat);
             return true;
         }
+        public void RestoreCureState(ClayCureState state, Material mat)
+        {
+            _cureState = state;
+            if (mat != null) ApplyMaterial(mat);
+        }
         private void ApplyMaterial(Material mat)
         {
             var renderers = GetComponentsInChildren<Renderer>(true);

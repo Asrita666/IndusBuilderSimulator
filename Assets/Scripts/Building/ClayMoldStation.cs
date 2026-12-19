@@ -34,6 +34,14 @@ namespace IndusBuilder.Building
         public int ClayNeeded => _clayNeeded;
         public float Fill01 => Mathf.Clamp01(_clayFilled / (float)Mathf.Max(1, _clayNeeded));
         public float DryProgress01 => _state == MoldState.Ready ? 1f : (_state == MoldState.Drying ? Mathf.Clamp01(1f - _dryTimer / Mathf.Max(0.1f, _dryDuration)) : 0f);
+        public float DryTimer => _dryTimer;
+        public void RestoreState(MoldState state, int filled, float dryTimer)
+        {
+            _state = state;
+            _clayFilled = Mathf.Clamp(filled, 0, _clayNeeded);
+            _dryTimer = Mathf.Max(0f, dryTimer);
+            UpdateVisuals();
+        }
         public void Configure(MoldKind kind)
         {
             _kind = kind;

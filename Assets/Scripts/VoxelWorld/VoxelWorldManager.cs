@@ -1041,5 +1041,47 @@ namespace IndusBuilder.VoxelWorld
         {
             return _chunks.Count;
         }
+        public void ExportModifiedChunks(List<Vector3Int> coords, List<float[]> densities, List<byte[]> materials)
+        {
+            coords.Clear();
+            densities.Clear();
+            materials.Clear();
+            var seen = new HashSet<Vector3Int>();
+            foreach (var kv in _chunks)
+            {
+                if (kv.Value != null && kv.Value.IsDirtyModified)
+                {
+                    kv.Value.CopyData(out float[] d, out byte[] m);
+                    coords.Add(kv.Key);
+                    densities.Add(d);
+                    materials.Add(m);
+                    seen.Add(kv.Key);
+                }
+            }
+            foreach (var kv in _savedChunks)
+            {
+                if (seen.Contains(kv.Key)) continue;
+                coords.Add(kv.Key);
+                densities.Add((float[])kv.Value.Densities.Clone());
+                materials.Add((byte[])kv.Value.Materials.Clone());
+            }
+        }
+        public void ImportModifiedChunks(List<Vector3Int> coords, List<float[]> densities, List<byte[]> materials)
+        {
+            _savedChunks.Clear();
+            for (int i = 0; i < coords.Count; i++)
+            {
+                var c = coords[i];
+                var d = densities[i];
+                var m = materials[i];
+                _savedChunks[c] = new SavedChunkData(d, m);
+                if (_chunks.TryGetValue(c, out var chunk) && chunk != null)
+                {
+                    chunk.LoadData(d, m);
+                    chunk.IsDirtyModified = true;
+                    chunk.RebuildMesh();
+                }
+            }
+        }
     }
 }
