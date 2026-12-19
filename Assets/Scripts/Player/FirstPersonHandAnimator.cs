@@ -45,12 +45,31 @@ namespace IndusBuilder.Player
         private float _kickTimer;
         private Vector3 _kickTargetEuler;
         private Vector3 _currentKickEuler;
+        private bool _hasHeldTool;
+        private float _rightVis;
+        private float _leftVis;
+        private float _sprintBlend;
+        private float _strafeTilt;
         public Transform ToolMount => _toolMountR != null ? _toolMountR : transform;
         public bool IsActionBusy => _activeAction != HandActionType.None;
         public HandActionType CurrentAction => _activeAction;
         public Vector3 CameraKickEuler => _currentKickEuler;
         public Transform ArmLeft => _armL;
         public Transform ArmRight => _armR;
+        public bool AreHandsHidden => _rightVis < 0.05f && _leftVis < 0.05f;
+        public bool IsLeftVisible => _leftVis > 0.1f;
+        public bool IsRightVisible => _rightVis > 0.1f;
+        public void SetHeldTool(bool hasTool)
+        {
+            _hasHeldTool = hasTool;
+            if (!hasTool && _activeAction == HandActionType.None)
+            {
+                _rightVis = 0f;
+                _leftVis = 0f;
+                if (_armR != null) _armR.gameObject.SetActive(false);
+                if (_armL != null) _armL.gameObject.SetActive(false);
+            }
+        }
         public void Configure(GameObject armsPrefab, PlayerInventory inventory)
         {
             _armsPrefab = armsPrefab;
@@ -111,13 +130,17 @@ namespace IndusBuilder.Player
             }
             if (_armL != null)
             {
-                _basePosL = _armL.localPosition;
+                _basePosL = _armL.localPosition + new Vector3(0f, 0.08f, 0.03f);
                 _baseRotL = _armL.localRotation;
+                _leftVis = 0f;
+                _armL.gameObject.SetActive(false);
             }
             if (_armR != null)
             {
-                _basePosR = _armR.localPosition;
+                _basePosR = _armR.localPosition + new Vector3(0f, 0.11f, 0.03f);
                 _baseRotR = _armR.localRotation;
+                _rightVis = _hasHeldTool ? 1f : 0f;
+                _armR.gameObject.SetActive(_hasHeldTool);
             }
         }
         private void SyncSleeves()
@@ -159,18 +182,25 @@ namespace IndusBuilder.Player
         {
             _landDipVel -= Mathf.Lerp(0.45f, 1.05f, Mathf.Clamp01(impact01));
         }
-        public void UpdateLocomotion(float horizSpeed, float maxSpeed, bool grounded, bool sprinting, bool crouching, Vector2 lookDelta)
+        public void UpdateLocomotion(float horizSpeed, float maxSpeed, bool grounded, bool sprinting, bool crouching, Vector2 lookDelta, float strafeInput = 0f)
         {
             EnsureArmsBuilt();
             if (_armsRoot == null) return;
             float dt = Time.deltaTime;
             float speedNorm = Mathf.Clamp01(horizSpeed / Mathf.Max(1f, maxSpeed));
-            float freq = sprinting ? 11.5f : (crouching ? 5.8f : 8.2f);
+            bool wantRight = _hasHeldTool || (_activeAction != HandActionType.None && _activeAction != HandActionType.Pickup);
+            bool wantLeft = _activeAction == HandActionType.Pickup || _activeAction == HandActionType.BareHandGather || _activeAction == HandActionType.SculptClay || _activeAction == HandActionType.DigShovel;
+            _rightVis = Mathf.MoveTowards(_rightVis, wantRight ? 1f : 0f, dt * (wantRight ? 7.5f : 6.0f));
+            _leftVis = Mathf.MoveTowards(_leftVis, wantLeft ? 1f : 0f, dt * (wantLeft ? 8.5f : 6.5f));
+            bool isSprintCarry = sprinting && grounded && speedNorm > 0.25f && _activeAction == HandActionType.None;
+            _sprintBlend = Mathf.Lerp(_sprintBlend, isSprintCarry ? 1f : 0f, dt * 8f);
+            _strafeTilt = Mathf.Lerp(_strafeTilt, -strafeInput * 3.5f, dt * 8f);
+            float freq = sprinting ? 11.8f : (crouching ? 5.8f : 8.2f);
             if (grounded && speedNorm > 0.08f) _bobPhase += dt * freq * Mathf.Lerp(0.7f, 1.05f, speedNorm);
-            else _bobPhase += dt * 1.6f;
-            float bobX = Mathf.Cos(_bobPhase * 0.5f) * (grounded ? 0.014f * speedNorm : 0.002f);
-            float bobY = Mathf.Abs(Mathf.Sin(_bobPhase * 0.5f)) * (grounded ? -0.016f * speedNorm : 0f) + Mathf.Sin(Time.time * 1.8f) * 0.004f;
-            Vector2 targetSway = Vector2.ClampMagnitude(-lookDelta * 0.004f, 0.032f);
+            else _bobPhase += dt * 1.5f;
+            float bobX = Mathf.Cos(_bobPhase * 0.5f) * (grounded ? 0.015f * speedNorm : 0.002f);
+            float bobY = Mathf.Abs(Mathf.Sin(_bobPhase * 0.5f)) * (grounded ? -0.018f * speedNorm : 0f) + Mathf.Sin(Time.time * 1.7f) * 0.0035f;
+            Vector2 targetSway = Vector2.ClampMagnitude(-lookDelta * 0.0045f, 0.036f);
             _swayCurrent = Vector2.Lerp(_swayCurrent, targetSway, dt * 10f);
             float springK = 85f;
             float damp = 11f;
@@ -186,10 +216,17 @@ namespace IndusBuilder.Player
             {
                 _currentKickEuler = Vector3.Lerp(_currentKickEuler, Vector3.zero, dt * 14f);
             }
+            float spSin = Mathf.Sin(_bobPhase);
+            float spCos = Mathf.Cos(_bobPhase);
             Vector3 addPosR = new Vector3(_swayCurrent.x + bobX, _swayCurrent.y + bobY + _landDip, 0f);
-            Vector3 addRotR = Vector3.zero;
+            Vector3 addRotR = new Vector3(_swayCurrent.y * 120f, -_swayCurrent.x * 160f, _strafeTilt);
             Vector3 addPosL = new Vector3(_swayCurrent.x - bobX * 0.7f, _swayCurrent.y + bobY * 0.8f + _landDip, 0f);
-            Vector3 addRotL = Vector3.zero;
+            Vector3 addRotL = new Vector3(0f, 0f, _strafeTilt * 0.6f);
+            if (_sprintBlend > 0.001f)
+            {
+                addPosR += _sprintBlend * new Vector3(-0.045f + spSin * 0.042f, -0.085f - Mathf.Abs(spCos) * 0.036f, -0.03f);
+                addRotR += _sprintBlend * new Vector3(26f + Mathf.Cos(_bobPhase * 2f) * 4f, -28f, 16f - spSin * 8f);
+            }
             if (_activeAction != HandActionType.None)
             {
                 if (_hitStopTimer > 0f)
@@ -226,15 +263,27 @@ namespace IndusBuilder.Player
                     _onImpactCallback = null;
                 }
             }
+            addPosR.y -= (1f - _rightVis) * 0.36f;
+            addPosL.y -= (1f - _leftVis) * 0.36f;
             if (_armR != null)
             {
-                _armR.localPosition = _basePosR + addPosR;
-                _armR.localRotation = _baseRotR * Quaternion.Euler(addRotR);
+                bool showR = _rightVis > 0.02f;
+                if (_armR.gameObject.activeSelf != showR) _armR.gameObject.SetActive(showR);
+                if (showR)
+                {
+                    _armR.localPosition = _basePosR + addPosR;
+                    _armR.localRotation = _baseRotR * Quaternion.Euler(addRotR);
+                }
             }
             if (_armL != null)
             {
-                _armL.localPosition = _basePosL + addPosL;
-                _armL.localRotation = _baseRotL * Quaternion.Euler(addRotL);
+                bool showL = _leftVis > 0.02f;
+                if (_armL.gameObject.activeSelf != showL) _armL.gameObject.SetActive(showL);
+                if (showL)
+                {
+                    _armL.localPosition = _basePosL + addPosL;
+                    _armL.localRotation = _baseRotL * Quaternion.Euler(addRotL);
+                }
             }
         }
         private static float RandomSign()

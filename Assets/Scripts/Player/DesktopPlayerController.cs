@@ -224,7 +224,7 @@ namespace IndusBuilder.Player
             _landDip = Mathf.Clamp(_landDip, -0.26f, 0.05f);
             if (_handAnim != null)
             {
-                _handAnim.UpdateLocomotion(hSpeed, _moveSpeed * _sprintMultiplier, _cc.isGrounded, sprinting, _isCrouching, lookDelta);
+                _handAnim.UpdateLocomotion(hSpeed, _moveSpeed * _sprintMultiplier, _cc.isGrounded, sprinting, _isCrouching, lookDelta, move.x);
             }
             if (_playerCamera != null)
             {

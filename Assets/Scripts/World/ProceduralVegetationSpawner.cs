@@ -27,6 +27,10 @@ namespace IndusBuilder.World
         [SerializeField] private GameObject _stonePickupPrefab;
         [SerializeField] private GameObject _fiberPickupPrefab;
         [SerializeField] private GameObject _bambooPickupPrefab;
+        [SerializeField] private GameObject _treeStumpPrefab;
+        [SerializeField] private GameObject _palmStumpPrefab;
+        [SerializeField] private GameObject _trunkCutCapPrefab;
+        [SerializeField] private Texture2D _woodCutTexture;
         public void ConfigureWorld(VoxelWorldManager voxelWorld)
         {
             if (_voxelWorld != null) _voxelWorld.OnWorldRegenerated -= HandleWorldRegenerated;
@@ -49,6 +53,13 @@ namespace IndusBuilder.World
             _stonePickupPrefab = stone;
             _fiberPickupPrefab = fiber;
             _bambooPickupPrefab = bambooLog;
+        }
+        public void ConfigureTreeCutAssets(GameObject treeStump, GameObject palmStump, GameObject trunkCutCap, Texture2D woodCutTexture)
+        {
+            _treeStumpPrefab = treeStump;
+            _palmStumpPrefab = palmStump;
+            _trunkCutCapPrefab = trunkCutCap;
+            _woodCutTexture = woodCutTexture;
         }
         private void OnEnable()
         {
@@ -187,15 +198,37 @@ namespace IndusBuilder.World
                 go.transform.localScale = Vector3.one * s;
                 if (choppable)
                 {
-                    var col = go.GetComponent<CapsuleCollider>();
-                    if (col == null) col = go.AddComponent<CapsuleCollider>();
-                    col.center = new Vector3(0f, 2.2f, 0f);
-                    col.radius = biomeRule == 1 ? 0.36f : 0.28f;
-                    col.height = 4.6f;
+                    if (biomeRule == 2)
+                    {
+                        var col = go.GetComponent<CapsuleCollider>();
+                        if (col == null) col = go.AddComponent<CapsuleCollider>();
+                        col.center = new Vector3(0f, 2.8f, 0f);
+                        col.radius = 0.52f;
+                        col.height = 5.8f;
+                        AttachTrunkMeshCollider(go, "BambooStalks");
+                    }
+                    else
+                    {
+                        var oldCap = go.GetComponent<CapsuleCollider>();
+                        if (oldCap != null)
+                        {
+                            if (Application.isPlaying) Destroy(oldCap);
+                            else DestroyImmediate(oldCap);
+                        }
+                        bool ok = AttachTrunkMeshCollider(go, "Trunk");
+                        if (!ok)
+                        {
+                            var col = go.AddComponent<CapsuleCollider>();
+                            col.center = new Vector3(0f, 3.2f, 0f);
+                            col.radius = biomeRule == 1 ? 0.42f : 0.30f;
+                            col.height = 6.6f;
+                        }
+                    }
                     var tree = go.GetComponent<HarvestableTree>();
                     if (tree == null) tree = go.AddComponent<HarvestableTree>();
                     TreeResourceKind kind = biomeRule == 2 ? TreeResourceKind.BambooClump : (biomeRule == 0 ? TreeResourceKind.PalmTree : TreeResourceKind.TimberTree);
                     tree.Configure(treeName, hp, woodCount, kind);
+                    tree.ConfigureCutAssets(_treeStumpPrefab, _palmStumpPrefab, _trunkCutCapPrefab, _woodCutTexture);
                 }
                 else
                 {
@@ -210,6 +243,21 @@ namespace IndusBuilder.World
                 }
                 spawned++;
             }
+        }
+        private static bool AttachTrunkMeshCollider(GameObject root, string nameFilter)
+        {
+            var filters = root.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                if (filters[i].sharedMesh == null) continue;
+                if (!filters[i].gameObject.name.Contains(nameFilter)) continue;
+                var mc = filters[i].gameObject.GetComponent<MeshCollider>();
+                if (mc == null) mc = filters[i].gameObject.AddComponent<MeshCollider>();
+                mc.sharedMesh = filters[i].sharedMesh;
+                mc.convex = false;
+                return true;
+            }
+            return false;
         }
     }
 }

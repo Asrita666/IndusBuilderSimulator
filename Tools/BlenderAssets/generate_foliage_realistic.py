@@ -292,7 +292,7 @@ def render_grass_atlas():
                 prev_r = vr
         ensure_uv_and_export_obj(f"GrassLayer_{m_idx}", bm, mat)
     bpy.ops.render.render(write_still=True)
-def add_tube_with_uv(bm, uv_layer, points, radii, segs=12, v_scale=1.0, ring_bulge=0.0):
+def add_tube_with_uv(bm, uv_layer, points, radii, segs=12, v_scale=1.0, ring_bulge=0.0, cap_bottom=False):
     rings = []
     v_acc = 0.0
     for idx, p in enumerate(points):
@@ -326,6 +326,14 @@ def add_tube_with_uv(bm, uv_layer, points, radii, segs=12, v_scale=1.0, ring_bul
             uvs = ((u0, y0), (u1, y1), (u2, y2), (u3, y3))
             for loop, uv in zip(f.loops, uvs):
                 loop[uv_layer].uv = uv
+    if cap_bottom and len(rings) > 0:
+        c_bot = bm.verts.new(points[0])
+        for s in range(segs):
+            v0 = rings[0][s][0]
+            v1 = rings[0][s + 1][0]
+            f = bm.faces.new((v1, v0, c_bot))
+            for loop in f.loops:
+                loop[uv_layer].uv = (0.5, 0.5)
 def add_arched_frond_card(bm, uv_layer, origin, yaw, pitch, length, width, droop, segs=6):
     ca = math.cos(yaw)
     sa = math.sin(yaw)
@@ -362,16 +370,17 @@ def build_palm_tree(export_path=None, offset=(0, 0, 0)):
     rads = []
     h = 6.6
     ox, oy, oz = offset
-    for i in range(17):
-        t = i / 16.0
+    zs = [0.0, 0.14, 0.28, 0.40, 0.52, 0.64, 0.76, 0.88, 1.00, 1.12, 1.24, 1.36, 1.48, 1.60, 1.72, 1.84, 1.98, 2.35, 2.85, 3.40, 4.00, 4.65, 5.30, 5.95, 6.60]
+    for zv in zs:
+        t = zv / h
         bend_x = math.sin(t * math.pi * 0.85) * 0.75 + (t * t) * 0.35
         bend_y = math.sin(t * math.pi * 1.1) * 0.22
-        pts.append(Vector((ox + bend_x, oy + bend_y, oz + t * h)))
+        pts.append(Vector((ox + bend_x, oy + bend_y, oz + zv)))
         r = 0.26 * (1.0 - t * 0.52)
         if t < 0.10:
             r += (0.10 - t) * 1.1
         rads.append(r)
-    add_tube_with_uv(bm_t, uv_t, pts, rads, 14, 0.55, 0.06)
+    add_tube_with_uv(bm_t, uv_t, pts, rads, 18, 0.55, 0.045, cap_bottom=True)
     trunk = ensure_uv_and_export_obj("PalmTrunk", bm_t, bark_mat)
     top = pts[-1]
     bm_f = bmesh.new()
@@ -397,14 +406,17 @@ def build_jungle_tree(export_path=None, offset=(0, 0, 0)):
     bm_t = bmesh.new()
     uv_t = bm_t.loops.layers.uv.new("UVMap")
     ox, oy, oz = offset
-    pts = [Vector((ox + math.sin(i * 0.45) * 0.18, oy + math.cos(i * 0.35) * 0.14, oz + i * 0.65)) for i in range(10)]
-    rads = [0.42 - i * 0.025 for i in range(10)]
+    jzs = [0.0, 0.14, 0.28, 0.40, 0.52, 0.64, 0.76, 0.88, 1.00, 1.12, 1.24, 1.36, 1.48, 1.60, 1.72, 1.84, 1.98, 2.50, 3.15, 3.85, 4.55, 5.20, 5.85]
+    pts = [Vector((ox + math.sin((zv / 0.65) * 0.45) * 0.18, oy + math.cos((zv / 0.65) * 0.35) * 0.14, oz + zv)) for zv in jzs]
+    rads = [0.42 - (zv / 0.65) * 0.025 for zv in jzs]
     rads[0] = 0.58
-    add_tube_with_uv(bm_t, uv_t, pts, rads, 12, 0.5, 0.0)
+    rads[1] = 0.49
+    rads[2] = 0.43
+    add_tube_with_uv(bm_t, uv_t, pts, rads, 18, 0.5, 0.0, cap_bottom=True)
     branch_tips = []
     for k in range(5):
         ang = (k / 5.0) * 2.0 * math.pi + 0.3
-        start = pts[6 + (k % 2)]
+        start = pts[-4 + (k % 2)]
         end = start + Vector((math.cos(ang) * 2.3, math.sin(ang) * 2.3, 1.85 + (k % 2) * 0.6))
         mid = (start + end) * 0.5 + Vector((0, 0, 0.4))
         add_tube_with_uv(bm_t, uv_t, [start, mid, end], [0.19, 0.12, 0.055], 8, 0.6, 0.0)
@@ -664,6 +676,13 @@ def render_preview_collage():
     bpy.ops.render.render(write_still=True)
 def main():
     os.makedirs(ENV_DIR, exist_ok=True)
+    if os.environ.get("TREES_ONLY") == "1":
+        clear_scene()
+        build_palm_tree(os.path.join(ENV_DIR, "palm_tree.glb"))
+        clear_scene()
+        build_jungle_tree(os.path.join(ENV_DIR, "jungle_tree.glb"))
+        print("TREES_REBUILT_OK")
+        return
     render_bush_leaf_atlas()
     render_grass_atlas()
     clear_scene()

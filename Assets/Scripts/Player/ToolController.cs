@@ -45,7 +45,23 @@ namespace IndusBuilder.Player
                 _handAnchor = _handAnim.ToolMount;
                 RebuildHandModels();
                 SelectItem(_currentItem);
+                _handAnim.SetHeldTool(ResolveToolIndex(_currentItem) >= 0);
             }
+        }
+        private static int ResolveToolIndex(ItemType item)
+        {
+            return item switch
+            {
+                ItemType.DiggingStick => (int)PlayerToolType.DiggingStick,
+                ItemType.BambooShovel => (int)PlayerToolType.BambooShovel,
+                ItemType.ClayBasket => (int)PlayerToolType.ClayBasket,
+                ItemType.PlasterMix => (int)PlayerToolType.ClayBasket,
+                ItemType.ClayJug => (int)PlayerToolType.ClayJug,
+                ItemType.ResinTorch => (int)PlayerToolType.ResinTorch,
+                ItemType.BambooTrough => (int)PlayerToolType.BambooTrough,
+                ItemType.StoneAxe => (int)PlayerToolType.StoneAxe,
+                _ => -1
+            };
         }
         private void RebuildHandModels()
         {
@@ -61,8 +77,8 @@ namespace IndusBuilder.Player
                     go.transform.localScale = i == (int)PlayerToolType.BambooTrough ? Vector3.one * 0.25f : Vector3.one * 0.62f;
                     if (i == (int)PlayerToolType.StoneAxe)
                     {
-                        go.transform.localPosition = new Vector3(0.028f, -0.15f, -0.01f);
-                        go.transform.localRotation = Quaternion.Euler(16f, -32f, 10f);
+                        go.transform.localPosition = new Vector3(0.024f, -0.15f, -0.015f);
+                        go.transform.localRotation = Quaternion.Euler(14f, -26f, 8f);
                         go.transform.localScale = Vector3.one * 0.72f;
                     }
                     foreach (var col in go.GetComponentsInChildren<Collider>()) Destroy(col);
@@ -95,26 +111,19 @@ namespace IndusBuilder.Player
         {
             bool changed = item != _currentItem;
             _currentItem = item;
-            int toolIdx = item switch
-            {
-                ItemType.DiggingStick => (int)PlayerToolType.DiggingStick,
-                ItemType.BambooShovel => (int)PlayerToolType.BambooShovel,
-                ItemType.ClayBasket => (int)PlayerToolType.ClayBasket,
-                ItemType.PlasterMix => (int)PlayerToolType.ClayBasket,
-                ItemType.ClayJug => (int)PlayerToolType.ClayJug,
-                ItemType.ResinTorch => (int)PlayerToolType.ResinTorch,
-                ItemType.BambooTrough => (int)PlayerToolType.BambooTrough,
-                ItemType.StoneAxe => (int)PlayerToolType.StoneAxe,
-                _ => -1
-            };
+            int toolIdx = ResolveToolIndex(item);
             if (toolIdx >= 0) _currentTool = (PlayerToolType)toolIdx;
             for (int i = 0; i < _spawnedModels.Length; i++)
             {
                 if (_spawnedModels[i] != null) _spawnedModels[i].SetActive(i == toolIdx);
             }
-            if (changed && _handAnim != null && Application.isPlaying)
+            if (_handAnim != null)
             {
-                _handAnim.TriggerAction(HandActionType.Equip);
+                _handAnim.SetHeldTool(toolIdx >= 0);
+                if (changed && toolIdx >= 0 && Application.isPlaying)
+                {
+                    _handAnim.TriggerAction(HandActionType.Equip);
+                }
             }
         }
         public bool RequestPrimary(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)

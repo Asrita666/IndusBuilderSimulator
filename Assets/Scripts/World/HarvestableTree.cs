@@ -24,17 +24,34 @@ namespace IndusBuilder.World
         [SerializeField] private float _maxHealth = 125f;
         [SerializeField] private int _woodDropCount = 3;
         [SerializeField] private TreeResourceKind _resourceKind = TreeResourceKind.PalmTree;
+        [SerializeField] private GameObject _treeStumpPrefab;
+        [SerializeField] private GameObject _palmStumpPrefab;
+        [SerializeField] private GameObject _trunkCutCapPrefab;
+        [SerializeField] private Texture2D _woodCutTexture;
         private float _currentHealth;
         private float _trunkHealth = 70f;
         private TreeState _state = TreeState.Standing;
         private float _wobbleTimer;
         private Vector3 _wobbleAxis;
         private Quaternion _baseRotation;
-        private GameObject _notchObj;
         private ParticleSystem _chipParticles;
-        private static Material _notchMat;
-        private static Material _stumpTopMat;
-        private static Material _stumpBarkMat;
+        private MeshFilter _trunkFilter;
+        private MeshCollider _trunkMeshCol;
+        private Mesh _trunkMesh;
+        private Vector3[] _origVerts;
+        private Vector3[] _workVerts;
+        private bool _cutInitialized;
+        private float _cutLocalY = 1.0f;
+        private float _cutCenterX;
+        private float _cutCenterZ;
+        private float _cutRadius = 0.28f;
+        private Vector2 _cutLocalDir = Vector2.up;
+        private GameObject _wedgeObj;
+        private Mesh _wedgeMesh;
+        private Material _woodCutMat;
+        private static Material _chipMat;
+        private static Material _stumpBarkFallbackMat;
+        private static Material _stumpCutFallbackMat;
         public string TreeName => _treeName;
         public TreeResourceKind ResourceKind => _resourceKind;
         public TreeState State => _state;
@@ -42,7 +59,8 @@ namespace IndusBuilder.World
         public float MaxHealth => _state == TreeState.FallenTrunk ? 70f : _maxHealth;
         public bool IsFalling => _state == TreeState.Falling;
         public bool IsFallenTrunk => _state == TreeState.FallenTrunk;
-        public bool HasNotch => _notchObj != null && _notchObj.activeSelf;
+        public bool HasNotch => _cutInitialized && _wedgeObj != null && _wedgeObj.activeSelf;
+        public bool HasCutCap { get; private set; }
         private void Awake()
         {
             _currentHealth = _maxHealth;
@@ -59,6 +77,13 @@ namespace IndusBuilder.World
             _state = TreeState.Standing;
             _baseRotation = transform.localRotation;
         }
+        public void ConfigureCutAssets(GameObject treeStump, GameObject palmStump, GameObject trunkCutCap, Texture2D woodCutTexture)
+        {
+            _treeStumpPrefab = treeStump;
+            _palmStumpPrefab = palmStump;
+            _trunkCutCapPrefab = trunkCutCap;
+            _woodCutTexture = woodCutTexture;
+        }
         private void Update()
         {
             if (_state != TreeState.Standing) return;
@@ -73,50 +98,210 @@ namespace IndusBuilder.World
                 transform.localRotation = _baseRotation;
             }
         }
-        private static void EnsureMaterials()
+        private void EnsureMaterials()
         {
             var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            if (_notchMat == null)
+            if (_chipMat == null)
             {
-                _notchMat = new Material(sh);
-                _notchMat.color = new Color(0.20f, 0.12f, 0.06f, 1f);
-                _notchMat.SetFloat("_Smoothness", 0.15f);
+                _chipMat = new Material(sh);
+                _chipMat.color = new Color(0.60f, 0.44f, 0.25f, 1f);
+                _chipMat.SetFloat("_Smoothness", 0.14f);
             }
-            if (_stumpTopMat == null)
+            if (_stumpBarkFallbackMat == null)
             {
-                _stumpTopMat = new Material(sh);
-                _stumpTopMat.color = new Color(0.56f, 0.40f, 0.23f, 1f);
-                _stumpTopMat.SetFloat("_Smoothness", 0.12f);
+                _stumpBarkFallbackMat = new Material(sh);
+                _stumpBarkFallbackMat.color = new Color(0.24f, 0.17f, 0.11f, 1f);
+                _stumpBarkFallbackMat.SetFloat("_Smoothness", 0.08f);
             }
-            if (_stumpBarkMat == null)
+            if (_stumpCutFallbackMat == null)
             {
-                _stumpBarkMat = new Material(sh);
-                _stumpBarkMat.color = new Color(0.24f, 0.17f, 0.11f, 1f);
-                _stumpBarkMat.SetFloat("_Smoothness", 0.08f);
+                _stumpCutFallbackMat = new Material(sh);
+                _stumpCutFallbackMat.color = new Color(0.62f, 0.46f, 0.28f, 1f);
+                _stumpCutFallbackMat.SetFloat("_Smoothness", 0.16f);
             }
+            if (_woodCutMat == null)
+            {
+                _woodCutMat = new Material(sh);
+                if (_woodCutTexture != null)
+                {
+                    _woodCutMat.SetTexture("_BaseMap", _woodCutTexture);
+                    _woodCutMat.color = Color.white;
+                }
+                else
+                {
+                    _woodCutMat.color = new Color(0.64f, 0.48f, 0.29f, 1f);
+                }
+                _woodCutMat.SetFloat("_Smoothness", 0.15f);
+                _woodCutMat.SetFloat("_Cull", 0f);
+            }
+        }
+        private bool EnsureTrunkCutInitialized(Vector3 hitPoint, Vector3 flatDir)
+        {
+            if (_resourceKind == TreeResourceKind.BambooClump) return false;
+            if (_cutInitialized) return _trunkMesh != null;
+            var filters = GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                if (filters[i].sharedMesh == null) continue;
+                if (!filters[i].gameObject.name.Contains("Trunk")) continue;
+                _trunkFilter = filters[i];
+                _trunkMeshCol = filters[i].gameObject.GetComponent<MeshCollider>();
+                break;
+            }
+            if (_trunkFilter == null) return false;
+            _trunkMesh = Instantiate(_trunkFilter.sharedMesh);
+            _trunkMesh.name = _trunkFilter.sharedMesh.name + "_CutInstance";
+            _trunkFilter.sharedMesh = _trunkMesh;
+            _origVerts = _trunkMesh.vertices;
+            _workVerts = new Vector3[_origVerts.Length];
+            System.Array.Copy(_origVerts, _workVerts, _origVerts.Length);
+            Vector3 localHit = _trunkFilter.transform.InverseTransformPoint(hitPoint);
+            _cutLocalY = Mathf.Clamp(localHit.y, 0.65f, 1.65f);
+            float sx = 0f;
+            float sz = 0f;
+            int cnt = 0;
+            for (int i = 0; i < _origVerts.Length; i++)
+            {
+                if (Mathf.Abs(_origVerts[i].y - _cutLocalY) < 0.22f)
+                {
+                    sx += _origVerts[i].x;
+                    sz += _origVerts[i].z;
+                    cnt++;
+                }
+            }
+            if (cnt > 0)
+            {
+                _cutCenterX = sx / cnt;
+                _cutCenterZ = sz / cnt;
+                float rSum = 0f;
+                for (int i = 0; i < _origVerts.Length; i++)
+                {
+                    if (Mathf.Abs(_origVerts[i].y - _cutLocalY) < 0.22f)
+                    {
+                        float dx = _origVerts[i].x - _cutCenterX;
+                        float dz = _origVerts[i].z - _cutCenterZ;
+                        rSum += Mathf.Sqrt(dx * dx + dz * dz);
+                    }
+                }
+                _cutRadius = Mathf.Clamp(rSum / cnt, 0.16f, 0.62f);
+            }
+            Vector3 ld = _trunkFilter.transform.InverseTransformDirection(flatDir);
+            _cutLocalDir = new Vector2(ld.x, ld.z);
+            if (_cutLocalDir.sqrMagnitude < 0.001f) _cutLocalDir = Vector2.up;
+            _cutLocalDir.Normalize();
+            _cutInitialized = true;
+            return true;
         }
         private void UpdateChopNotch(Vector3 hitPoint, Vector3 flatDir)
         {
             EnsureMaterials();
+            if (!EnsureTrunkCutInitialized(hitPoint, flatDir)) return;
             float dmgRatio = Mathf.Clamp01(1f - _currentHealth / Mathf.Max(1f, _maxHealth));
-            if (_notchObj == null)
+            float cutHalfH = Mathf.Lerp(0.16f, 0.30f, dmgRatio);
+            float maxDepth = _cutRadius * Mathf.Lerp(0.26f, 1.05f, dmgRatio);
+            for (int i = 0; i < _origVerts.Length; i++)
             {
-                _notchObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                _notchObj.name = "ChopNotch";
-                var col = _notchObj.GetComponent<Collider>();
-                if (col != null) Destroy(col);
-                _notchObj.GetComponent<MeshRenderer>().sharedMaterial = _notchMat;
-                _notchObj.transform.SetParent(transform, true);
-                Vector3 sidePos = transform.position - flatDir * 0.14f;
-                sidePos.y = Mathf.Clamp(hitPoint.y, transform.position.y + 0.55f, transform.position.y + 1.35f);
-                _notchObj.transform.position = sidePos;
-                _notchObj.transform.rotation = Quaternion.LookRotation(flatDir, Vector3.up);
+                Vector3 v = _origVerts[i];
+                float dy = Mathf.Abs(v.y - _cutLocalY);
+                if (dy < cutHalfH)
+                {
+                    Vector2 rVec = new Vector2(v.x - _cutCenterX, v.z - _cutCenterZ);
+                    if (rVec.sqrMagnitude > 0.0001f)
+                    {
+                        float sideDot = Vector2.Dot(rVec.normalized, -_cutLocalDir);
+                        if (sideDot > -0.18f)
+                        {
+                            float vFactor = 1f - dy / cutHalfH;
+                            float sideFactor = Mathf.Clamp01((sideDot + 0.18f) / 1.18f);
+                            float push = maxDepth * vFactor * sideFactor;
+                            v.x += _cutLocalDir.x * push;
+                            v.z += _cutLocalDir.y * push;
+                        }
+                    }
+                }
+                _workVerts[i] = v;
             }
-            float w = Mathf.Lerp(0.22f, 0.44f, dmgRatio);
-            float h = Mathf.Lerp(0.07f, 0.18f, dmgRatio);
-            float d = Mathf.Lerp(0.16f, 0.28f, dmgRatio);
-            _notchObj.transform.localScale = new Vector3(w, h, d);
-            _notchObj.SetActive(true);
+            _trunkMesh.vertices = _workVerts;
+            _trunkMesh.RecalculateNormals();
+            _trunkMesh.RecalculateBounds();
+            if (_trunkMeshCol != null) _trunkMeshCol.sharedMesh = _trunkMesh;
+            UpdateWedgeVisual(dmgRatio, cutHalfH, maxDepth);
+        }
+        private void UpdateWedgeVisual(float dmgRatio, float cutHalfH, float maxDepth)
+        {
+            if (_trunkFilter == null) return;
+            if (_wedgeObj == null)
+            {
+                _wedgeObj = new GameObject("ChopCutWedge");
+                _wedgeObj.transform.SetParent(_trunkFilter.transform, false);
+                var mf = _wedgeObj.AddComponent<MeshFilter>();
+                var mr = _wedgeObj.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = _woodCutMat;
+                _wedgeMesh = new Mesh();
+                mf.sharedMesh = _wedgeMesh;
+            }
+            Vector3 fwd = new Vector3(_cutLocalDir.x, 0f, _cutLocalDir.y).normalized;
+            Vector3 side = new Vector3(-fwd.z, 0f, fwd.x);
+            Vector3 c = new Vector3(_cutCenterX, _cutLocalY, _cutCenterZ);
+            float halfW = _cutRadius * Mathf.Lerp(0.42f, 0.72f, dmgRatio);
+            float outerOffset = -_cutRadius * 0.78f;
+            float innerOffset = outerOffset + Mathf.Min(maxDepth * 0.92f, _cutRadius * 0.98f);
+            float edgeBack = _cutRadius * 0.14f;
+            Vector3 lTop = c + fwd * (outerOffset + edgeBack) + Vector3.up * (cutHalfH * 0.76f) - side * halfW;
+            Vector3 mTop = c + fwd * outerOffset + Vector3.up * (cutHalfH * 0.80f);
+            Vector3 rTop = c + fwd * (outerOffset + edgeBack) + Vector3.up * (cutHalfH * 0.76f) + side * halfW;
+            Vector3 lBot = c + fwd * (outerOffset + edgeBack) - Vector3.up * (cutHalfH * 0.76f) - side * halfW;
+            Vector3 mBot = c + fwd * outerOffset - Vector3.up * (cutHalfH * 0.80f);
+            Vector3 rBot = c + fwd * (outerOffset + edgeBack) - Vector3.up * (cutHalfH * 0.76f) + side * halfW;
+            Vector3 lIn = c + fwd * innerOffset - side * (halfW * 0.76f);
+            Vector3 mIn = c + fwd * innerOffset;
+            Vector3 rIn = c + fwd * innerOffset + side * (halfW * 0.76f);
+            _wedgeMesh.Clear();
+            _wedgeMesh.vertices = new[] { lTop, mTop, rTop, lIn, mIn, rIn, lBot, mBot, rBot };
+            _wedgeMesh.uv = new[]
+            {
+                new Vector2(0.18f, 0.82f), new Vector2(0.50f, 0.88f), new Vector2(0.82f, 0.82f),
+                new Vector2(0.22f, 0.50f), new Vector2(0.50f, 0.50f), new Vector2(0.78f, 0.50f),
+                new Vector2(0.18f, 0.18f), new Vector2(0.50f, 0.12f), new Vector2(0.82f, 0.18f)
+            };
+            _wedgeMesh.triangles = new[]
+            {
+                0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4,
+                3, 4, 7, 3, 7, 6, 4, 5, 8, 4, 8, 7
+            };
+            _wedgeMesh.RecalculateNormals();
+            _wedgeObj.SetActive(true);
+        }
+        private void SliceTrunkAndAttachCap()
+        {
+            EnsureMaterials();
+            if (_trunkFilter == null || _trunkMesh == null || _origVerts == null) return;
+            for (int i = 0; i < _origVerts.Length; i++)
+            {
+                Vector3 v = _origVerts[i];
+                if (v.y < _cutLocalY)
+                {
+                    v.y = _cutLocalY;
+                    v.x = Mathf.Lerp(_cutCenterX, v.x, 0.94f);
+                    v.z = Mathf.Lerp(_cutCenterZ, v.z, 0.94f);
+                }
+                _workVerts[i] = v;
+            }
+            _trunkMesh.vertices = _workVerts;
+            _trunkMesh.RecalculateNormals();
+            _trunkMesh.RecalculateBounds();
+            if (_trunkMeshCol != null) _trunkMeshCol.sharedMesh = _trunkMesh;
+            if (_wedgeObj != null) _wedgeObj.SetActive(false);
+            if (_trunkCutCapPrefab != null)
+            {
+                var cap = Instantiate(_trunkCutCapPrefab, _trunkFilter.transform);
+                cap.name = "TrunkRearCutCap";
+                cap.transform.localPosition = new Vector3(_cutCenterX, _cutLocalY, _cutCenterZ);
+                cap.transform.localRotation = Quaternion.identity;
+                float s = _cutRadius * 1.03f;
+                cap.transform.localScale = new Vector3(s, s, s);
+                HasCutCap = true;
+            }
         }
         private void SpawnWoodChips(Vector3 hitPoint, Vector3 flatDir)
         {
@@ -132,7 +317,7 @@ namespace IndusBuilder.World
                 main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
                 main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 4.6f);
                 main.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
-                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.39f, 0.21f), new Color(0.32f, 0.21f, 0.12f));
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.62f, 0.44f, 0.24f), new Color(0.32f, 0.21f, 0.12f));
                 main.gravityModifier = 1.6f;
                 var em = _chipParticles.emission;
                 em.enabled = false;
@@ -141,32 +326,45 @@ namespace IndusBuilder.World
                 shape.angle = 38f;
                 shape.radius = 0.10f;
                 var pr = pgo.GetComponent<ParticleSystemRenderer>();
-                pr.sharedMaterial = _stumpTopMat;
+                pr.sharedMaterial = _chipMat;
             }
             _chipParticles.transform.position = hitPoint;
             _chipParticles.transform.rotation = Quaternion.LookRotation(-flatDir + Vector3.up * 0.4f, Vector3.up);
             _chipParticles.Emit(18);
         }
-        private void SpawnStump(Vector3 groundPos)
+        private void SpawnStump(Vector3 groundPos, Vector3 fallDir)
         {
             EnsureMaterials();
-            var stump = new GameObject($"{_treeName}_Stump");
-            stump.transform.position = groundPos;
+            if (_resourceKind != TreeResourceKind.BambooClump)
+            {
+                GameObject prefab = _resourceKind == TreeResourceKind.PalmTree ? _palmStumpPrefab : _treeStumpPrefab;
+                if (prefab != null)
+                {
+                    var stump = Instantiate(prefab);
+                    stump.name = $"{_treeName}_Stump";
+                    stump.transform.position = groundPos;
+                    stump.transform.rotation = Quaternion.LookRotation(fallDir, Vector3.up) * Quaternion.Euler(0f, -90f, 0f);
+                    stump.transform.localScale = Vector3.one * transform.localScale.x;
+                    return;
+                }
+            }
+            var fallback = new GameObject($"{_treeName}_Stump");
+            fallback.transform.position = groundPos;
             var body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             body.name = "StumpBody";
-            body.transform.SetParent(stump.transform, false);
-            body.transform.localPosition = new Vector3(0f, 0.28f, 0f);
-            float rad = _resourceKind == TreeResourceKind.BambooClump ? 0.22f : 0.36f;
-            body.transform.localScale = new Vector3(rad * 2f, 0.30f, rad * 2f);
-            body.GetComponent<MeshRenderer>().sharedMaterial = _stumpBarkMat;
+            body.transform.SetParent(fallback.transform, false);
+            body.transform.localPosition = new Vector3(0f, 0.22f, 0f);
+            float rad = _resourceKind == TreeResourceKind.BambooClump ? 0.18f : 0.34f;
+            body.transform.localScale = new Vector3(rad * 2f, 0.26f, rad * 2f);
+            body.GetComponent<MeshRenderer>().sharedMaterial = _stumpBarkFallbackMat;
             var top = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             top.name = "StumpCutTop";
             var tc = top.GetComponent<Collider>();
             if (tc != null) Destroy(tc);
-            top.transform.SetParent(stump.transform, false);
-            top.transform.localPosition = new Vector3(0f, 0.585f, 0f);
+            top.transform.SetParent(fallback.transform, false);
+            top.transform.localPosition = new Vector3(0f, 0.485f, 0f);
             top.transform.localScale = new Vector3(rad * 1.88f, 0.015f, rad * 1.88f);
-            top.GetComponent<MeshRenderer>().sharedMaterial = _stumpTopMat;
+            top.GetComponent<MeshRenderer>().sharedMaterial = _stumpCutFallbackMat;
         }
         public bool TakeChopDamage(float dmg, Vector3 hitPoint, Vector3 hitDir)
         {
@@ -206,20 +404,20 @@ namespace IndusBuilder.World
             int logCount = Mathf.Max(3, _woodDropCount);
             for (int i = 0; i < logCount; i++)
             {
-                Vector3 dropPos = transform.position + trunkAxis * (0.65f + i * 1.05f) + Vector3.up * 0.45f;
+                Vector3 dropPos = transform.position + trunkAxis * (0.95f + i * 1.05f) + Vector3.up * 0.45f;
                 Vector3 imp = Random.insideUnitSphere * 0.55f + Vector3.up * 1.0f;
                 WorldPickupItem.SpawnDrop(ItemType.TimberLog, 1, dropPos, imp);
             }
             for (int i = 0; i < 2; i++)
             {
-                Vector3 dropPos = transform.position + trunkAxis * (2.2f + i * 0.9f) + Vector3.up * 0.55f + Random.insideUnitSphere * 0.35f;
+                Vector3 dropPos = transform.position + trunkAxis * (2.4f + i * 0.9f) + Vector3.up * 0.55f + Random.insideUnitSphere * 0.35f;
                 WorldPickupItem.SpawnDrop(ItemType.Stick, 1, dropPos, Random.insideUnitSphere * 0.7f + Vector3.up * 1.2f);
             }
             if (_resourceKind == TreeResourceKind.PalmTree)
             {
                 for (int i = 0; i < 2; i++)
                 {
-                    Vector3 dropPos = transform.position + trunkAxis * (3.2f + i * 0.7f) + Vector3.up * 0.55f + Random.insideUnitSphere * 0.35f;
+                    Vector3 dropPos = transform.position + trunkAxis * (3.4f + i * 0.7f) + Vector3.up * 0.55f + Random.insideUnitSphere * 0.35f;
                     WorldPickupItem.SpawnDrop(ItemType.PalmLeaf, 1, dropPos, Random.insideUnitSphere * 0.6f + Vector3.up * 1.1f);
                 }
             }
@@ -228,23 +426,22 @@ namespace IndusBuilder.World
         {
             Vector3 basePos = transform.position;
             float groundY = VoxelWorldManager.EvaluateTerrainHeight(basePos.x, basePos.z);
-            SpawnStump(new Vector3(basePos.x, groundY, basePos.z));
+            SpawnStump(new Vector3(basePos.x, groundY, basePos.z), fallDir);
+            if (_resourceKind != TreeResourceKind.BambooClump)
+            {
+                SliceTrunkAndAttachCap();
+            }
             float trunkSampleDist = 4.2f;
             float tipGroundY = VoxelWorldManager.EvaluateTerrainHeight(basePos.x + fallDir.x * trunkSampleDist, basePos.z + fallDir.z * trunkSampleDist);
             float slopeDeg = Mathf.Clamp(Mathf.Atan2(tipGroundY - groundY, trunkSampleDist) * Mathf.Rad2Deg, -22f, 22f);
             float targetAngle = Mathf.Clamp(88f - slopeDeg, 66f, 112f);
-            float trunkRadius = _resourceKind == TreeResourceKind.BambooClump ? 0.22f : 0.30f;
-            Vector3 pivot = new Vector3(basePos.x, groundY + 0.56f, basePos.z) + fallDir * 0.14f;
+            float trunkRadius = _resourceKind == TreeResourceKind.BambooClump ? 0.22f : (_cutRadius * transform.localScale.x);
+            Vector3 pivot = new Vector3(basePos.x, groundY + 0.45f, basePos.z) + fallDir * 0.16f;
+            Vector3 endPos = new Vector3(basePos.x, groundY + trunkRadius * 1.05f, basePos.z) + fallDir * 0.45f;
             transform.position = pivot;
             Quaternion startRot = transform.rotation;
             Vector3 tipAxis = Vector3.Cross(Vector3.up, fallDir).normalized;
             if (tipAxis.sqrMagnitude < 0.01f) tipAxis = Vector3.right;
-            var oldCols = GetComponentsInChildren<Collider>();
-            foreach (var c in oldCols) c.enabled = false;
-            var fallCol = gameObject.AddComponent<CapsuleCollider>();
-            fallCol.center = new Vector3(0f, 2.4f, 0f);
-            fallCol.radius = trunkRadius;
-            fallCol.height = 4.8f;
             float duration = _resourceKind == TreeResourceKind.BambooClump ? 1.05f : 1.55f;
             float elapsed = 0f;
             while (elapsed < duration)
@@ -253,11 +450,11 @@ namespace IndusBuilder.World
                 float u = Mathf.Clamp01(elapsed / duration);
                 float eased = u < 0.86f ? (u / 0.86f) * (u / 0.86f) : 1f - Mathf.Sin(((u - 0.86f) / 0.14f) * Mathf.PI) * 0.045f;
                 float ang = eased * targetAngle;
-                transform.position = Vector3.Lerp(pivot, new Vector3(basePos.x, groundY + trunkRadius * 1.05f, basePos.z) + fallDir * 0.35f, u);
+                transform.position = Vector3.Lerp(pivot, endPos, u);
                 transform.rotation = Quaternion.AngleAxis(ang, tipAxis) * startRot;
                 yield return null;
             }
-            transform.position = new Vector3(basePos.x, groundY + trunkRadius * 1.05f, basePos.z) + fallDir * 0.35f;
+            transform.position = endPos;
             transform.rotation = Quaternion.AngleAxis(targetAngle, tipAxis) * startRot;
             if (_resourceKind == TreeResourceKind.BambooClump)
             {
@@ -273,7 +470,6 @@ namespace IndusBuilder.World
             }
             _state = TreeState.FallenTrunk;
             _trunkHealth = 70f;
-            if (_notchObj != null) _notchObj.SetActive(false);
         }
     }
 }
