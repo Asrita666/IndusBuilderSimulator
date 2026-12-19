@@ -14,12 +14,17 @@ namespace IndusBuilder.Audio
         [SerializeField] private AudioClip _chopClip;
         [SerializeField] private AudioClip _treeFallClip;
         [SerializeField] private AudioClip _pickupClip;
+        [SerializeField] private AudioClip _distantBirdClip;
+        [SerializeField] private AudioClip _fireCrackleClip;
+        [SerializeField] private AudioClip _toolBreakClip;
         private AudioSource _ambientSrc;
         private AudioSource _creekSrc;
         private AudioSource _sfxSrc;
+        private Transform _listenerAnchor;
         private float _masterVolume = 1f;
         private float _ambientVolume = 1f;
         private float _sfxVolume = 1f;
+        public AudioClip FireCrackleClip => _fireCrackleClip;
         private void Awake()
         {
             Instance = this;
@@ -32,9 +37,26 @@ namespace IndusBuilder.Audio
             _ambientVolume = Mathf.Clamp01(ambient);
             _sfxVolume = Mathf.Clamp01(sfx);
             AudioListener.volume = _masterVolume;
-            if (_ambientSrc != null) _ambientSrc.volume = 0.30f * _ambientVolume;
-            if (_creekSrc != null) _creekSrc.volume = 0.55f * _ambientVolume;
+            if (_ambientSrc != null) _ambientSrc.volume = 0.24f * _ambientVolume;
+            if (_creekSrc != null) _creekSrc.volume = 0.48f * _ambientVolume;
             if (_sfxSrc != null) _sfxSrc.volume = 0.72f * _sfxVolume;
+        }
+        public void ConfigureExtraClips(AudioClip distantBird, AudioClip fireCrackle, AudioClip toolBreak)
+        {
+            _distantBirdClip = distantBird;
+            _fireCrackleClip = fireCrackle;
+            _toolBreakClip = toolBreak;
+        }
+        private void Update()
+        {
+            if (!Application.isPlaying || _creekSrc == null) return;
+            if (_listenerAnchor == null && Camera.main != null) _listenerAnchor = Camera.main.transform;
+            if (_listenerAnchor != null)
+            {
+                float px = _listenerAnchor.position.x;
+                float rz = IndusBuilder.VoxelWorld.VoxelWorldManager.EvaluateCreekCenterZ(px);
+                _creekSrc.transform.position = new Vector3(px, IndusBuilder.VoxelWorld.VoxelWorldManager.WaterLevelY, rz);
+            }
         }
         public void ConfigureClips(AudioClip ambient, AudioClip creek, AudioClip stepGrass, AudioClip stepSand, AudioClip stepWater, AudioClip dig, AudioClip chop, AudioClip treeFall, AudioClip pickup)
         {
@@ -112,6 +134,26 @@ namespace IndusBuilder.Audio
                 _sfxSrc.pitch = Random.Range(0.95f, 1.08f);
                 _sfxSrc.PlayOneShot(_pickupClip, 0.52f);
             }
+        }
+        public void PlayDistantBird(Vector3 pos)
+        {
+            if (_distantBirdClip == null) return;
+            var go = new GameObject("DistantBirdCall");
+            go.transform.position = pos;
+            var src = go.AddComponent<AudioSource>();
+            src.clip = _distantBirdClip;
+            src.spatialBlend = 0.65f;
+            src.minDistance = 28f;
+            src.maxDistance = 160f;
+            src.pitch = Random.Range(0.92f, 1.08f);
+            src.volume = 0.28f * _ambientVolume;
+            src.Play();
+            Destroy(go, _distantBirdClip.length + 0.5f);
+        }
+        public void PlayToolBreak(Vector3 pos)
+        {
+            if (_toolBreakClip != null) AudioSource.PlayClipAtPoint(_toolBreakClip, pos, 0.85f * _sfxVolume);
+            else PlayChop(pos);
         }
     }
 }

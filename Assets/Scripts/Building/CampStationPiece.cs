@@ -34,6 +34,7 @@ namespace IndusBuilder.Building
         private float _noiseSeed;
         private Light _fireLight;
         private ParticleSystem _fireFx;
+        private AudioSource _fireAudio;
         private GameObject _glowChild;
         public CampStationKind Kind => _kind;
         public Vector3 BoundsSize => _boundsSize;
@@ -189,6 +190,16 @@ namespace IndusBuilder.Building
                 pr.sharedMaterial = GetFireMaterial();
                 pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
+            if (_fireAudio == null && _kind != CampStationKind.StandingTorch && JungleAudioManager.Instance != null && JungleAudioManager.Instance.FireCrackleClip != null)
+            {
+                _fireAudio = gameObject.AddComponent<AudioSource>();
+                _fireAudio.clip = JungleAudioManager.Instance.FireCrackleClip;
+                _fireAudio.loop = true;
+                _fireAudio.spatialBlend = 1f;
+                _fireAudio.minDistance = 2f;
+                _fireAudio.maxDistance = 14f;
+                _fireAudio.volume = 0.42f;
+            }
         }
         private void SyncFireVisuals()
         {
@@ -199,6 +210,11 @@ namespace IndusBuilder.Building
             {
                 if (lit && !_fireFx.isPlaying) _fireFx.Play();
                 else if (!lit && _fireFx.isPlaying) _fireFx.Stop();
+            }
+            if (_fireAudio != null)
+            {
+                if (lit && !_fireAudio.isPlaying && Application.isPlaying) _fireAudio.Play();
+                else if (!lit && _fireAudio.isPlaying) _fireAudio.Stop();
             }
         }
         private void Update()

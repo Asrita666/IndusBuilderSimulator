@@ -396,7 +396,7 @@ namespace IndusBuilder.Player
             if (player.Inventory.DamageActiveTool(wear, out string brokenName))
             {
                 if (player.Tutorial != null) player.Tutorial.ShowToast($"Инструмент сломался: {brokenName}", true);
-                if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayChop(player.HandAnchor != null ? player.HandAnchor.position : Vector3.zero);
+                if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayToolBreak(player.HandAnchor != null ? player.HandAnchor.position : Vector3.zero);
             }
         }
         public bool RequestTrowelLime(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)

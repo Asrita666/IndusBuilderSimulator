@@ -11,6 +11,7 @@ namespace IndusBuilder.World
         public const float SectorSize = 32f;
         public const int DetailSectorRadius = 4;
         [SerializeField] private int _skylineSectorRadius = 10;
+        [SerializeField] private float _densityScale = 1.0f;
         private sealed class SectorRecord
         {
             public GameObject Root;
@@ -56,6 +57,10 @@ namespace IndusBuilder.World
         public void SetSkylineRadius(int radius)
         {
             _skylineSectorRadius = Mathf.Clamp(radius, 5, 13);
+        }
+        public void SetDensityScale(float scale)
+        {
+            _densityScale = Mathf.Clamp(scale, 0.5f, 1.5f);
         }
         public void ConfigureWorld(VoxelWorldManager voxelWorld)
         {
@@ -265,9 +270,9 @@ namespace IndusBuilder.World
             bool bambooBiome = VoxelWorldManager.IsBambooBiome(midX, midZ);
             bool rockyBiome = VoxelWorldManager.IsRockyRidgeZone(midX, midZ);
             bool sandyBiome = VoxelWorldManager.IsSandyZone(midX, midZ);
-            int palms = sandyBiome ? rng.Next(4, 7) : rng.Next(2, 5);
-            int trees = (sandyBiome || rockyBiome) ? rng.Next(1, 3) : rng.Next(3, 6);
-            int bamboo = bambooBiome ? rng.Next(5, 9) : rng.Next(0, 2);
+            int palms = Mathf.Max(1, Mathf.RoundToInt((sandyBiome ? rng.Next(4, 7) : rng.Next(2, 5)) * _densityScale));
+            int trees = Mathf.Max(1, Mathf.RoundToInt(((sandyBiome || rockyBiome) ? rng.Next(1, 3) : rng.Next(3, 6)) * _densityScale));
+            int bamboo = Mathf.RoundToInt((bambooBiome ? rng.Next(5, 9) : rng.Next(0, 2)) * _densityScale);
             int rocks = rockyBiome ? rng.Next(3, 6) : rng.Next(0, 2);
             SpawnSectorGroup(root.transform, sec, 0, rng, placed, _palmPrefab, palms, 4.6f, 0.45f, 0.90f, 1.32f, true, "Пальма", 125f, 3, 0);
             SpawnSectorGroup(root.transform, sec, 1, rng, placed, _jungleTreePrefab, trees, 5.4f, 0.50f, 0.88f, 1.28f, true, "Тропическое дерево", 160f, 4, 1);

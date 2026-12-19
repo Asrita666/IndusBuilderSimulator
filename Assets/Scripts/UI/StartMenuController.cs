@@ -34,6 +34,11 @@ namespace IndusBuilder.UI
         private static readonly string[] FpsLabels = { "60", "90 (PCVR)", "120", "Без лимита" };
         private static readonly string[] GrassLabels = { "Выкл", "Низкая", "Средняя", "Высокая" };
         private static readonly string[] ShadowLabels = { "Выкл", "Средние", "Высокие" };
+        private static readonly string[] PresetLabels = { "Низкие", "Средние", "Высокие", "Ультра" };
+        private static readonly string[] TexLabels = { "Низкое", "Среднее", "Высокое" };
+        private static readonly string[] MsaaLabels = { "Выкл", "2x", "4x" };
+        private static readonly string[] ShadowDistLabels = { "60 м", "110 м", "160 м", "220 м" };
+        private static readonly string[] VegLabels = { "65%", "100%", "135%" };
         private static readonly string[] VrTurnLabels = { "30°", "45°", "60°" };
         private static readonly string[] CrosshairLabels = { "Точка", "Крупный", "Скрыть" };
         private static readonly string[] TimeLabels = { "Утро 08:00", "День 11:00", "Вечер 17:00" };
@@ -101,6 +106,27 @@ namespace IndusBuilder.UI
         [SerializeField] private TextMeshProUGUI _postFxVal;
         [SerializeField] private Slider _fovSlider;
         [SerializeField] private TextMeshProUGUI _fovVal;
+        [SerializeField] private Button _presetPrevBtn;
+        [SerializeField] private Button _presetNextBtn;
+        [SerializeField] private TextMeshProUGUI _presetVal;
+        [SerializeField] private Button _texPrevBtn;
+        [SerializeField] private Button _texNextBtn;
+        [SerializeField] private TextMeshProUGUI _texVal;
+        [SerializeField] private Button _msaaPrevBtn;
+        [SerializeField] private Button _msaaNextBtn;
+        [SerializeField] private TextMeshProUGUI _msaaVal;
+        [SerializeField] private Button _shDistPrevBtn;
+        [SerializeField] private Button _shDistNextBtn;
+        [SerializeField] private TextMeshProUGUI _shDistVal;
+        [SerializeField] private Button _vegPrevBtn;
+        [SerializeField] private Button _vegNextBtn;
+        [SerializeField] private TextMeshProUGUI _vegVal;
+        [SerializeField] private Button _bloomToggleBtn;
+        [SerializeField] private TextMeshProUGUI _bloomVal;
+        [SerializeField] private Button _vignetteToggleBtn;
+        [SerializeField] private TextMeshProUGUI _vignetteVal;
+        [SerializeField] private Slider _exposureSlider;
+        [SerializeField] private TextMeshProUGUI _exposureVal;
         [SerializeField] private Slider _volMasterSlider;
         [SerializeField] private TextMeshProUGUI _volMasterVal;
         [SerializeField] private Slider _volAmbSlider;
@@ -223,6 +249,17 @@ namespace IndusBuilder.UI
             _fovSlider = fovSlider;
             _fovVal = fovVal;
         }
+        public void ConfigureExtendedGraphics(Button prPrev, Button prNext, TextMeshProUGUI prVal, Button txPrev, Button txNext, TextMeshProUGUI txVal, Button msPrev, Button msNext, TextMeshProUGUI msVal, Button sdPrev, Button sdNext, TextMeshProUGUI sdVal, Button vgPrev, Button vgNext, TextMeshProUGUI vgVal, Button blBtn, TextMeshProUGUI blVal, Button vnBtn, TextMeshProUGUI vnVal, Slider exSlider, TextMeshProUGUI exVal)
+        {
+            _presetPrevBtn = prPrev; _presetNextBtn = prNext; _presetVal = prVal;
+            _texPrevBtn = txPrev; _texNextBtn = txNext; _texVal = txVal;
+            _msaaPrevBtn = msPrev; _msaaNextBtn = msNext; _msaaVal = msVal;
+            _shDistPrevBtn = sdPrev; _shDistNextBtn = sdNext; _shDistVal = sdVal;
+            _vegPrevBtn = vgPrev; _vegNextBtn = vgNext; _vegVal = vgVal;
+            _bloomToggleBtn = blBtn; _bloomVal = blVal;
+            _vignetteToggleBtn = vnBtn; _vignetteVal = vnVal;
+            _exposureSlider = exSlider; _exposureVal = exVal;
+        }
         public void ConfigureAudioAndControls(Slider masterSlider, TextMeshProUGUI masterVal, Slider ambSlider, TextMeshProUGUI ambVal, Slider sfxSlider, TextMeshProUGUI sfxVal, Slider sensSlider, TextMeshProUGUI sensVal, Button invertBtn, TextMeshProUGUI invertVal, Slider bobSlider, TextMeshProUGUI bobVal, Button vrPrev, Button vrNext, TextMeshProUGUI vrVal, Button hintsBtn, TextMeshProUGUI hintsVal, Button crossPrev, Button crossNext, TextMeshProUGUI crossVal, Slider prevAlphaSlider, TextMeshProUGUI prevAlphaVal)
         {
             _volMasterSlider = masterSlider;
@@ -331,6 +368,19 @@ namespace IndusBuilder.UI
             Rebind(_shadowPrevBtn, () => StepShadows(-1));
             Rebind(_shadowNextBtn, () => StepShadows(1));
             Rebind(_postFxToggleBtn, TogglePostFx);
+            Rebind(_presetPrevBtn, () => StepPreset(-1));
+            Rebind(_presetNextBtn, () => StepPreset(1));
+            Rebind(_texPrevBtn, () => StepTex(-1));
+            Rebind(_texNextBtn, () => StepTex(1));
+            Rebind(_msaaPrevBtn, () => StepMsaa(-1));
+            Rebind(_msaaNextBtn, () => StepMsaa(1));
+            Rebind(_shDistPrevBtn, () => StepShDist(-1));
+            Rebind(_shDistNextBtn, () => StepShDist(1));
+            Rebind(_vegPrevBtn, () => StepVeg(-1));
+            Rebind(_vegNextBtn, () => StepVeg(1));
+            Rebind(_bloomToggleBtn, ToggleBloom);
+            Rebind(_vignetteToggleBtn, ToggleVignette);
+            RebindSlider(_exposureSlider, OnExposureChanged);
             RebindSlider(_fovSlider, OnFovChanged);
             RebindSlider(_volMasterSlider, OnVolMasterChanged);
             RebindSlider(_volAmbSlider, OnVolAmbChanged);
@@ -640,6 +690,62 @@ namespace IndusBuilder.UI
             s.ApplyGraphics();
             RefreshSettingsUi();
         }
+        private void StepPreset(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.ApplyPreset((s.GraphicsPreset + delta + PresetLabels.Length) % PresetLabels.Length);
+            RefreshSettingsUi();
+        }
+        private void StepTex(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.TextureQuality = (s.TextureQuality + delta + TexLabels.Length) % TexLabels.Length;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void StepMsaa(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.MsaaIndex = (s.MsaaIndex + delta + MsaaLabels.Length) % MsaaLabels.Length;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void StepShDist(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.ShadowDistanceLevel = (s.ShadowDistanceLevel + delta + ShadowDistLabels.Length) % ShadowDistLabels.Length;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void StepVeg(int delta)
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.VegetationDensity = (s.VegetationDensity + delta + VegLabels.Length) % VegLabels.Length;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void ToggleBloom()
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.BloomEnabled = !s.BloomEnabled;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void ToggleVignette()
+        {
+            var s = GameSettingsManager.EnsureExists();
+            s.VignetteEnabled = !s.VignetteEnabled;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
+        private void OnExposureChanged(float val)
+        {
+            if (_syncingUi) return;
+            var s = GameSettingsManager.EnsureExists();
+            s.ExposureBias = val;
+            s.ApplyGraphics();
+            RefreshSettingsUi();
+        }
         private void OnFovChanged(float val)
         {
             if (_syncingUi) return;
@@ -737,6 +843,15 @@ namespace IndusBuilder.UI
             if (_grassVal != null) _grassVal.text = GrassLabels[Mathf.Clamp(s.GrassQuality, 0, GrassLabels.Length - 1)];
             if (_shadowVal != null) _shadowVal.text = ShadowLabels[Mathf.Clamp(s.ShadowQuality, 0, ShadowLabels.Length - 1)];
             if (_postFxVal != null) _postFxVal.text = s.PostProcessing ? "Вкл" : "Выкл";
+            if (_presetVal != null) _presetVal.text = PresetLabels[Mathf.Clamp(s.GraphicsPreset, 0, PresetLabels.Length - 1)];
+            if (_texVal != null) _texVal.text = TexLabels[Mathf.Clamp(s.TextureQuality, 0, TexLabels.Length - 1)];
+            if (_msaaVal != null) _msaaVal.text = MsaaLabels[Mathf.Clamp(s.MsaaIndex, 0, MsaaLabels.Length - 1)];
+            if (_shDistVal != null) _shDistVal.text = ShadowDistLabels[Mathf.Clamp(s.ShadowDistanceLevel, 0, ShadowDistLabels.Length - 1)];
+            if (_vegVal != null) _vegVal.text = VegLabels[Mathf.Clamp(s.VegetationDensity, 0, VegLabels.Length - 1)];
+            if (_bloomVal != null) _bloomVal.text = s.BloomEnabled ? "Вкл" : "Выкл";
+            if (_vignetteVal != null) _vignetteVal.text = s.VignetteEnabled ? "Вкл" : "Выкл";
+            if (_exposureSlider != null) _exposureSlider.SetValueWithoutNotify(s.ExposureBias);
+            if (_exposureVal != null) _exposureVal.text = s.ExposureBias.ToString("+0.0;-0.0;0.0");
             if (_fovSlider != null) _fovSlider.SetValueWithoutNotify(s.Fov);
             if (_fovVal != null) _fovVal.text = $"{Mathf.RoundToInt(s.Fov)}°";
             if (_volMasterSlider != null) _volMasterSlider.SetValueWithoutNotify(s.MasterVolume);
