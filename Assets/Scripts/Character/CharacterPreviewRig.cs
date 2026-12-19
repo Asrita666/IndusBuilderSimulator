@@ -17,6 +17,12 @@ namespace IndusBuilder.Character
             _modelPivot = modelPivot;
             _renderTexture = rt;
             _inventory = inventory;
+            if (_previewCamera != null)
+            {
+                _previewCamera.clearFlags = CameraClearFlags.SolidColor;
+                _previewCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
+                if (_renderTexture != null) _previewCamera.targetTexture = _renderTexture;
+            }
             CacheClothNodes();
             RefreshEquipment();
         }
@@ -27,7 +33,12 @@ namespace IndusBuilder.Character
                 _renderTexture = new RenderTexture(512, 768, 24, RenderTextureFormat.ARGB32);
                 _renderTexture.Create();
             }
-            if (_previewCamera != null) _previewCamera.targetTexture = _renderTexture;
+            if (_previewCamera != null)
+            {
+                _previewCamera.clearFlags = CameraClearFlags.SolidColor;
+                _previewCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
+                _previewCamera.targetTexture = _renderTexture;
+            }
             CacheClothNodes();
         }
         private void OnEnable()
