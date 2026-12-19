@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using IndusBuilder.Audio;
 using IndusBuilder.Building;
 using IndusBuilder.Inventory;
 using IndusBuilder.VoxelWorld;
@@ -23,6 +24,7 @@ namespace IndusBuilder.Player
         private float _pitch;
         private float _verticalVelocity;
         private float _actionCooldown;
+        private float _stepTimer;
         public Camera PlayerCamera => _playerCamera;
         public Transform HandAnchor => _handAnchor;
         public void SetupReferences(Camera cam, Transform handAnchor, PlayerRigSwitcher rig, ToolController tools)
@@ -94,6 +96,20 @@ namespace IndusBuilder.Player
             _verticalVelocity += _gravity * Time.deltaTime;
             worldMove.y = _verticalVelocity;
             _cc.Move(worldMove * Time.deltaTime);
+            if (_cc.isGrounded && move.sqrMagnitude > 0.1f)
+            {
+                _stepTimer -= Time.deltaTime * (kb.leftShiftKey.isPressed ? 1.45f : 1.0f);
+                if (_stepTimer <= 0f)
+                {
+                    _stepTimer = 0.44f;
+                    int surf = inWater ? 2 : (VoxelWorldManager.IsSandyZone(transform.position.x, transform.position.z) ? 1 : 0);
+                    if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayFootstep(surf);
+                }
+            }
+            else
+            {
+                _stepTimer = 0.12f;
+            }
             HandleToolInputs(kb, mouse);
             UpdateHoverInfo();
         }

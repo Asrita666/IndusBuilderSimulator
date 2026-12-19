@@ -24,7 +24,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BedrockAlbedo:
-        m_Texture: {fileID: 2800000, guid: ae301e92a6ef80c48bb50274b62c5460, type: 3}
+        m_Texture: {fileID: 2800000, guid: 13078df06e2ba4f44af25997cbc1d7c4, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BedrockNormal:
@@ -36,7 +36,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _FiredAlbedo:
-        m_Texture: {fileID: 2800000, guid: 75a4c0521a72da24a93d899a37627eb5, type: 3}
+        m_Texture: {fileID: 2800000, guid: 05aac0683bf1078468dfa3a4bf7ec65f, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _FiredNormal:
@@ -48,7 +48,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _PlasteredAlbedo:
-        m_Texture: {fileID: 2800000, guid: de27baa377720f7459e37a132225c79a, type: 3}
+        m_Texture: {fileID: 2800000, guid: 9013bd56a14874142a04544d2a97f5be, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _PlasteredNormal:
@@ -60,7 +60,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _RawClayAlbedo:
-        m_Texture: {fileID: 2800000, guid: 62af7da31a5e6294f9cb2161942907e0, type: 3}
+        m_Texture: {fileID: 2800000, guid: c0fcb39518c133e4e9b70d5df0233d8b, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _RawClayNormal:
@@ -72,7 +72,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SandAlbedo:
-        m_Texture: {fileID: 2800000, guid: a9e8b065baea39e4ea14ca56201e1be0, type: 3}
+        m_Texture: {fileID: 2800000, guid: d9eabc3c60cbc234b879f9de7a83e494, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SandNormal:
@@ -84,7 +84,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _TopsoilAlbedo:
-        m_Texture: {fileID: 2800000, guid: 13adf2b96f5257b448a2a9602cb1c0d9, type: 3}
+        m_Texture: {fileID: 2800000, guid: 99d09d9fea211684da59a0d1530f50a8, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _TopsoilNormal:
@@ -97,11 +97,17 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _BumpStrength: 1.25
-    - _DetailScale: 2.1
-    - _DetailStrength: 0.42
-    - _TexScale: 0.55
+    - _BumpStrength: 1.35
+    - _DetailScale: 0.85
+    - _DetailStrength: 0.35
+    - _TexScale: 0.28
     - _UseVoxelClip: 1
-    m_Colors: []
+    m_Colors:
+    - _BedrockTint: {r: 0.95, g: 0.96, b: 0.94, a: 1}
+    - _FiredTint: {r: 1.18, g: 0.72, b: 0.5, a: 1}
+    - _PlasteredTint: {r: 1.05, g: 0.86, b: 0.68, a: 1}
+    - _RawClayTint: {r: 1.06, g: 0.68, b: 0.48, a: 1}
+    - _SandTint: {r: 1.08, g: 1, b: 0.84, a: 1}
+    - _TopsoilTint: {r: 0.76, g: 0.84, b: 0.62, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

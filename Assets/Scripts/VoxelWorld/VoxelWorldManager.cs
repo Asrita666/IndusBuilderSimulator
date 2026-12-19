@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Unity.Collections;
 using UnityEngine;
@@ -44,6 +45,7 @@ namespace IndusBuilder.VoxelWorld
         private NativeArray<int> _triTable;
         private Vector3Int _currentAnchorChunk = new Vector3Int(int.MinValue, 0, int.MinValue);
         private bool _initialized;
+        public event Action<Vector3, float> OnTerrainModified;
         public Material TerrainMaterial
         {
             get => _terrainMaterial;
@@ -276,11 +278,19 @@ namespace IndusBuilder.VoxelWorld
                             {
                                 mat = VoxelMaterialType.Bedrock;
                             }
+                            else if (IsRockyRidgeZone(wp.x, wp.z) && depth < 1.8f)
+                            {
+                                mat = VoxelMaterialType.Bedrock;
+                            }
                             else if (IsSandyZone(wp.x, wp.z) && depth < 1.15f)
                             {
                                 mat = VoxelMaterialType.Sand;
                             }
-                            else if (depth < 0.34f)
+                            else if (IsClayQuarryZone(wp.x, wp.z) && depth < 2.8f)
+                            {
+                                mat = VoxelMaterialType.RawClay;
+                            }
+                            else if (depth < 0.30f)
                             {
                                 mat = VoxelMaterialType.Topsoil;
                             }
@@ -301,9 +311,21 @@ namespace IndusBuilder.VoxelWorld
         public static bool IsSandyZone(float x, float z)
         {
             float creekDist = Mathf.Abs(z - EvaluateCreekCenterZ(x));
-            if (creekDist < 3.6f) return true;
+            if (creekDist < 3.4f) return true;
             float n = Mathf.PerlinNoise(x * 0.065f + 13.7f, z * 0.065f + 5.3f);
-            return n > 0.67f;
+            return n > 0.72f && !IsClayQuarryZone(x, z);
+        }
+        public static bool IsClayQuarryZone(float x, float z)
+        {
+            float dx = (x - 16.5f) / 7.5f;
+            float dz = (z + 2.0f) / 6.5f;
+            return dx * dx + dz * dz < 1.0f;
+        }
+        public static bool IsRockyRidgeZone(float x, float z)
+        {
+            if (z > 25.0f && Mathf.PerlinNoise(x * 0.08f + 3.2f, z * 0.08f + 1.9f) > 0.42f) return true;
+            float d = Vector2.Distance(new Vector2(x, z), new Vector2(-18.0f, 18.0f));
+            return d < 5.5f;
         }
         public static float EvaluateTerrainHeight(float x, float z)
         {
@@ -313,11 +335,16 @@ namespace IndusBuilder.VoxelWorld
             float farBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(18f, 44f, dist));
             float rolling = (Mathf.PerlinNoise(x * 0.028f + 4.1f, z * 0.028f + 9.2f) - 0.35f) * 10.5f
                           + (Mathf.PerlinNoise(x * 0.085f + 1.3f, z * 0.085f + 7.7f) - 0.5f) * 2.4f;
-            float micro = (Mathf.PerlinNoise(x * 0.18f + 2.5f, z * 0.18f + 6.1f) - 0.5f) * 0.42f;
+            float micro = (Mathf.PerlinNoise(x * 0.18f + 2.5f, z * 0.18f + 6.1f) - 0.5f) * 0.38f;
             float creekDist = Mathf.Abs(z - EvaluateCreekCenterZ(x));
-            float creekCut = creekDist < 1.85f ? -0.72f * (1f - creekDist / 1.85f) : 0f;
+            float creekCut = creekDist < 1.85f ? -0.78f * (1f - creekDist / 1.85f) : 0f;
+            float qdx = (x - 16.5f) / 7.5f;
+            float qdz = (z + 2.0f) / 6.5f;
+            float qd2 = qdx * qdx + qdz * qdz;
+            float quarryDip = qd2 < 1.2f ? -1.15f * Mathf.SmoothStep(1f, 0f, qd2 / 1.2f) : 0f;
+            float ridgeLift = z > 22.0f ? Mathf.SmoothStep(0f, 1f, (z - 22.0f) / 14.0f) * 5.2f : 0f;
             float clearKeep = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.5f, 10.0f, dist)) * 0.35f;
-            return baseH + rolling * farBlend + micro * clearKeep + creekCut;
+            return baseH + rolling * farBlend + micro * clearKeep + creekCut + quarryDip + ridgeLift;
         }
         public static float EvaluateValleyHeight(float x, float z)
         {
@@ -509,6 +536,7 @@ namespace IndusBuilder.VoxelWorld
                 }
             }
             foreach (var c in touched) c.RebuildMesh();
+            if (touched.Count > 0) OnTerrainModified?.Invoke(op.Position, r);
             return result;
         }
         public int GetTotalVertexCount()

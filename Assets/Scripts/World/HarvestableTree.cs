@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using IndusBuilder.Audio;
 using IndusBuilder.Inventory;
 
 namespace IndusBuilder.World
@@ -54,9 +55,11 @@ namespace IndusBuilder.World
             flatDir.Normalize();
             _wobbleAxis = Vector3.Cross(Vector3.up, flatDir).normalized;
             _wobbleTimer = 1f;
+            if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayChop(hitPoint);
             if (_currentHealth <= 0f)
             {
                 _isFalling = true;
+                if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayTreeFall(transform.position);
                 StartCoroutine(FallAndDropRoutine(flatDir));
                 return true;
             }

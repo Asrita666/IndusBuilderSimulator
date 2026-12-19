@@ -2,11 +2,17 @@ Shader "IndusBuilder/VoxelTriplanarURP"
 {
     Properties
     {
-        _TexScale ("Macro Scale", Float) = 0.55
-        _DetailScale ("Detail Scale", Float) = 2.10
-        _DetailStrength ("Detail Strength", Range(0, 1)) = 0.42
-        _BumpStrength ("Normal Strength", Range(0, 2)) = 1.25
+        _TexScale ("Macro Scale", Float) = 0.28
+        _DetailScale ("Detail Scale", Float) = 0.85
+        _DetailStrength ("Detail Strength", Range(0, 1)) = 0.35
+        _BumpStrength ("Normal Strength", Range(0, 2.5)) = 1.35
         _UseVoxelClip ("Use Global Voxel Clip", Float) = 0.0
+        _TopsoilTint ("Topsoil Tint", Color) = (0.76, 0.84, 0.62, 1.0)
+        _RawClayTint ("RawClay Tint", Color) = (1.35, 0.72, 0.46, 1.0)
+        _SandTint ("Sand Tint", Color) = (1.08, 1.00, 0.84, 1.0)
+        _PlasteredTint ("Plastered Tint", Color) = (1.05, 0.86, 0.68, 1.0)
+        _FiredTint ("Fired Tint", Color) = (1.18, 0.72, 0.50, 1.0)
+        _BedrockTint ("Bedrock Tint", Color) = (0.95, 0.96, 0.94, 1.0)
         _TopsoilAlbedo ("Topsoil Albedo", 2D) = "white" {}
         _TopsoilNormal ("Topsoil Normal", 2D) = "bump" {}
         _TopsoilRough ("Topsoil Roughness", 2D) = "gray" {}
@@ -86,6 +92,12 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 float _DetailStrength;
                 float _BumpStrength;
                 float _UseVoxelClip;
+                half4 _TopsoilTint;
+                half4 _RawClayTint;
+                half4 _SandTint;
+                half4 _PlasteredTint;
+                half4 _FiredTint;
+                half4 _BedrockTint;
             CBUFFER_END
             Varyings vert(Attributes input)
             {
@@ -103,29 +115,24 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 output.fogFactor = ComputeFogFactor(posInputs.positionCS.z);
                 return output;
             }
-            void ApplyGlobalClip(float3 posWS)
+            float2 RotUv(float2 uv)
             {
-                if (_UseVoxelClip > 0.5)
-                {
-                    if (posWS.x > _VoxelClipRect.x && posWS.x < _VoxelClipRect.z && posWS.z > _VoxelClipRect.y && posWS.z < _VoxelClipRect.w)
-                    {
-                        discard;
-                    }
-                }
+                return float2(uv.x * 0.80 - uv.y * 0.60, uv.x * 0.60 + uv.y * 0.80);
             }
-            half3 SampleTriplanarColorDual(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 blend)
+            half3 SampleTriplanarColor(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 blend)
             {
-                half3 mx = SAMPLE_TEXTURE2D(tex, samp, posWS.zy * _TexScale).rgb;
-                half3 my = SAMPLE_TEXTURE2D(tex, samp, posWS.xz * _TexScale).rgb;
-                half3 mz = SAMPLE_TEXTURE2D(tex, samp, posWS.xy * _TexScale).rgb;
+                float2 uvX = posWS.zy;
+                float2 uvY = posWS.xz;
+                float2 uvZ = posWS.xy;
+                half3 mx = SAMPLE_TEXTURE2D(tex, samp, uvX * _TexScale).rgb;
+                half3 my = SAMPLE_TEXTURE2D(tex, samp, uvY * _TexScale).rgb;
+                half3 mz = SAMPLE_TEXTURE2D(tex, samp, uvZ * _TexScale).rgb;
                 half3 macro = mx * blend.x + my * blend.y + mz * blend.z;
-                half3 dx = SAMPLE_TEXTURE2D(tex, samp, posWS.zy * _DetailScale + float2(0.37, 0.71)).rgb;
-                half3 dy = SAMPLE_TEXTURE2D(tex, samp, posWS.xz * _DetailScale + float2(0.19, 0.53)).rgb;
-                half3 dz = SAMPLE_TEXTURE2D(tex, samp, posWS.xy * _DetailScale + float2(0.61, 0.29)).rgb;
+                half3 dx = SAMPLE_TEXTURE2D(tex, samp, RotUv(uvX) * _DetailScale + float2(0.37, 0.71)).rgb;
+                half3 dy = SAMPLE_TEXTURE2D(tex, samp, RotUv(uvY) * _DetailScale + float2(0.19, 0.53)).rgb;
+                half3 dz = SAMPLE_TEXTURE2D(tex, samp, RotUv(uvZ) * _DetailScale + float2(0.61, 0.29)).rgb;
                 half3 detail = dx * blend.x + dy * blend.y + dz * blend.z;
-                half detailLuma = dot(detail, half3(0.299, 0.587, 0.114));
-                half contrastMod = lerp(1.0, clamp(0.68 + (detailLuma - 0.42) * 1.45 + 0.32, 0.65, 1.32), _DetailStrength);
-                return saturate(macro * contrastMod);
+                return lerp(macro, (macro + detail) * 0.5, _DetailStrength);
             }
             half SampleTriplanarGray(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 blend)
             {
@@ -134,17 +141,11 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 half cz = SAMPLE_TEXTURE2D(tex, samp, posWS.xy * _TexScale).r;
                 return cx * blend.x + cy * blend.y + cz * blend.z;
             }
-            half3 SampleTriplanarNormalDual(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 nWS, float3 blend)
+            half3 SampleTriplanarNormal(TEXTURE2D_PARAM(tex, samp), float3 posWS, float3 nWS, float3 blend)
             {
                 half3 tnx = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.zy * _TexScale), _BumpStrength);
                 half3 tny = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.xz * _TexScale), _BumpStrength);
                 half3 tnz = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.xy * _TexScale), _BumpStrength);
-                half3 dnx = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.zy * _DetailScale + float2(0.37, 0.71)), _BumpStrength * _DetailStrength);
-                half3 dny = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.xz * _DetailScale + float2(0.19, 0.53)), _BumpStrength * _DetailStrength);
-                half3 dnz = UnpackNormalScale(SAMPLE_TEXTURE2D(tex, samp, posWS.xy * _DetailScale + float2(0.61, 0.29)), _BumpStrength * _DetailStrength);
-                tnx = normalize(tnx + dnx);
-                tny = normalize(tny + dny);
-                tnz = normalize(tnz + dnz);
                 half3 nx = half3(0, tnx.y, tnx.x);
                 half3 ny = half3(tny.x, 0, tny.y);
                 half3 nz = half3(tnz.x, tnz.y, 0);
@@ -154,7 +155,13 @@ Shader "IndusBuilder/VoxelTriplanarURP"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                ApplyGlobalClip(input.positionWS);
+                if (_UseVoxelClip > 0.5)
+                {
+                    if (input.positionWS.x > _VoxelClipRect.x && input.positionWS.x < _VoxelClipRect.z && input.positionWS.z > _VoxelClipRect.y && input.positionWS.z < _VoxelClipRect.w)
+                    {
+                        discard;
+                    }
+                }
                 float3 nWS = normalize(input.normalWS);
                 float3 blend = abs(nWS);
                 blend = pow(max(blend, 0.0001), 4.0);
@@ -165,51 +172,58 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 half w3 = input.color.a;
                 half wSand = saturate(input.matUv.x);
                 half wBed = saturate(input.matUv.y);
-                half cutMask = smoothstep(0.75, 0.35, abs(nWS.y));
+                half cutMask = smoothstep(0.76, 0.42, abs(nWS.y));
                 half shiftClay = w0 * cutMask * 0.85;
                 w0 -= shiftClay;
                 w1 += shiftClay;
+                half cliffMask = smoothstep(0.42, 0.16, abs(nWS.y));
+                half shiftRock = (w0 + w1) * cliffMask * 0.65;
+                w0 *= (1.0 - cliffMask * 0.65);
+                w1 *= (1.0 - cliffMask * 0.65);
+                wBed += shiftRock;
                 half wSum = max(w0 + w1 + w2 + w3 + wSand + wBed, 0.0001);
                 w0 /= wSum; w1 /= wSum; w2 /= wSum; w3 /= wSum; wSand /= wSum; wBed /= wSum;
                 half3 alb = 0;
                 half rough = 0;
                 half3 bumpN = 0;
-                if (w0 > 0.001)
+                if (w0 > 0.002)
                 {
-                    alb += SampleTriplanarColorDual(TEXTURE2D_ARGS(_TopsoilAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w0;
+                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_TopsoilAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * _TopsoilTint.rgb * w0;
                     rough += SampleTriplanarGray(TEXTURE2D_ARGS(_TopsoilRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w0;
-                    bumpN += SampleTriplanarNormalDual(TEXTURE2D_ARGS(_TopsoilNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w0;
+                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_TopsoilNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w0;
                 }
-                if (w1 > 0.001)
+                if (w1 > 0.002)
                 {
-                    alb += SampleTriplanarColorDual(TEXTURE2D_ARGS(_RawClayAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w1;
+                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_RawClayAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * _RawClayTint.rgb * w1;
                     rough += SampleTriplanarGray(TEXTURE2D_ARGS(_RawClayRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w1;
-                    bumpN += SampleTriplanarNormalDual(TEXTURE2D_ARGS(_RawClayNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w1;
+                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_RawClayNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w1;
                 }
-                if (w2 > 0.001)
+                if (w2 > 0.002)
                 {
-                    alb += SampleTriplanarColorDual(TEXTURE2D_ARGS(_PlasteredAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w2;
+                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_PlasteredAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * _PlasteredTint.rgb * w2;
                     rough += SampleTriplanarGray(TEXTURE2D_ARGS(_PlasteredRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w2;
-                    bumpN += SampleTriplanarNormalDual(TEXTURE2D_ARGS(_PlasteredNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w2;
+                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_PlasteredNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w2;
                 }
-                if (w3 > 0.001)
+                if (w3 > 0.002)
                 {
-                    alb += SampleTriplanarColorDual(TEXTURE2D_ARGS(_FiredAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * w3;
+                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_FiredAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * _FiredTint.rgb * w3;
                     rough += SampleTriplanarGray(TEXTURE2D_ARGS(_FiredRough, sampler_TopsoilAlbedo), input.positionWS, blend) * w3;
-                    bumpN += SampleTriplanarNormalDual(TEXTURE2D_ARGS(_FiredNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w3;
+                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_FiredNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * w3;
                 }
-                if (wSand > 0.001)
+                if (wSand > 0.002)
                 {
-                    alb += SampleTriplanarColorDual(TEXTURE2D_ARGS(_SandAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * wSand;
+                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_SandAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * _SandTint.rgb * wSand;
                     rough += SampleTriplanarGray(TEXTURE2D_ARGS(_SandRough, sampler_TopsoilAlbedo), input.positionWS, blend) * wSand;
-                    bumpN += SampleTriplanarNormalDual(TEXTURE2D_ARGS(_SandNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * wSand;
+                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_SandNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * wSand;
                 }
-                if (wBed > 0.001)
+                if (wBed > 0.002)
                 {
-                    alb += SampleTriplanarColorDual(TEXTURE2D_ARGS(_BedrockAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * wBed;
+                    alb += SampleTriplanarColor(TEXTURE2D_ARGS(_BedrockAlbedo, sampler_TopsoilAlbedo), input.positionWS, blend) * _BedrockTint.rgb * wBed;
                     rough += SampleTriplanarGray(TEXTURE2D_ARGS(_BedrockRough, sampler_TopsoilAlbedo), input.positionWS, blend) * wBed;
-                    bumpN += SampleTriplanarNormalDual(TEXTURE2D_ARGS(_BedrockNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * wBed;
+                    bumpN += SampleTriplanarNormal(TEXTURE2D_ARGS(_BedrockNormal, sampler_TopsoilAlbedo), input.positionWS, nWS, blend) * wBed;
                 }
+                float macroPatch = sin(input.positionWS.x * 0.13) * cos(input.positionWS.z * 0.11) * 0.08 + sin(input.positionWS.x * 0.04 + input.positionWS.z * 0.06) * 0.06;
+                alb = saturate(alb * (1.0 + macroPatch));
                 bumpN = normalize(bumpN);
                 InputData inputData = (InputData)0;
                 inputData.positionWS = input.positionWS;
@@ -221,7 +235,7 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 SurfaceData surfaceData = (SurfaceData)0;
                 surfaceData.albedo = alb;
                 surfaceData.metallic = 0.0h;
-                surfaceData.smoothness = saturate(1.0h - rough);
+                surfaceData.smoothness = saturate(1.0h - rough * 0.92h);
                 surfaceData.normalTS = half3(0, 0, 1);
                 surfaceData.occlusion = 1.0h;
                 surfaceData.alpha = 1.0h;
@@ -252,6 +266,12 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 float _DetailStrength;
                 float _BumpStrength;
                 float _UseVoxelClip;
+                half4 _TopsoilTint;
+                half4 _RawClayTint;
+                half4 _SandTint;
+                half4 _PlasteredTint;
+                half4 _FiredTint;
+                half4 _BedrockTint;
             CBUFFER_END
             struct Attributes
             {
@@ -309,6 +329,12 @@ Shader "IndusBuilder/VoxelTriplanarURP"
                 float _DetailStrength;
                 float _BumpStrength;
                 float _UseVoxelClip;
+                half4 _TopsoilTint;
+                half4 _RawClayTint;
+                half4 _SandTint;
+                half4 _PlasteredTint;
+                half4 _FiredTint;
+                half4 _BedrockTint;
             CBUFFER_END
             struct Attributes
             {

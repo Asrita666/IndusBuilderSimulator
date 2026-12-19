@@ -1,0 +1,130 @@
+using System.Collections.Generic;
+using UnityEngine;
+using IndusBuilder.VoxelWorld;
+
+namespace IndusBuilder.World
+{
+    public class GrassFieldRenderer : MonoBehaviour
+    {
+        [SerializeField] private VoxelWorldManager _voxelWorld;
+        [SerializeField] private Transform _target;
+        [SerializeField] private Mesh _grassMesh;
+        [SerializeField] private Material _grassMaterial;
+        [SerializeField] private float _radius = 34f;
+        [SerializeField] private float _gridStep = 0.62f;
+        [SerializeField] private float _rebuildMoveThreshold = 4.0f;
+        private readonly List<Matrix4x4[]> _batches = new List<Matrix4x4[]>();
+        private Vector3 _lastBuildPos = new Vector3(9999f, 0f, 9999f);
+        private bool _dirty = true;
+        private int _totalInstances;
+        public int TotalInstances => _totalInstances;
+        public void Configure(VoxelWorldManager voxelWorld, Transform target, Mesh grassMesh, Material grassMaterial)
+        {
+            if (_voxelWorld != null) _voxelWorld.OnTerrainModified -= HandleTerrainModified;
+            _voxelWorld = voxelWorld;
+            _target = target;
+            _grassMesh = grassMesh;
+            _grassMaterial = grassMaterial;
+            if (_voxelWorld != null) _voxelWorld.OnTerrainModified += HandleTerrainModified;
+            _dirty = true;
+        }
+        private void OnEnable()
+        {
+            if (_voxelWorld != null) _voxelWorld.OnTerrainModified += HandleTerrainModified;
+            _dirty = true;
+        }
+        private void OnDisable()
+        {
+            if (_voxelWorld != null) _voxelWorld.OnTerrainModified -= HandleTerrainModified;
+        }
+        private void HandleTerrainModified(Vector3 pos, float radius)
+        {
+            _dirty = true;
+        }
+        private void Update()
+        {
+            if (_grassMesh == null || _grassMaterial == null || _voxelWorld == null) return;
+            if (_target == null && Camera.main != null) _target = Camera.main.transform;
+            Vector3 center = _target != null ? _target.position : Vector3.zero;
+            if (_dirty || (new Vector2(center.x - _lastBuildPos.x, center.z - _lastBuildPos.z)).sqrMagnitude > _rebuildMoveThreshold * _rebuildMoveThreshold)
+            {
+                RebuildInstances(center);
+            }
+            if (_batches.Count == 0) return;
+            var rp = new RenderParams(_grassMaterial)
+            {
+                worldBounds = new Bounds(center, Vector3.one * (_radius * 2.5f + 24f)),
+                shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
+                receiveShadows = true
+            };
+            for (int i = 0; i < _batches.Count; i++)
+            {
+                Graphics.RenderMeshInstanced(rp, _grassMesh, 0, _batches[i]);
+            }
+        }
+        public void RebuildInstances(Vector3 center)
+        {
+            _dirty = false;
+            _lastBuildPos = center;
+            _batches.Clear();
+            _totalInstances = 0;
+            var all = new List<Matrix4x4>(4096);
+            int halfCells = Mathf.CeilToInt(_radius / _gridStep);
+            int baseIx = Mathf.FloorToInt(center.x / _gridStep);
+            int baseIz = Mathf.FloorToInt(center.z / _gridStep);
+            float rSq = _radius * _radius;
+            for (int dz = -halfCells; dz <= halfCells; dz++)
+            {
+                for (int dx = -halfCells; dx <= halfCells; dx++)
+                {
+                    int ix = baseIx + dx;
+                    int iz = baseIz + dz;
+                    float h1 = Hash(ix, iz, 17);
+                    float h2 = Hash(ix, iz, 53);
+                    float h3 = Hash(ix, iz, 97);
+                    float wx = (ix + h1 * 0.96f) * _gridStep;
+                    float wz = (iz + h2 * 0.96f) * _gridStep;
+                    float ox = wx - center.x;
+                    float oz = wz - center.z;
+                    if (ox * ox + oz * oz > rSq) continue;
+                    if (VoxelWorldManager.IsSandyZone(wx, wz)) continue;
+                    if (VoxelWorldManager.IsClayQuarryZone(wx, wz)) continue;
+                    if (VoxelWorldManager.IsRockyRidgeZone(wx, wz)) continue;
+                    if (Mathf.Abs(wz - VoxelWorldManager.EvaluateCreekCenterZ(wx)) < 2.2f) continue;
+                    if ((wx - 3.2f) * (wx - 3.2f) + (wz + 2.0f) * (wz + 2.0f) < 2.0f * 2.0f) continue;
+                    if (h3 < 0.22f) continue;
+                    float baseH = VoxelWorldManager.EvaluateTerrainHeight(wx, wz);
+                    float surfY = _voxelWorld.SampleSurfaceY(wx, wz);
+                    if (Mathf.Abs(surfY - baseH) > 0.24f) continue;
+                    if (_voxelWorld.SampleDensity(new Vector3(wx, surfY - 0.14f, wz)) <= 0f) continue;
+                    float scale = Mathf.Lerp(0.65f, 1.38f, h3);
+                    var pos = new Vector3(wx, surfY - 0.06f, wz);
+                    var rot = Quaternion.Euler(0f, h1 * 360f, 0f);
+                    var scl = new Vector3(scale * Mathf.Lerp(0.88f, 1.18f, h2), scale, scale * Mathf.Lerp(0.88f, 1.18f, h2));
+                    all.Add(Matrix4x4.TRS(pos, rot, scl));
+                    if (all.Count >= 6000) break;
+                }
+                if (all.Count >= 6000) break;
+            }
+            _totalInstances = all.Count;
+            const int batchLimit = 1023;
+            for (int i = 0; i < all.Count; i += batchLimit)
+            {
+                int count = Mathf.Min(batchLimit, all.Count - i);
+                var arr = new Matrix4x4[count];
+                all.CopyTo(i, arr, 0, count);
+                _batches.Add(arr);
+            }
+        }
+        private static float Hash(int x, int z, int seed)
+        {
+            unchecked
+            {
+                int n = x * 374761393 + z * 668265263 + seed * 1442695041;
+                n = (n ^ (n >> 13)) * 1274126177;
+                n = n ^ (n >> 16);
+                return (n & 0x7fffffff) / 2147483647f;
+            }
+        }
+    }
+}

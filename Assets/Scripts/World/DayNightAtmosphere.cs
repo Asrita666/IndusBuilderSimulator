@@ -1,0 +1,60 @@
+using UnityEngine;
+
+namespace IndusBuilder.World
+{
+    [ExecuteAlways]
+    public class DayNightAtmosphere : MonoBehaviour
+    {
+        [SerializeField] private Light _sunLight;
+        [SerializeField] private Material _skyboxMaterial;
+        [SerializeField, Range(0f, 24f)] private float _timeOfDay = 10.5f;
+        [SerializeField] private float _dayLengthSeconds = 900f;
+        [SerializeField] private bool _advanceTime = true;
+        public float TimeOfDay => _timeOfDay;
+        public void Configure(Light sunLight, Material skyboxMaterial, float startHour = 10.5f)
+        {
+            _sunLight = sunLight;
+            _skyboxMaterial = skyboxMaterial;
+            _timeOfDay = startHour;
+            ApplyAtmosphere();
+        }
+        private void OnEnable()
+        {
+            ApplyAtmosphere();
+        }
+        private void Update()
+        {
+            if (Application.isPlaying && _advanceTime && _dayLengthSeconds > 10f)
+            {
+                _timeOfDay = (_timeOfDay + (Time.deltaTime / _dayLengthSeconds) * 24f) % 24f;
+            }
+            ApplyAtmosphere();
+        }
+        public void ApplyAtmosphere()
+        {
+            float t = Mathf.Clamp01((_timeOfDay - 6f) / 12f);
+            float elevation = Mathf.Sin(t * Mathf.PI) * 62f + 4f;
+            float azimuth = Mathf.Lerp(-68f, 68f, t) + 18f;
+            if (_sunLight != null)
+            {
+                _sunLight.transform.rotation = Quaternion.Euler(elevation, azimuth, 0f);
+                float sunFactor = Mathf.Clamp01(Mathf.Sin(t * Mathf.PI));
+                _sunLight.color = Color.Lerp(new Color(1.0f, 0.72f, 0.45f), new Color(1.0f, 0.96f, 0.88f), Mathf.SmoothStep(0f, 1f, sunFactor * 1.4f));
+                _sunLight.intensity = Mathf.Lerp(0.85f, 2.35f, sunFactor);
+            }
+            if (_skyboxMaterial != null)
+            {
+                RenderSettings.skybox = _skyboxMaterial;
+                float rot = (_timeOfDay * 6f) % 360f;
+                if (_skyboxMaterial.HasProperty("_Rotation")) _skyboxMaterial.SetFloat("_Rotation", rot);
+                if (_skyboxMaterial.HasProperty("_Exposure")) _skyboxMaterial.SetFloat("_Exposure", Mathf.Lerp(0.75f, 1.18f, Mathf.Clamp01(Mathf.Sin(t * Mathf.PI))));
+            }
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+            RenderSettings.ambientIntensity = Mathf.Lerp(0.75f, 1.05f, Mathf.Clamp01(Mathf.Sin(t * Mathf.PI)));
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = Color.Lerp(new Color(0.56f, 0.62f, 0.58f), new Color(0.64f, 0.76f, 0.74f), Mathf.Clamp01(Mathf.Sin(t * Mathf.PI)));
+            RenderSettings.fogDensity = 0.0085f;
+        }
+    }
+}

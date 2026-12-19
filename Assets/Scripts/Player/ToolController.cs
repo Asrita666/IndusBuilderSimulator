@@ -1,4 +1,5 @@
 using UnityEngine;
+using IndusBuilder.Audio;
 using IndusBuilder.Building;
 using IndusBuilder.Core;
 using IndusBuilder.Inventory;
@@ -134,6 +135,7 @@ namespace IndusBuilder.Player
                     float strength = isShovel ? 0.88f : 0.68f;
                     Vector3 pos = hit.point - hit.normal * (isShovel ? 0.16f : 0.11f);
                     var res = player.VoxelWorld.ApplyOp(new VoxelOp(pos, radius, strength, VoxelOpMode.Dig, VoxelMaterialType.Air));
+                    if (res.ModifiedVoxels > 0 && JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
                     SpawnExcavatedDrops(res, hit.point + hit.normal * 0.25f, aimOrigin);
                     if (player.Tutorial != null && res.RawClayHarvested > 0) player.Tutorial.NotifyDigClay(res.RawClayHarvested);
                     return res.ModifiedVoxels > 0;
@@ -192,6 +194,10 @@ namespace IndusBuilder.Player
                     return false;
                 }
                 default:
+                    if (player.ActiveItem == ItemType.None && player.Tutorial != null)
+                    {
+                        player.Tutorial.ShowToast("Соберите ветки, камни и лианы [E], затем скрафтите инструмент [Tab]", false);
+                    }
                     return false;
             }
         }
@@ -226,7 +232,9 @@ namespace IndusBuilder.Player
                 var pickup = hit.collider.GetComponentInParent<WorldPickupItem>();
                 if (pickup != null && player.Inventory != null)
                 {
-                    return pickup.Collect(player.Inventory);
+                    bool ok = pickup.Collect(player.Inventory);
+                    if (ok && JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
+                    return ok;
                 }
                 var pit = hit.collider.GetComponentInParent<ClayMixPit>();
                 if (pit != null) return pit.Interact(player);
@@ -234,7 +242,9 @@ namespace IndusBuilder.Player
             var nearby = FindClosestPickup(aimOrigin + aimDir * 1.4f, 2.4f);
             if (nearby != null && player.Inventory != null)
             {
-                return nearby.Collect(player.Inventory);
+                bool ok = nearby.Collect(player.Inventory);
+                if (ok && JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
+                return ok;
             }
             if (_mixPit != null && Vector3.Distance(player.HandAnchor.position, _mixPit.transform.position) < 2.8f)
             {

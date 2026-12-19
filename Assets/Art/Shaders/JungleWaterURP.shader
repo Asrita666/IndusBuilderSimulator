@@ -2,15 +2,17 @@ Shader "IndusBuilder/JungleWaterURP"
 {
     Properties
     {
-        _ShallowColor ("Shallow Color", Color) = (0.20, 0.56, 0.53, 0.62)
-        _DeepColor ("Deep Color", Color) = (0.07, 0.25, 0.28, 0.92)
-        _FoamColor ("Foam Color", Color) = (0.88, 0.95, 0.93, 0.85)
+        _ShallowColor ("Shallow Color", Color) = (0.14, 0.44, 0.40, 1.0)
+        _DeepColor ("Deep Color", Color) = (0.04, 0.16, 0.19, 1.0)
+        _FoamColor ("Foam Color", Color) = (0.90, 0.96, 0.94, 0.85)
         _WaveSpeed ("Wave Speed", Float) = 1.6
-        _WaveAmp ("Wave Amplitude", Float) = 0.014
-        _WaveFreq ("Wave Frequency", Float) = 3.2
-        _FlowSpeed ("Flow Speed", Float) = 0.35
-        _FoamDepth ("Foam Depth", Float) = 0.28
-        _DepthFade ("Depth Fade", Float) = 1.35
+        _WaveAmp ("Wave Amplitude", Float) = 0.015
+        _WaveFreq ("Wave Frequency", Float) = 2.6
+        _FlowSpeed ("Flow Speed", Float) = 0.42
+        _FoamDepth ("Foam Depth", Float) = 0.30
+        _DepthFade ("Depth Fade", Float) = 1.40
+        _RefractionStrength ("Refraction Strength", Float) = 0.032
+        _CausticStrength ("Caustic Strength", Float) = 0.35
     }
     SubShader
     {
@@ -30,6 +32,7 @@ Shader "IndusBuilder/JungleWaterURP"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -56,7 +59,17 @@ Shader "IndusBuilder/JungleWaterURP"
                 float _FlowSpeed;
                 float _FoamDepth;
                 float _DepthFade;
+                float _RefractionStrength;
+                float _CausticStrength;
             CBUFFER_END
+            float CausticPattern(float2 uv, float t)
+            {
+                float2 p1 = uv * 2.1 + float2(t * 0.35, -t * 0.22);
+                float2 p2 = float2(uv.x * 1.45 - uv.y * 1.85, uv.x * 1.85 + uv.y * 1.45) - float2(t * 0.28, t * 0.19);
+                float a = sin(p1.x + sin(p1.y * 1.7 + t * 0.6)) * cos(p1.y - cos(p1.x * 1.3 - t * 0.5));
+                float b = sin(p2.x + cos(p2.y * 1.5 - t * 0.7)) * cos(p2.y + sin(p2.x * 1.2 + t * 0.4));
+                return pow(saturate(1.0 - abs(a - b) * 1.15), 5.0);
+            }
             Varyings vert(Attributes input)
             {
                 Varyings output;
@@ -65,7 +78,7 @@ Shader "IndusBuilder/JungleWaterURP"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 float3 posWS = TransformObjectToWorld(input.positionOS.xyz);
                 float t = _Time.y * _WaveSpeed;
-                float w = sin(posWS.x * _WaveFreq + t) * cos(posWS.z * _WaveFreq * 0.85 + t * 1.1) * _WaveAmp;
+                float w = (sin(posWS.x * _WaveFreq * 0.8 + posWS.z * 0.6 + t) * 0.6 + cos(posWS.x * 1.3 - posWS.z * _WaveFreq * 0.7 + t * 0.9) * 0.4) * _WaveAmp;
                 posWS.y += w;
                 output.positionWS = posWS;
                 output.positionCS = TransformWorldToHClip(posWS);
@@ -78,31 +91,40 @@ Shader "IndusBuilder/JungleWaterURP"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                float2 uv1 = input.positionWS.xz * 0.65 + float2(_Time.y * _FlowSpeed, _Time.y * _FlowSpeed * 0.3);
-                float2 uv2 = input.positionWS.xz * 1.35 - float2(_Time.y * _FlowSpeed * 0.4, _Time.y * _FlowSpeed * 0.7);
-                float rippleX = (cos(uv1.x * 6.0) + sin(uv2.x * 9.0)) * 0.065;
-                float rippleZ = (sin(uv1.y * 6.5) + cos(uv2.y * 8.5)) * 0.065;
-                float3 nWS = normalize(input.normalWS + float3(rippleX, 0.0, rippleZ));
-                float2 screenUV = input.screenPos.xy / max(input.screenPos.w, 0.0001);
+                float t = _Time.y;
+                float2 wp = input.positionWS.xz;
+                float2 uv1 = wp * 0.58 + float2(t * _FlowSpeed, t * _FlowSpeed * 0.17);
+                float2 uv2 = float2(wp.x * 0.78 - wp.y * 0.62, wp.x * 0.62 + wp.y * 0.78) * 1.15 - float2(t * _FlowSpeed * 0.24, t * _FlowSpeed * 0.48);
+                float rx = (sin(uv1.x * 3.9 + sin(uv1.y * 2.8)) + cos(uv2.x * 5.7 + sin(uv2.y * 3.2))) * 0.042;
+                float rz = (cos(uv1.y * 4.3 + cos(uv1.x * 2.5)) + sin(uv2.y * 5.1 + cos(uv2.x * 3.6))) * 0.042;
+                float3 nWS = normalize(input.normalWS + float3(rx, 0.0, rz));
+                float2 screenUV = UnityStereoTransformScreenSpaceTex(input.screenPos.xy / max(input.screenPos.w, 0.0001));
                 float rawDepth = SampleSceneDepth(screenUV);
                 float sceneEyeDepth = LinearEyeDepth(rawDepth, _ZBufferParams);
                 float waterEyeDepth = input.screenPos.w;
                 float depthDiff = max(0.0, sceneEyeDepth - waterEyeDepth);
-                float depthFactor = saturate(depthDiff / max(_DepthFade, 0.05));
-                float foamNoise = sin(uv1.x * 11.0 + uv2.y * 8.0) * 0.5 + 0.5;
-                float foamMask = saturate(1.0 - depthDiff / max(_FoamDepth, 0.02)) * smoothstep(0.25, 0.75, foamNoise + 0.35);
+                float2 refractOffset = nWS.xz * _RefractionStrength * saturate(depthDiff * 1.6);
+                float2 refrUV = clamp(screenUV + refractOffset, 0.002, 0.998);
+                half3 sceneCol = SampleSceneColor(refrUV);
+                float depthAbs = 1.0 - exp(-depthDiff / max(_DepthFade, 0.1));
+                half3 tintCol = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthAbs);
+                float caust = (CausticPattern(uv1, t) + CausticPattern(uv2 * 0.9, -t * 0.65)) * 0.5;
+                sceneCol += caust * _CausticStrength * (1.0 - depthAbs * 0.85) * saturate(depthDiff * 3.5) * half3(0.75, 0.96, 0.88);
+                half3 underWater = lerp(sceneCol * lerp(half3(1, 1, 1), _ShallowColor.rgb * 1.55h, 0.38h), tintCol, saturate(depthAbs * 0.86));
                 float3 viewDir = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                float fresnel = pow(1.0 - saturate(dot(nWS, viewDir)), 3.2);
+                float fresnel = pow(1.0 - saturate(dot(nWS, viewDir)), 4.2);
+                float3 reflVec = reflect(-viewDir, nWS);
+                half3 skyRefl = GlossyEnvironmentReflection(reflVec, 0.14h, 1.0h);
                 Light mainLight = GetMainLight();
-                float ndotl = saturate(dot(nWS, mainLight.direction));
                 float3 halfVec = normalize(mainLight.direction + viewDir);
-                float spec = pow(saturate(dot(nWS, halfVec)), 110.0) * 1.05;
-                half4 waterCol = lerp(_ShallowColor, _DeepColor, saturate(depthFactor * 0.8 + fresnel * 0.35));
-                half3 lit = waterCol.rgb * (SampleSH(nWS) + mainLight.color * ndotl * 0.85) + mainLight.color * spec;
-                lit = lerp(lit, _FoamColor.rgb, foamMask * _FoamColor.a);
-                half alpha = saturate(max(waterCol.a + fresnel * 0.18, foamMask * _FoamColor.a));
-                lit = MixFog(lit, input.fogFactor);
-                return half4(lit, alpha);
+                float spec = pow(saturate(dot(nWS, halfVec)), 190.0) * 1.45;
+                half3 col = lerp(underWater, skyRefl, saturate(fresnel * 0.45 + 0.05)) + mainLight.color * spec;
+                float foamNoise = sin(uv1.x * 8.5 + cos(uv2.y * 6.5)) * 0.5 + 0.5;
+                float edgeFoam = saturate(1.0 - depthDiff / max(_FoamDepth, 0.02)) * smoothstep(0.28, 0.82, foamNoise + 0.25);
+                col = lerp(col, _FoamColor.rgb, edgeFoam * _FoamColor.a * 0.85);
+                half alpha = saturate(max(0.22h + depthAbs * 0.72h + fresnel * 0.14h, edgeFoam * _FoamColor.a));
+                col = MixFog(col, input.fogFactor);
+                return half4(col, alpha);
             }
             ENDHLSL
         }

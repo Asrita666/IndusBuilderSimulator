@@ -25,15 +25,17 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _DepthFade: 1.45
+    - _CausticStrength: 0.28
+    - _DepthFade: 1.35
     - _FlowSpeed: 0.35
-    - _FoamDepth: 0.35
+    - _FoamDepth: 0.32
+    - _RefractionStrength: 0.025
     - _WaveAmp: 0.015
     - _WaveFreq: 3.5
     - _WaveSpeed: 1.4
     m_Colors:
-    - _DeepColor: {r: 0.07, g: 0.25, b: 0.28, a: 0.92}
+    - _DeepColor: {r: 0.06, g: 0.19, b: 0.18, a: 1}
     - _FoamColor: {r: 0.88, g: 0.95, b: 0.93, a: 0.85}
-    - _ShallowColor: {r: 0.2, g: 0.56, b: 0.53, a: 0.64}
+    - _ShallowColor: {r: 0.16, g: 0.42, b: 0.36, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

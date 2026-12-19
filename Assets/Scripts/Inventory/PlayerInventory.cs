@@ -81,19 +81,6 @@ namespace IndusBuilder.Inventory
             for (int i = 0; i < HotbarSize; i++) _hotbar[i].Clear();
             for (int i = 0; i < MainSize; i++) _main[i].Clear();
             for (int i = 0; i < EquipSize; i++) _equipment[i].Clear();
-            _hotbar[0] = new ItemSlotData { Item = ItemType.DiggingStick, Count = 1 };
-            _hotbar[1] = new ItemSlotData { Item = ItemType.BambooShovel, Count = 1 };
-            _hotbar[2] = new ItemSlotData { Item = ItemType.StoneAxe, Count = 1 };
-            _hotbar[3] = new ItemSlotData { Item = ItemType.ClayBasket, Count = 1 };
-            _hotbar[4] = new ItemSlotData { Item = ItemType.ClayJug, Count = 1 };
-            _hotbar[5] = new ItemSlotData { Item = ItemType.ResinTorch, Count = 1 };
-            _main[0] = new ItemSlotData { Item = ItemType.BambooTrough, Count = 4 };
-            _main[1] = new ItemSlotData { Item = ItemType.PlasterMix, Count = 4 };
-            _main[2] = new ItemSlotData { Item = ItemType.ClothLeafHat, Count = 1 };
-            _main[3] = new ItemSlotData { Item = ItemType.ClothFiberVest, Count = 1 };
-            _main[4] = new ItemSlotData { Item = ItemType.ClothBambooPack, Count = 1 };
-            _equipment[(int)EquipSlotType.Legs] = new ItemSlotData { Item = ItemType.ClothWraps, Count = 1 };
-            _equipment[(int)EquipSlotType.Feet] = new ItemSlotData { Item = ItemType.ClothSandals, Count = 1 };
             _selectedHotbarIndex = 0;
             OnChanged?.Invoke();
         }
