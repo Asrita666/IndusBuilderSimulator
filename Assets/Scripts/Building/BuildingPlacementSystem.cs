@@ -9,7 +9,7 @@ namespace IndusBuilder.Building
 {
     public class BuildingPlacementSystem : MonoBehaviour
     {
-        public const float BucketScoopRadius = 1.65f;
+        public const float BucketScoopRadius = 0.85f;
         [SerializeField] private PlayerRigSwitcher _rig;
         [SerializeField] private GameObject _moldBrickPrefab;
         [SerializeField] private GameObject _moldBlockPrefab;
@@ -185,10 +185,10 @@ namespace IndusBuilder.Building
                     return;
                 }
                 EnsureBucketGhost();
-                _bucketScoopGhost.transform.position = bucketHit.point + Vector3.up * 0.10f;
+                _bucketScoopGhost.transform.position = bucketHit.point + Vector3.up * 0.05f;
                 Vector3 upN = bucketHit.normal.y > 0.35f ? bucketHit.normal : Vector3.up;
                 _bucketScoopGhost.transform.rotation = Quaternion.FromToRotation(Vector3.up, upN);
-                _bucketScoopGhost.transform.localScale = new Vector3(BucketScoopRadius * 2f, 0.14f, BucketScoopRadius * 2f);
+                _bucketScoopGhost.transform.localScale = new Vector3(BucketScoopRadius * 2f, 0.07f, BucketScoopRadius * 2f);
                 _bucketScoopGhost.GetComponent<Renderer>().sharedMaterial = _ghostValidMat;
                 _bucketScoopGhost.SetActive(true);
                 return;

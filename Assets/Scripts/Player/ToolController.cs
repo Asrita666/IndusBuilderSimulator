@@ -94,9 +94,9 @@ namespace IndusBuilder.Player
                     }
                     else if (i == (int)PlayerToolType.BambooShovel)
                     {
-                        go.transform.localPosition = new Vector3(0.015f, -0.05f, 0.05f);
-                        go.transform.localRotation = Quaternion.Euler(-112f, -12f, 6f);
-                        go.transform.localScale = Vector3.one * 0.94f;
+                        go.transform.localPosition = new Vector3(0.020f, -0.015f, 0.015f);
+                        go.transform.localRotation = Quaternion.Euler(20f, -24f, 8f);
+                        go.transform.localScale = Vector3.one * 0.84f;
                     }
                     else if (i == (int)PlayerToolType.DiggingStick)
                     {

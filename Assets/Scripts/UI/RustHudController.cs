@@ -359,7 +359,8 @@ namespace IndusBuilder.UI
                 bool showClay = _player.ActiveItem == ItemType.RawClay || _player.ActiveItem == ItemType.PlasterMix;
                 bool showDig = _player.ActiveItem == ItemType.BambooShovel || _player.ActiveItem == ItemType.DiggingStick;
                 bool showBucket = _player.ActiveItem == ItemType.ClayBucket;
-                _basketModeText.gameObject.SetActive((showClay || showDig || showBucket) && !anyMenu);
+                bool toastVisible = _toastPanel != null && _toastPanel.activeSelf;
+                _basketModeText.gameObject.SetActive((showClay || showDig || showBucket) && !anyMenu && !toastVisible);
                 if (showClay)
                 {
                     _basketModeText.text = "[ПКМ] Поставить глину  |  [ЛКМ] Размазать руками";
