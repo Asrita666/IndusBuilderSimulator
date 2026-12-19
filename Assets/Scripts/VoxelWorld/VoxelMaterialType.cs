@@ -15,6 +15,7 @@ namespace IndusBuilder.VoxelWorld
         Dig = 0,
         AddClay = 1,
         Plaster = 2,
-        Fire = 3
+        Fire = 3,
+        DigFlatBox = 4
     }
 }

@@ -27,10 +27,12 @@ namespace IndusBuilder.Player
         private readonly List<XRDisplaySubsystem> _xrDisplays = new List<XRDisplaySubsystem>();
         private PlayerToolType _activeTool = PlayerToolType.DiggingStick;
         private ClayBasketMode _basketMode = ClayBasketMode.AddClay;
+        private ShovelDigMode _digMode = ShovelDigMode.NaturalPit;
         private float _plasterBuffer = 4.0f;
         public PlayerToolType ActiveTool => _activeTool;
         public ItemType ActiveItem => _inventory != null ? _inventory.ActiveHotbarSlot.Item : ItemType.DiggingStick;
         public ClayBasketMode BasketMode => _basketMode;
+        public ShovelDigMode DigMode => _digMode;
         public int RawClayCount
         {
             get => _inventory != null ? _inventory.GetCount(ItemType.RawClay) : 0;
@@ -163,6 +165,14 @@ namespace IndusBuilder.Player
         public void ToggleBasketMode()
         {
             _basketMode = _basketMode == ClayBasketMode.AddClay ? ClayBasketMode.Plaster : ClayBasketMode.AddClay;
+        }
+        public void ToggleShovelMode()
+        {
+            _digMode = _digMode == ShovelDigMode.NaturalPit ? ShovelDigMode.FlatCut : ShovelDigMode.NaturalPit;
+            if (_tutorial != null)
+            {
+                _tutorial.ShowToast(_digMode == ShovelDigMode.FlatCut ? "Лопата: Ровный срез" : "Лопата: Природная яма", false);
+            }
         }
         public void SetMenuMode(UiMenuMode mode)
         {

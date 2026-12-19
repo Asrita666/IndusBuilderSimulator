@@ -697,13 +697,14 @@ namespace IndusBuilder.VoxelWorld
         {
             var result = new VoxelOpResult();
             if (!_initialized) InitializeWorld();
-            if (op.Mode == VoxelOpMode.Dig && CheckDigPermission(op.Position, out _) != DigPermission.Allowed)
+            if ((op.Mode == VoxelOpMode.Dig || op.Mode == VoxelOpMode.DigFlatBox) && CheckDigPermission(op.Position, out _) != DigPermission.Allowed)
             {
                 return result;
             }
             float r = Mathf.Max(op.Radius, 0.2f);
-            float maxCheckR = r * 1.25f;
+            float maxCheckR = op.Mode == VoxelOpMode.DigFlatBox ? (op.BoxHalfExtents.magnitude + 0.35f) : (r * 1.25f);
             float chunkWorld = VoxelChunk.Size * VoxelChunk.VoxelSize;
+            Quaternion invYaw = Quaternion.Euler(0f, -op.YawDeg, 0f);
             var touched = new HashSet<VoxelChunk>();
             Vector3 minB = op.Position - Vector3.one * (maxCheckR + VoxelChunk.VoxelSize);
             Vector3 maxB = op.Position + Vector3.one * (maxCheckR + VoxelChunk.VoxelSize);
@@ -725,15 +726,30 @@ namespace IndusBuilder.VoxelWorld
                             float dist = Vector3.Distance(wp, op.Position);
                             if (dist > maxCheckR) continue;
                             float surfY = EvaluateTerrainHeight(wp.x, wp.z);
-                            if (wp.y < surfY - 4.35f && op.Mode == VoxelOpMode.Dig) continue;
-                            float n = Mathf.PerlinNoise(wp.x * 2.85f + wp.y * 1.65f + 11.3f, wp.z * 2.85f - wp.y * 1.55f + 7.1f) - 0.5f;
-                            float effR = r * (1f + n * 0.36f);
-                            if (dist > effR) continue;
-                            float falloff = 1f - dist / effR;
+                            bool isDig = op.Mode == VoxelOpMode.Dig || op.Mode == VoxelOpMode.DigFlatBox;
+                            if (wp.y < surfY - 4.35f && isDig) continue;
+                            float falloff = 0f;
+                            if (op.Mode == VoxelOpMode.DigFlatBox)
+                            {
+                                Vector3 lp = invYaw * (wp - op.Position);
+                                float ex = op.BoxHalfExtents.x - Mathf.Abs(lp.x);
+                                float ey = op.BoxHalfExtents.y - Mathf.Abs(lp.y);
+                                float ez = op.BoxHalfExtents.z - Mathf.Abs(lp.z);
+                                float minMargin = Mathf.Min(ex, Mathf.Min(ey, ez));
+                                if (minMargin <= -0.06f) continue;
+                                falloff = Mathf.Clamp01((minMargin + 0.06f) / 0.14f);
+                            }
+                            else
+                            {
+                                float n = Mathf.PerlinNoise(wp.x * 2.85f + wp.y * 1.65f + 11.3f, wp.z * 2.85f - wp.y * 1.55f + 7.1f) - 0.5f;
+                                float effR = r * (1f + n * 0.36f);
+                                if (dist > effR) continue;
+                                falloff = 1f - dist / effR;
+                            }
                             float curD = chunk.GetDensity(x, y, z);
                             VoxelMaterialType curMat = chunk.GetMaterial(x, y, z);
                             bool isOwnedCell = x < VoxelChunk.Size && y < VoxelChunk.Size && z < VoxelChunk.Size;
-                            if (op.Mode == VoxelOpMode.Dig)
+                            if (isDig)
                             {
                                 if (curMat == VoxelMaterialType.Bedrock) continue;
                                 float nextD = Mathf.Clamp(curD - op.Strength * falloff, -1.5f, 1.5f);

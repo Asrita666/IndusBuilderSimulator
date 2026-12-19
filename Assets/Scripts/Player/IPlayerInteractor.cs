@@ -21,6 +21,11 @@ namespace IndusBuilder.Player
         AddClay = 0,
         Plaster = 1
     }
+    public enum ShovelDigMode
+    {
+        NaturalPit = 0,
+        FlatCut = 1
+    }
     public enum CrosshairTone
     {
         Neutral = 0,
@@ -33,6 +38,7 @@ namespace IndusBuilder.Player
         PlayerToolType ActiveTool { get; }
         ItemType ActiveItem { get; }
         ClayBasketMode BasketMode { get; }
+        ShovelDigMode DigMode { get; }
         int RawClayCount { get; set; }
         float PlasterClayAmount { get; set; }
         float WaterInJug { get; set; }

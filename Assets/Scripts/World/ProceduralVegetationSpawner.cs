@@ -173,7 +173,6 @@ namespace IndusBuilder.World
                 if (VoxelWorldManager.IsClayQuarryZone(x, z) && biomeRule != 3) continue;
                 float campClearR = (!choppable && biomeRule == 0) ? 4.2f : 6.8f;
                 if (Mathf.Sqrt(x * x + (z + 6.5f) * (z + 6.5f)) < campClearR) continue;
-                if (Mathf.Sqrt((x - 3.2f) * (x - 3.2f) + (z + 2.0f) * (z + 2.0f)) < 3.6f) continue;
                 float h = VoxelWorldManager.EvaluateTerrainHeight(x, z);
                 if (h < VoxelWorldManager.WaterLevelY + 0.35f) continue;
                 var candidate = new Vector2(x, z);

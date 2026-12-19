@@ -1,0 +1,362 @@
+using System.Collections.Generic;
+using UnityEngine;
+using IndusBuilder.Audio;
+using IndusBuilder.Inventory;
+using IndusBuilder.Player;
+using IndusBuilder.VoxelWorld;
+
+namespace IndusBuilder.Building
+{
+    public class BuildingPlacementSystem : MonoBehaviour
+    {
+        [SerializeField] private PlayerRigSwitcher _rig;
+        [SerializeField] private GameObject _moldBrickPrefab;
+        [SerializeField] private GameObject _moldBlockPrefab;
+        [SerializeField] private GameObject _clayBrickPrefab;
+        [SerializeField] private GameObject _clayWallBlockPrefab;
+        [SerializeField] private GameObject _claySlabPrefab;
+        [SerializeField] private GameObject _clayStairsPrefab;
+        [SerializeField] private GameObject _clayPillarPrefab;
+        [SerializeField] private GameObject _clayArchPrefab;
+        [SerializeField] private Material _rawClayMat;
+        [SerializeField] private Material _plasteredClayMat;
+        [SerializeField] private Material _firedClayMat;
+        private Material _ghostValidMat;
+        private Material _ghostInvalidMat;
+        private GameObject _digBoxGhost;
+        private GameObject _digSphereGhost;
+        private GameObject _pieceGhost;
+        private ItemType _pieceGhostType = ItemType.None;
+        private float _yawOffset;
+        private bool _hasValidPlacement;
+        private Vector3 _ghostPos;
+        private Quaternion _ghostRot = Quaternion.identity;
+        private readonly List<Renderer> _ghostRenderers = new List<Renderer>();
+        public Material RawClayMaterial => _rawClayMat;
+        public Material PlasteredMaterial => _plasteredClayMat;
+        public Material FiredMaterial => _firedClayMat;
+        public bool IsDigPreviewActive => (_digBoxGhost != null && _digBoxGhost.activeSelf) || (_digSphereGhost != null && _digSphereGhost.activeSelf);
+        public bool HasValidPlacement => _hasValidPlacement;
+        public void Configure(PlayerRigSwitcher rig, GameObject moldBrick, GameObject moldBlock, GameObject brick, GameObject wallBlock, GameObject slab, GameObject stairs, GameObject pillar, GameObject arch, Material rawClay, Material plastered, Material fired)
+        {
+            _rig = rig;
+            _moldBrickPrefab = moldBrick;
+            _moldBlockPrefab = moldBlock;
+            _clayBrickPrefab = brick;
+            _clayWallBlockPrefab = wallBlock;
+            _claySlabPrefab = slab;
+            _clayStairsPrefab = stairs;
+            _clayPillarPrefab = pillar;
+            _clayArchPrefab = arch;
+            _rawClayMat = rawClay;
+            _plasteredClayMat = plastered;
+            _firedClayMat = fired;
+        }
+        private void EnsureGhostMaterials()
+        {
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            if (_ghostValidMat == null)
+            {
+                _ghostValidMat = MakeGhostMat(sh, new Color(0.28f, 0.88f, 0.42f, 0.36f));
+            }
+            if (_ghostInvalidMat == null)
+            {
+                _ghostInvalidMat = MakeGhostMat(sh, new Color(0.92f, 0.25f, 0.22f, 0.38f));
+            }
+        }
+        private static Material MakeGhostMat(Shader sh, Color col)
+        {
+            var m = new Material(sh);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = 3100;
+            m.SetColor("_BaseColor", col);
+            m.color = col;
+            return m;
+        }
+        private void EnsureDigGhosts()
+        {
+            EnsureGhostMaterials();
+            if (_digBoxGhost == null)
+            {
+                _digBoxGhost = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                _digBoxGhost.name = "DigFlatBoxPreview";
+                var c = _digBoxGhost.GetComponent<Collider>();
+                if (c != null) Destroy(c);
+                var r = _digBoxGhost.GetComponent<Renderer>();
+                r.sharedMaterial = _ghostValidMat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _digBoxGhost.SetActive(false);
+            }
+            if (_digSphereGhost == null)
+            {
+                _digSphereGhost = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                _digSphereGhost.name = "DigSpherePreview";
+                var c = _digSphereGhost.GetComponent<Collider>();
+                if (c != null) Destroy(c);
+                var r = _digSphereGhost.GetComponent<Renderer>();
+                r.sharedMaterial = _ghostValidMat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _digSphereGhost.SetActive(false);
+            }
+        }
+        public void RotatePreview(float deltaDeg)
+        {
+            _yawOffset = Mathf.Repeat(_yawOffset + deltaDeg, 360f);
+        }
+        public float GetDigYaw(Vector3 aimDir)
+        {
+            Vector3 flat = new Vector3(aimDir.x, 0f, aimDir.z);
+            if (flat.sqrMagnitude < 0.001f) flat = Vector3.forward;
+            float baseYaw = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
+            return Mathf.Round(baseYaw / 15f) * 15f + _yawOffset;
+        }
+        private void Update()
+        {
+            if (_rig == null) _rig = Object.FindAnyObjectByType<PlayerRigSwitcher>();
+            if (_rig == null || _rig.IsPaused)
+            {
+                HideAllPreviews();
+                return;
+            }
+            Camera cam = Camera.main;
+            if (cam == null)
+            {
+                HideAllPreviews();
+                return;
+            }
+            RefreshPreview(_rig, cam.transform.position, cam.transform.forward);
+        }
+        public void RefreshPreview(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            ItemType item = player.ActiveItem;
+            bool isDigTool = item == ItemType.BambooShovel || item == ItemType.DiggingStick;
+            bool isBuild = ItemRegistry.IsPlaceableBuildItem(item);
+            if (!isDigTool && !isBuild)
+            {
+                HideAllPreviews();
+                return;
+            }
+            if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 5.2f))
+            {
+                HideAllPreviews();
+                return;
+            }
+            if (isDigTool)
+            {
+                HidePieceGhost();
+                _hasValidPlacement = false;
+                if (hit.collider.GetComponentInParent<VoxelChunk>() == null || player.VoxelWorld == null)
+                {
+                    HideDigGhosts();
+                    return;
+                }
+                EnsureDigGhosts();
+                bool allowed = player.VoxelWorld.CheckDigPermission(hit.point, out _) == DigPermission.Allowed;
+                bool isShovel = item == ItemType.BambooShovel;
+                Material mat = allowed ? _ghostValidMat : _ghostInvalidMat;
+                if (player.DigMode == ShovelDigMode.FlatCut)
+                {
+                    if (_digSphereGhost != null) _digSphereGhost.SetActive(false);
+                    Vector3 half = isShovel ? new Vector3(0.68f, 0.32f, 0.68f) : new Vector3(0.42f, 0.24f, 0.42f);
+                    float yaw = GetDigYaw(aimDir);
+                    _digBoxGhost.transform.position = hit.point - Vector3.up * (half.y * 0.55f);
+                    _digBoxGhost.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                    _digBoxGhost.transform.localScale = half * 2f;
+                    _digBoxGhost.GetComponent<Renderer>().sharedMaterial = mat;
+                    _digBoxGhost.SetActive(true);
+                }
+                else
+                {
+                    if (_digBoxGhost != null) _digBoxGhost.SetActive(false);
+                    float r = isShovel ? 0.74f : 0.46f;
+                    _digSphereGhost.transform.position = hit.point - hit.normal * (isShovel ? 0.16f : 0.11f);
+                    _digSphereGhost.transform.localScale = Vector3.one * (r * 2f);
+                    _digSphereGhost.GetComponent<Renderer>().sharedMaterial = mat;
+                    _digSphereGhost.SetActive(true);
+                }
+                return;
+            }
+            HideDigGhosts();
+            EnsurePieceGhost(item);
+            if (_pieceGhost == null)
+            {
+                _hasValidPlacement = false;
+                return;
+            }
+            Vector3 size = GetPieceSize(item);
+            var targetPiece = hit.collider.GetComponentInParent<ClayBuildPiece>();
+            if (targetPiece != null && !ItemRegistry.IsMoldItem(item))
+            {
+                Vector3 localN = targetPiece.transform.InverseTransformDirection(hit.normal);
+                Vector3 axisDir;
+                float tExt;
+                float pExt;
+                if (Mathf.Abs(localN.y) >= Mathf.Abs(localN.x) && Mathf.Abs(localN.y) >= Mathf.Abs(localN.z))
+                {
+                    axisDir = localN.y >= 0f ? targetPiece.transform.up : -targetPiece.transform.up;
+                    tExt = targetPiece.BoundsSize.y;
+                    pExt = size.y;
+                    float yOff = localN.y >= 0f ? tExt : -pExt;
+                    _ghostPos = targetPiece.transform.position + targetPiece.transform.up * yOff;
+                }
+                else if (Mathf.Abs(localN.x) >= Mathf.Abs(localN.z))
+                {
+                    axisDir = localN.x >= 0f ? targetPiece.transform.right : -targetPiece.transform.right;
+                    tExt = targetPiece.BoundsSize.x * 0.5f;
+                    pExt = size.x * 0.5f;
+                    _ghostPos = targetPiece.transform.position + axisDir * (tExt + pExt);
+                }
+                else
+                {
+                    axisDir = localN.z >= 0f ? targetPiece.transform.forward : -targetPiece.transform.forward;
+                    tExt = targetPiece.BoundsSize.z * 0.5f;
+                    pExt = size.z * 0.5f;
+                    _ghostPos = targetPiece.transform.position + axisDir * (tExt + pExt);
+                }
+                float snapRotY = Mathf.Round(_yawOffset / 90f) * 90f;
+                _ghostRot = targetPiece.transform.rotation * Quaternion.Euler(0f, snapRotY, 0f);
+                _hasValidPlacement = true;
+            }
+            else
+            {
+                float yaw = GetDigYaw(aimDir);
+                _ghostPos = hit.point;
+                _ghostRot = Quaternion.Euler(0f, yaw, 0f);
+                _hasValidPlacement = hit.normal.y > 0.35f;
+            }
+            _pieceGhost.transform.position = _ghostPos;
+            _pieceGhost.transform.rotation = _ghostRot;
+            ApplyGhostMaterial(_hasValidPlacement ? _ghostValidMat : _ghostInvalidMat);
+            _pieceGhost.SetActive(true);
+        }
+        public bool TryPlaceCurrent(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (player == null || player.Inventory == null) return false;
+            ItemType item = player.ActiveItem;
+            if (!ItemRegistry.IsPlaceableBuildItem(item)) return false;
+            RefreshPreview(player, aimOrigin, aimDir);
+            if (!_hasValidPlacement || player.Inventory.GetCount(item) <= 0) return false;
+            GameObject prefab = GetPrefab(item);
+            if (prefab == null) return false;
+            var go = SpawnPlacedObject(item, _ghostPos, _ghostRot);
+            if (go == null) return false;
+            player.Inventory.RemoveItem(item, 1);
+            if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(_ghostPos);
+            return true;
+        }
+        public GameObject SpawnPlacedObject(ItemType item, Vector3 pos, Quaternion rot)
+        {
+            GameObject prefab = GetPrefab(item);
+            if (prefab == null) return null;
+            var go = Instantiate(prefab, pos, rot);
+            go.name = $"Placed_{item}";
+            Vector3 size = GetPieceSize(item);
+            var existingCols = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < existingCols.Length; i++) Destroy(existingCols[i]);
+            var bc = go.AddComponent<BoxCollider>();
+            bc.size = size;
+            bc.center = new Vector3(0f, size.y * 0.5f, 0f);
+            if (ItemRegistry.IsMoldItem(item))
+            {
+                var station = go.AddComponent<ClayMoldStation>();
+                station.Configure(item == ItemType.ClayMoldBrick ? MoldKind.BrickMold : MoldKind.BlockMold);
+            }
+            else
+            {
+                var piece = go.AddComponent<ClayBuildPiece>();
+                piece.Configure(ItemToBuildKind(item), size, _rawClayMat);
+            }
+            return go;
+        }
+        private void EnsurePieceGhost(ItemType item)
+        {
+            EnsureGhostMaterials();
+            if (_pieceGhost != null && _pieceGhostType == item) return;
+            if (_pieceGhost != null) Destroy(_pieceGhost);
+            _ghostRenderers.Clear();
+            _pieceGhostType = item;
+            GameObject prefab = GetPrefab(item);
+            if (prefab == null) return;
+            _pieceGhost = Instantiate(prefab);
+            _pieceGhost.name = "BuildPieceGhost";
+            foreach (var c in _pieceGhost.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            foreach (var r in _pieceGhost.GetComponentsInChildren<Renderer>(true))
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _ghostRenderers.Add(r);
+            }
+            ApplyGhostMaterial(_ghostValidMat);
+            _pieceGhost.SetActive(false);
+        }
+        private void ApplyGhostMaterial(Material mat)
+        {
+            for (int i = 0; i < _ghostRenderers.Count; i++)
+            {
+                if (_ghostRenderers[i] != null) _ghostRenderers[i].sharedMaterial = mat;
+            }
+        }
+        private void HideDigGhosts()
+        {
+            if (_digBoxGhost != null) _digBoxGhost.SetActive(false);
+            if (_digSphereGhost != null) _digSphereGhost.SetActive(false);
+        }
+        private void HidePieceGhost()
+        {
+            if (_pieceGhost != null) _pieceGhost.SetActive(false);
+        }
+        private void HideAllPreviews()
+        {
+            HideDigGhosts();
+            HidePieceGhost();
+            _hasValidPlacement = false;
+        }
+        public GameObject GetPrefab(ItemType item)
+        {
+            return item switch
+            {
+                ItemType.ClayMoldBrick => _moldBrickPrefab,
+                ItemType.ClayMoldBlock => _moldBlockPrefab,
+                ItemType.ClayBrick => _clayBrickPrefab,
+                ItemType.ClayWallBlock => _clayWallBlockPrefab,
+                ItemType.ClaySlab => _claySlabPrefab,
+                ItemType.ClayStairs => _clayStairsPrefab,
+                ItemType.ClayPillar => _clayPillarPrefab,
+                ItemType.ClayArch => _clayArchPrefab,
+                _ => null
+            };
+        }
+        public static BuildPieceKind ItemToBuildKind(ItemType item)
+        {
+            return item switch
+            {
+                ItemType.ClayBrick => BuildPieceKind.Brick,
+                ItemType.ClayWallBlock => BuildPieceKind.WallBlock,
+                ItemType.ClaySlab => BuildPieceKind.Slab,
+                ItemType.ClayStairs => BuildPieceKind.Stairs,
+                ItemType.ClayPillar => BuildPieceKind.Pillar,
+                ItemType.ClayArch => BuildPieceKind.Arch,
+                _ => BuildPieceKind.WallBlock
+            };
+        }
+        public static Vector3 GetPieceSize(ItemType item)
+        {
+            return item switch
+            {
+                ItemType.ClayMoldBrick => new Vector3(0.92f, 0.14f, 0.54f),
+                ItemType.ClayMoldBlock => new Vector3(1.20f, 0.36f, 0.52f),
+                ItemType.ClayBrick => new Vector3(0.34f, 0.13f, 0.18f),
+                ItemType.ClayWallBlock => new Vector3(1.00f, 0.65f, 0.34f),
+                ItemType.ClaySlab => new Vector3(1.00f, 0.16f, 1.00f),
+                ItemType.ClayStairs => new Vector3(1.00f, 0.65f, 1.00f),
+                ItemType.ClayPillar => new Vector3(0.38f, 1.30f, 0.38f),
+                ItemType.ClayArch => new Vector3(1.00f, 1.30f, 0.34f),
+                _ => new Vector3(1.00f, 0.65f, 0.34f)
+            };
+        }
+    }
+}

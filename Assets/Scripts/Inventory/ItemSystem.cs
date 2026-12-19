@@ -28,7 +28,15 @@ namespace IndusBuilder.Inventory
         Stick = 19,
         PlantFiber = 20,
         TimberLog = 21,
-        PalmLeaf = 22
+        PalmLeaf = 22,
+        ClayMoldBrick = 23,
+        ClayMoldBlock = 24,
+        ClayBrick = 25,
+        ClayWallBlock = 26,
+        ClaySlab = 27,
+        ClayStairs = 28,
+        ClayPillar = 29,
+        ClayArch = 30
     }
     public enum EquipSlotType
     {
@@ -103,7 +111,13 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Тканевые бриджи", Category = "Одежда", CraftTime = 3.5f, OutputItem = ItemType.ClothWraps, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 4, Req2 = ItemType.None, Req2Count = 0 },
             new CraftRecipe { Title = "Плетёные сандалии", Category = "Одежда", CraftTime = 2.0f, OutputItem = ItemType.ClothSandals, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 2, Req2 = ItemType.None, Req2Count = 0 },
             new CraftRecipe { Title = "Бамбуковый рюкзак", Category = "Одежда", CraftTime = 4.5f, OutputItem = ItemType.ClothBambooPack, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 3 },
-            new CraftRecipe { Title = "Наколоть палки", Category = "Стройка", CraftTime = 1.5f, OutputItem = ItemType.Stick, OutputCount = 4, Req1 = ItemType.TimberLog, Req1Count = 1, Req2 = ItemType.None, Req2Count = 0 }
+            new CraftRecipe { Title = "Наколоть палки", Category = "Стройка", CraftTime = 1.5f, OutputItem = ItemType.Stick, OutputCount = 4, Req1 = ItemType.TimberLog, Req1Count = 1, Req2 = ItemType.None, Req2Count = 0 },
+            new CraftRecipe { Title = "Форма для кирпичей", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.ClayMoldBrick, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 2 },
+            new CraftRecipe { Title = "Форма для блоков", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.ClayMoldBlock, OutputCount = 1, Req1 = ItemType.TimberLog, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 2 },
+            new CraftRecipe { Title = "Глиняная плита", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.ClaySlab, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 3, Req2 = ItemType.RawClay, Req2Count = 1 },
+            new CraftRecipe { Title = "Глиняные ступеньки", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.ClayStairs, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 4, Req2 = ItemType.RawClay, Req2Count = 2 },
+            new CraftRecipe { Title = "Глиняный столб", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.ClayPillar, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 3, Req2 = ItemType.RawClay, Req2Count = 1 },
+            new CraftRecipe { Title = "Глиняная арка", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.ClayArch, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 5, Req2 = ItemType.RawClay, Req2Count = 2 }
         };
         static ItemRegistry()
         {
@@ -111,7 +125,7 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.BambooShovel, "Бамбуковая лопата", "Широкая лопата для быстрого рытья ям в земле, глине и песке.", 1, EquipSlotType.None, 0f, 0f, true);
             AddDef(ItemType.StoneAxe, "Каменный топор", "Рубит пальмы и бамбук, превращая их в брёвна для стройки.", 1, EquipSlotType.None, 0f, 0f, true);
             AddDef(ItemType.ClayBasket, "Корзина строителя", "Лепит стены (ПКМ: Лепка) или заглаживает раствором (ПКМ: Обмазка).", 1, EquipSlotType.None, 0f, 0f, true);
-            AddDef(ItemType.ClayJug, "Глиняный кувшин", "Набирает воду из ручья и переносит в яму замеса.", 1, EquipSlotType.None, 0f, 0f, true);
+            AddDef(ItemType.ClayJug, "Глиняный кувшин", "Набирает воду из реки и озёр для утоления жажды и полива.", 1, EquipSlotType.None, 0f, 0f, true);
             AddDef(ItemType.ResinTorch, "Смоляной факел", "Освещает лагерь и обжигает сырую глину до прочной терракоты.", 1, EquipSlotType.None, 0f, 0f, true);
             AddDef(ItemType.BambooTrough, "Бамбуковый жёлоб", "Прокладывает акведук для подачи воды от ручья в бассейн.", 16, EquipSlotType.None, 0f, 0f, true);
             AddDef(ItemType.Dirt, "Плодородная земля", "Выкопанный слой почвы. Пригоден для насыпей и засыпки.", 32, EquipSlotType.None, 0f, 0f, false);
@@ -129,6 +143,24 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.PlantFiber, "Лианы и волокна", "Прочные растительные волокна для связок, одежды и инструментов.", 32, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.TimberLog, "Бревно", "Массивное бревно со срубленного дерева или пальмы для стройки и расколки на палки.", 8, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.PalmLeaf, "Пальмовый лист", "Крупный тропический лист для крыши, укрытий и одежды.", 24, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayMoldBrick, "Форма для кирпичей", "Ставится на землю. Заполните глиной [E] и высушите для получения кирпичей.", 8, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayMoldBlock, "Форма для блоков", "Ставится на землю. Заполните глиной [E] и высушите для получения стеновых блоков.", 8, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayBrick, "Глиняный кирпич", "Прочный формованный кирпич для кладки стен и крафта модулей.", 24, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayWallBlock, "Глиняный блок стены", "Модульный блок стены. Ставится с привязкой к соседям ([R] — поворот).", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClaySlab, "Глиняная плита", "Плита для полов, террас и перекрытий ([R] — поворот).", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayStairs, "Глиняные ступеньки", "Трёхступенчатая лестница для бассейнов и террас ([R] — поворот).", 12, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayPillar, "Глиняный столб", "Опорная колонна для навесов и крыш ([R] — поворот).", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayArch, "Глиняная арка", "Дверная арка из формованной глины ([R] — поворот).", 8, EquipSlotType.None, 0f, 0f, false);
+        }
+        public static bool IsMoldItem(ItemType type)
+        {
+            return type == ItemType.ClayMoldBrick || type == ItemType.ClayMoldBlock;
+        }
+        public static bool IsPlaceableBuildItem(ItemType type)
+        {
+            return type == ItemType.ClayMoldBrick || type == ItemType.ClayMoldBlock || type == ItemType.ClayBrick
+                || type == ItemType.ClayWallBlock || type == ItemType.ClaySlab || type == ItemType.ClayStairs
+                || type == ItemType.ClayPillar || type == ItemType.ClayArch;
         }
         private static void AddDef(ItemType type, string name, string desc, int maxStack, EquipSlotType slot, float armor, float warmth, bool isTool)
         {

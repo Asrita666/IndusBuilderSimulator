@@ -22,6 +22,7 @@ namespace IndusBuilder.Player
         private CharacterController _cc;
         private PlayerRigSwitcher _rig;
         private ToolController _tools;
+        private BuildingPlacementSystem _buildingSystem;
         private float _pitch;
         private float _verticalVelocity;
         private Vector3 _horizVel;
@@ -62,6 +63,7 @@ namespace IndusBuilder.Player
             if (_rig == null) _rig = GetComponentInParent<PlayerRigSwitcher>();
             if (_tools == null) _tools = GetComponentInParent<ToolController>();
             if (_handAnim == null && _playerCamera != null) _handAnim = _playerCamera.GetComponent<FirstPersonHandAnimator>();
+            if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
             if (_playerCamera != null)
             {
                 _baseEyeY = _playerCamera.transform.localPosition.y;
@@ -261,8 +263,28 @@ namespace IndusBuilder.Player
                 int next = (_rig.Inventory.SelectedHotbarIndex + dir + 6) % 6;
                 _rig.SelectHotbarSlot(next);
             }
-            if (mouse.rightButton.wasPressedThisFrame) _rig.ToggleBasketMode();
-            if (mouse.leftButton.isPressed)
+            if (mouse.rightButton.wasPressedThisFrame)
+            {
+                if (_rig.ActiveItem == ItemType.BambooShovel || _rig.ActiveItem == ItemType.DiggingStick) _rig.ToggleShovelMode();
+                else _rig.ToggleBasketMode();
+            }
+            if (kb.rKey.wasPressedThisFrame)
+            {
+                if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
+                if (_buildingSystem != null) _buildingSystem.RotatePreview(kb.leftShiftKey.isPressed ? 15f : 45f);
+            }
+            if (kb.xKey.wasPressedThisFrame)
+            {
+                _tools.TryDismantleOrPickup(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+            }
+            if (ItemRegistry.IsPlaceableBuildItem(_rig.ActiveItem))
+            {
+                if (mouse.leftButton.wasPressedThisFrame)
+                {
+                    _tools.ExecutePrimary(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+                }
+            }
+            else if (mouse.leftButton.isPressed)
             {
                 _tools.RequestPrimary(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
             }
@@ -325,10 +347,18 @@ namespace IndusBuilder.Player
                     _rig.ContextHint = _rig.HoverLabel;
                     return;
                 }
-                var pit = hit.collider.GetComponentInParent<ClayMixPit>();
-                if (pit != null)
+                var mold = hit.collider.GetComponentInParent<ClayMoldStation>();
+                if (mold != null)
                 {
-                    _rig.HoverLabel = "[E] " + pit.GetPromptText();
+                    _rig.HoverLabel = mold.GetPromptText();
+                    _rig.HoverTone = mold.State == MoldState.Ready ? CrosshairTone.Allowed : CrosshairTone.Interact;
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
+                var piece = hit.collider.GetComponentInParent<ClayBuildPiece>();
+                if (piece != null)
+                {
+                    _rig.HoverLabel = piece.GetPromptText();
                     _rig.HoverTone = CrosshairTone.Interact;
                     _rig.ContextHint = _rig.HoverLabel;
                     return;
