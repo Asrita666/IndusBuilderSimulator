@@ -19,8 +19,30 @@ namespace IndusBuilder.UI
         [SerializeField] private Image _durabilityBg;
         [SerializeField] private Image _durabilityFill;
         [SerializeField] private RustHudController _owner;
+        private static Sprite _whiteBarSprite;
         private bool _selected;
         private bool _hovered;
+        public static void SetProgressBarFill(Image fill, float ratio01)
+        {
+            if (fill == null) return;
+            float r = Mathf.Clamp01(ratio01);
+            if (_whiteBarSprite == null)
+            {
+                var tex = Texture2D.whiteTexture;
+                _whiteBarSprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+            }
+            if (fill.sprite == null) fill.sprite = _whiteBarSprite;
+            fill.type = Image.Type.Simple;
+            fill.fillAmount = 1f;
+            var rt = fill.rectTransform;
+            if (rt != null)
+            {
+                rt.anchorMin = new Vector2(0f, 0f);
+                rt.anchorMax = new Vector2(r, 1f);
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+            }
+        }
         public int ContainerType => _containerType;
         public int SlotIndex => _slotIndex;
         public RustHudController Owner => _owner;
@@ -100,14 +122,14 @@ namespace IndusBuilder.UI
             var def = ItemRegistry.Get(slot.Item);
             bool hasDur = def != null && def.MaxDurability > 0f;
             float ratio = hasDur ? (slot.Durability > 0f ? Mathf.Clamp01(slot.Durability / def.MaxDurability) : 1f) : 1f;
-            bool showBar = hasDur && ratio < 0.995f;
+            bool showBar = hasDur;
             if (_durabilityBg != null) _durabilityBg.gameObject.SetActive(showBar);
             if (_durabilityFill != null)
             {
                 _durabilityFill.gameObject.SetActive(showBar);
                 if (showBar)
                 {
-                    _durabilityFill.fillAmount = ratio;
+                    SetProgressBarFill(_durabilityFill, ratio);
                     _durabilityFill.color = ratio > 0.5f
                         ? new Color(0.44f, 0.70f, 0.40f, 1f)
                         : (ratio > 0.2f ? new Color(0.83f, 0.64f, 0.32f, 1f) : new Color(0.84f, 0.36f, 0.31f, 1f));

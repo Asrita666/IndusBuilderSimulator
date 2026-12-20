@@ -10,11 +10,11 @@ namespace IndusBuilder.Player
 {
     public class ToolController : MonoBehaviour
     {
-        [SerializeField] private GameObject[] _toolPrefabs = new GameObject[12];
+        [SerializeField] private GameObject[] _toolPrefabs = new GameObject[15];
         [SerializeField] private AqueductManager _aqueductManager;
         [SerializeField] private BuildingPlacementSystem _buildingSystem;
         [SerializeField] private Transform _waterSourcePoint;
-        private readonly GameObject[] _spawnedModels = new GameObject[12];
+        private readonly GameObject[] _spawnedModels = new GameObject[15];
         private Transform _bucketFillVisual;
         private Light _torchLight;
         private ParticleSystem _torchParticles;
@@ -76,6 +76,9 @@ namespace IndusBuilder.Player
                 ItemType.StonePickaxe => (int)PlayerToolType.StonePickaxe,
                 ItemType.PlasterTrowel => (int)PlayerToolType.PlasterTrowel,
                 ItemType.BambooSpear => (int)PlayerToolType.BambooSpear,
+                ItemType.IronAxe => (int)PlayerToolType.IronAxe,
+                ItemType.IronPickaxe => (int)PlayerToolType.IronPickaxe,
+                ItemType.IronSpear => (int)PlayerToolType.IronSpear,
                 _ => -1
             };
         }
@@ -126,6 +129,24 @@ namespace IndusBuilder.Player
                         go.transform.localPosition = new Vector3(0.016f, -0.01f, 0.045f);
                         go.transform.localRotation = Quaternion.Euler(78f, -6f, 2f);
                         go.transform.localScale = Vector3.one * 0.86f;
+                    }
+                    else if (i == (int)PlayerToolType.IronAxe)
+                    {
+                        go.transform.localPosition = new Vector3(0.024f, -0.14f, -0.015f);
+                        go.transform.localRotation = Quaternion.Euler(14f, -18f, 6f);
+                        go.transform.localScale = Vector3.one * 0.78f;
+                    }
+                    else if (i == (int)PlayerToolType.IronPickaxe)
+                    {
+                        go.transform.localPosition = new Vector3(0.022f, -0.10f, -0.01f);
+                        go.transform.localRotation = Quaternion.Euler(14f, -14f, 5f);
+                        go.transform.localScale = Vector3.one * 0.80f;
+                    }
+                    else if (i == (int)PlayerToolType.IronSpear)
+                    {
+                        go.transform.localPosition = new Vector3(0.016f, -0.01f, 0.045f);
+                        go.transform.localRotation = Quaternion.Euler(78f, -6f, 2f);
+                        go.transform.localScale = Vector3.one * 0.90f;
                     }
                     else if (i == (int)PlayerToolType.BambooShovel)
                     {
@@ -554,7 +575,7 @@ namespace IndusBuilder.Player
         }
         private HandActionType ResolvePrimaryAction(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
-            float reach = player.ActiveItem == ItemType.BambooSpear ? 4.8f : 4.6f;
+            float reach = ItemRegistry.IsSpearItem(player.ActiveItem) ? 4.9f : 4.6f;
             if (Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, reach))
             {
                 var tree = hit.collider.GetComponentInParent<HarvestableTree>();
@@ -570,11 +591,20 @@ namespace IndusBuilder.Player
                 var animal = hit.collider.GetComponentInParent<WildlifeAgent>();
                 if (animal != null)
                 {
-                    return player.ActiveItem == ItemType.BambooSpear ? HandActionType.SpearThrust : (ItemRegistry.IsAxeItem(player.ActiveItem) ? HandActionType.AxeChop : HandActionType.BareHandGather);
+                    return ItemRegistry.IsSpearItem(player.ActiveItem) ? HandActionType.SpearThrust : (ItemRegistry.IsAxeItem(player.ActiveItem) ? HandActionType.AxeChop : HandActionType.BareHandGather);
                 }
                 var node = hit.collider.GetComponentInParent<HarvestableResourceNode>();
                 if (node != null)
                 {
+                    if (node.IsOreNode)
+                    {
+                        if (!ItemRegistry.IsPickaxeItem(player.ActiveItem))
+                        {
+                            if (player.Tutorial != null) player.Tutorial.ShowToast("Для добычи руды нужна кирка [Q]", true);
+                            return HandActionType.None;
+                        }
+                        return HandActionType.RockMine;
+                    }
                     if (node.Kind == ResourceNodeKind.Boulder)
                     {
                         if (!ItemRegistry.IsRockTool(player.ActiveItem))
@@ -584,7 +614,7 @@ namespace IndusBuilder.Player
                         }
                         return HandActionType.RockMine;
                     }
-                    if (player.ActiveItem == ItemType.BambooSpear) return HandActionType.SpearThrust;
+                    if (ItemRegistry.IsSpearItem(player.ActiveItem)) return HandActionType.SpearThrust;
                     return ItemRegistry.IsAxeItem(player.ActiveItem) ? HandActionType.AxeChop : HandActionType.BareHandGather;
                 }
             }
@@ -592,9 +622,12 @@ namespace IndusBuilder.Player
             {
                 ItemType.StoneAxe => HandActionType.AxeChop,
                 ItemType.FlintAxe => HandActionType.AxeChop,
+                ItemType.IronAxe => HandActionType.AxeChop,
                 ItemType.StonePickaxe => HandActionType.RockMine,
+                ItemType.IronPickaxe => HandActionType.RockMine,
                 ItemType.PlasterTrowel => HandActionType.SmearClay,
                 ItemType.BambooSpear => HandActionType.SpearThrust,
+                ItemType.IronSpear => HandActionType.SpearThrust,
                 ItemType.BambooShovel => HandActionType.DigShovel,
                 ItemType.DiggingStick => HandActionType.DigStick,
                 ItemType.ClayBasket => HandActionType.SculptClay,
@@ -677,7 +710,7 @@ namespace IndusBuilder.Player
             {
                 if (!TryRaycastTerrain(aimOrigin, aimDir, 5.4f, out hit)) return false;
             }
-            else if (!Physics.Raycast(aimOrigin, aimDir, out hit, player.ActiveItem == ItemType.BambooSpear ? 4.8f : 5.2f))
+            else if (!Physics.Raycast(aimOrigin, aimDir, out hit, ItemRegistry.IsSpearItem(player.ActiveItem) ? 4.9f : 5.2f))
             {
                 return false;
             }
@@ -743,18 +776,27 @@ namespace IndusBuilder.Player
                     if (player.Tutorial != null) player.Tutorial.ShowToast("Нужен топор (крафт на [Q])", true);
                     return false;
                 }
+                bool isIron = player.ActiveItem == ItemType.IronAxe;
                 bool isFlint = player.ActiveItem == ItemType.FlintAxe;
-                float dmg = tree.IsFallenTrunk ? (isFlint ? 55f : 35f) : (isFlint ? 56f : 32f);
+                float dmg = isIron ? 64f : (isFlint ? 42f : 26f);
                 tree.TakeChopDamage(dmg, hit.point, aimDir);
-                ConsumeToolDurability(player, isFlint ? 1.8f : 2.2f);
+                ConsumeToolDurability(player, isIron ? 1.4f : (isFlint ? 1.8f : 2.4f));
                 return true;
             }
             var animal = hit.collider.GetComponentInParent<WildlifeAgent>();
             if (animal != null)
             {
-                float dmg = player.ActiveItem == ItemType.BambooSpear ? 38f : (player.ActiveItem == ItemType.FlintAxe ? 32f : (player.ActiveItem == ItemType.StoneAxe ? 24f : 10f));
+                float dmg = player.ActiveItem switch
+                {
+                    ItemType.IronSpear => 62f,
+                    ItemType.BambooSpear => 36f,
+                    ItemType.IronAxe => 44f,
+                    ItemType.FlintAxe => 30f,
+                    ItemType.StoneAxe => 22f,
+                    _ => 9f
+                };
                 animal.TakeHit(dmg, aimDir);
-                if (player.ActiveItem == ItemType.BambooSpear || ItemRegistry.IsAxeItem(player.ActiveItem)) ConsumeToolDurability(player, 1.5f);
+                if (ItemRegistry.IsSpearItem(player.ActiveItem) || ItemRegistry.IsAxeItem(player.ActiveItem)) ConsumeToolDurability(player, 1.5f);
                 return true;
             }
             var node = hit.collider.GetComponentInParent<HarvestableResourceNode>();
@@ -765,8 +807,8 @@ namespace IndusBuilder.Player
                     if (player.Tutorial != null && !string.IsNullOrEmpty(failReason)) player.Tutorial.ShowToast(failReason, true);
                     return false;
                 }
-                if (node.Kind == ResourceNodeKind.Boulder) ConsumeToolDurability(player, player.ActiveItem == ItemType.StonePickaxe ? 1.5f : 2.0f);
-                else if (player.ActiveItem == ItemType.BambooSpear) ConsumeToolDurability(player, 1.0f);
+                if (node.IsRockOrOre) ConsumeToolDurability(player, ItemRegistry.IsPickaxeItem(player.ActiveItem) ? 1.6f : 2.2f);
+                else if (ItemRegistry.IsSpearItem(player.ActiveItem)) ConsumeToolDurability(player, 1.0f);
                 return true;
             }
             switch (player.ActiveItem)
@@ -774,6 +816,7 @@ namespace IndusBuilder.Player
                 case ItemType.DiggingStick:
                 case ItemType.BambooShovel:
                 case ItemType.StonePickaxe:
+                case ItemType.IronPickaxe:
                 {
                     if (player.VoxelWorld.CheckDigPermission(hit.point, out string reason) != DigPermission.Allowed)
                     {
@@ -781,7 +824,7 @@ namespace IndusBuilder.Player
                         return false;
                     }
                     bool isShovel = player.ActiveItem == ItemType.BambooShovel;
-                    bool isPick = player.ActiveItem == ItemType.StonePickaxe;
+                    bool isPick = ItemRegistry.IsPickaxeItem(player.ActiveItem);
                     VoxelOpResult res;
                     if (player.DigMode == ShovelDigMode.FlatCut)
                     {
@@ -912,7 +955,7 @@ namespace IndusBuilder.Player
                     return ok;
                 }
                 var node = hit.collider.GetComponentInParent<HarvestableResourceNode>();
-                if (node != null && node.Kind != ResourceNodeKind.Boulder)
+                if (node != null && !node.IsRockOrOre)
                 {
                     return node.TryHarvest(player.ActiveItem, hit.point, aimDir, out _);
                 }

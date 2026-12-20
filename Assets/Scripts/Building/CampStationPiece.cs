@@ -273,6 +273,12 @@ namespace IndusBuilder.Building
                             _kilnReadyCount = 6;
                             _kilnReadyBonus = 1;
                         }
+                        else if (_kilnMode == 3)
+                        {
+                            _kilnReadyItem = ItemType.IronIngot;
+                            _kilnReadyCount = 2;
+                            _kilnReadyBonus = 1;
+                        }
                         else
                         {
                             _kilnReadyItem = ItemType.Quicklime;
@@ -311,6 +317,20 @@ namespace IndusBuilder.Building
             _kilnTimer = 10f;
             SyncFireVisuals();
         }
+        public void ForceStartKilnIron()
+        {
+            if (_kind != CampStationKind.ClayKiln) return;
+            _kilnMode = 3;
+            _kilnTimer = 12f;
+            SyncFireVisuals();
+        }
+        public void ForceFinishKilnForTest()
+        {
+            if (_kind != CampStationKind.ClayKiln || _kilnTimer <= 0f) return;
+            _kilnTimer = 0.001f;
+        }
+        public ItemType KilnReadyItem => _kilnReadyItem;
+        public int KilnReadyCount => _kilnReadyCount;
         public bool Interact(IPlayerInteractor player)
         {
             if (player == null || player.Inventory == null) return false;
@@ -406,6 +426,15 @@ namespace IndusBuilder.Building
                         if (player.Tutorial != null) player.Tutorial.ShowToast($"Обжиг: {Mathf.CeilToInt(_kilnTimer)} с", false);
                         return false;
                     }
+                    if (player.Inventory.GetCount(ItemType.IronOre) >= 3 && (player.ActiveItem == ItemType.IronOre || player.Inventory.GetCount(ItemType.RawClay) < 4))
+                    {
+                        player.Inventory.RemoveItem(ItemType.IronOre, 3);
+                        _kilnMode = 3;
+                        _kilnTimer = 12f;
+                        SyncFireVisuals();
+                        if (player.Tutorial != null) player.Tutorial.ShowToast("Плавка железа началась (12 с)", false);
+                        return true;
+                    }
                     if (player.Inventory.GetCount(ItemType.Limestone) >= 3 && player.ActiveItem == ItemType.Limestone)
                     {
                         player.Inventory.RemoveItem(ItemType.Limestone, 3);
@@ -430,7 +459,7 @@ namespace IndusBuilder.Building
                         SyncFireVisuals();
                         return true;
                     }
-                    if (player.Tutorial != null) player.Tutorial.ShowToast("Нужно 4 сырой глины или 3 известняка", true);
+                    if (player.Tutorial != null) player.Tutorial.ShowToast("Нужно 4 глины, 3 известняка или 3 железной руды", true);
                     return false;
                 }
                 case CampStationKind.StorageChest:
@@ -544,8 +573,8 @@ namespace IndusBuilder.Building
                         : (_isLit ? "Костёр (горит) — [E] Жарить мясо/рыбу или потушить | [X] Разобрать" : "Костёр — [E] Зажечь | [X] Разобрать")),
                 CampStationKind.LeafBedroll => "Шалаш-лежанка — [E] Отдохнуть / точка возрождения | [X] Разобрать",
                 CampStationKind.ClayKiln => _kilnReadyCount > 0
-                    ? $"Глиняная печь — [E] Забрать готовое (×{_kilnReadyCount}) | [X] Разобрать"
-                    : (_kilnTimer > 0f ? $"Глиняная печь — обжиг ({Mathf.CeilToInt(_kilnTimer)} с)" : "Глиняная печь — [E] 4 глины / 3 известняка | [X] Разобрать"),
+                    ? $"Глиняная печь — [E] Забрать {(ItemRegistry.Get(_kilnReadyItem)?.DisplayName ?? "готовое")} (×{_kilnReadyCount}) | [X] Разобрать"
+                    : (_kilnTimer > 0f ? $"Глиняная печь — обжиг ({Mathf.CeilToInt(_kilnTimer)} с)" : "Глиняная печь — [E] 4 глины / 3 известняка / 3 руды | [X] Разобрать"),
                 CampStationKind.StorageChest => activeItem != ItemType.None && _storedItems.Count < 12
                     ? $"Плетёный сундук [{_storedItems.Count}/12] — [E] Положить | [X] Разобрать"
                     : $"Плетёный сундук [{_storedItems.Count}/12] — [E] Забрать | [X] Разобрать",

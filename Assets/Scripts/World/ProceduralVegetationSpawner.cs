@@ -34,6 +34,9 @@ namespace IndusBuilder.World
         [SerializeField] private GameObject _desertScrubPrefab;
         [SerializeField] private GameObject _bambooPrefab;
         [SerializeField] private GameObject _rockPrefab;
+        [SerializeField] private GameObject _stoneOrePrefab;
+        [SerializeField] private GameObject _ironOrePrefab;
+        [SerializeField] private GameObject _sulfurOrePrefab;
         [SerializeField] private GameObject _fernPrefab;
         [SerializeField] private GameObject _bushPrefab;
         [SerializeField] private GameObject _bushLargePrefab;
@@ -144,6 +147,12 @@ namespace IndusBuilder.World
             _berryPickupPrefab = berry;
             _mushroomPickupPrefab = mushroom;
         }
+        public void ConfigureOrePrefabs(GameObject stoneOre, GameObject ironOre, GameObject sulfurOre)
+        {
+            _stoneOrePrefab = stoneOre;
+            _ironOrePrefab = ironOre;
+            _sulfurOrePrefab = sulfurOre;
+        }
         private void OnEnable()
         {
             if (_voxelWorld == null) _voxelWorld = Object.FindAnyObjectByType<VoxelWorldManager>();
@@ -197,10 +206,10 @@ namespace IndusBuilder.World
             var rng = new System.Random(seed ^ 0x5A3C);
             _starterRoot = new GameObject("StarterScatter");
             _starterRoot.transform.SetParent(transform, false);
-            SpawnStarterScatter(rng, _stickPickupPrefab, ItemType.Stick, 14, 2.4f, 10.5f, 1);
-            SpawnStarterScatter(rng, _stonePickupPrefab, ItemType.Stone, 12, 2.6f, 12.0f, 2);
-            SpawnStarterScatter(rng, _fiberPickupPrefab, ItemType.PlantFiber, 12, 2.4f, 11.5f, 3);
-            SpawnStarterScatter(rng, _bambooPickupPrefab, ItemType.BambooWood, 6, 3.8f, 13.5f, 4);
+            SpawnStarterScatter(rng, _stickPickupPrefab, ItemType.Stick, 6, 2.6f, 10.5f, 1);
+            SpawnStarterScatter(rng, _stonePickupPrefab, ItemType.Stone, 5, 2.8f, 12.0f, 2);
+            SpawnStarterScatter(rng, _fiberPickupPrefab, ItemType.PlantFiber, 6, 2.6f, 11.5f, 3);
+            SpawnStarterScatter(rng, _bambooPickupPrefab, ItemType.BambooWood, 2, 4.0f, 13.5f, 4);
             ForceStreamAround(new Vector3(0f, 0f, -6.5f), Mathf.Min(_skylineSectorRadius, 6));
         }
         public void ForceStreamAround(Vector3 pos, int radius = -1)
@@ -320,18 +329,24 @@ namespace IndusBuilder.World
             if (biome == WorldBiomeType.Desert)
             {
                 int cacti = Mathf.Max(1, Mathf.RoundToInt(rng.Next(2, 6) * _densityScale));
-                int rocks = rng.Next(2, 5);
+                int rocks = rng.Next(1, 3);
                 SpawnSectorGroup(root.transform, sec, 0, rng, placed, _desertCactusPrefab, cacti, 4.4f, 0.14f, 0.85f, 1.38f, false, string.Empty, 45f, 0, 0);
-                SpawnSectorGroup(root.transform, sec, 3, rng, placed, _rockPrefab, rocks, 3.8f, 0.36f, 0.85f, 1.65f, false, string.Empty, 90f, 0, 3);
+                SpawnSectorGroup(root.transform, sec, 3, rng, placed, _rockPrefab, rocks, 3.8f, 0.36f, 0.85f, 1.65f, false, string.Empty, 110f, 0, 3);
+                SpawnSectorGroup(root.transform, sec, 30, rng, placed, _stoneOrePrefab, rng.Next(1, 3), 4.2f, 0.12f, 0.90f, 1.25f, false, string.Empty, 160f, 0, 4);
+                SpawnSectorGroup(root.transform, sec, 32, rng, placed, _sulfurOrePrefab, rng.Next(1, 3), 4.4f, 0.12f, 0.92f, 1.28f, false, string.Empty, 190f, 0, 6);
+                SpawnSectorGroup(root.transform, sec, 31, rng, placed, _ironOrePrefab, rng.Next(0, 2), 4.4f, 0.12f, 0.90f, 1.22f, false, string.Empty, 200f, 0, 5);
             }
             else if (biome == WorldBiomeType.Taiga)
             {
                 int spruces = Mathf.Max(4, Mathf.RoundToInt(rng.Next(6, 11) * _densityScale));
                 int pines = Mathf.Max(3, Mathf.RoundToInt(rng.Next(4, 8) * _densityScale));
-                int rocks = rockyBiome ? rng.Next(3, 6) : rng.Next(1, 3);
-                SpawnSectorGroup(root.transform, sec, 0, rng, placed, _taigaSprucePrefab != null ? _taigaSprucePrefab : _jungleTreePrefab, spruces, 2.8f, 0.45f, 0.90f, 1.36f, true, "Таёжная ель", 175f, 5, 1);
-                SpawnSectorGroup(root.transform, sec, 1, rng, placed, _taigaPinePrefab != null ? _taigaPinePrefab : _jungleTreePrefab, pines, 3.0f, 0.45f, 0.90f, 1.34f, true, "Сосна", 170f, 5, 1);
-                SpawnSectorGroup(root.transform, sec, 3, rng, placed, _rockPrefab, rocks, 3.6f, 0.36f, 0.85f, 1.65f, false, string.Empty, 95f, 0, 3);
+                int rocks = rockyBiome ? rng.Next(2, 4) : rng.Next(1, 2);
+                SpawnSectorGroup(root.transform, sec, 0, rng, placed, _taigaSprucePrefab != null ? _taigaSprucePrefab : _jungleTreePrefab, spruces, 2.8f, 0.45f, 0.90f, 1.36f, true, "Таёжная ель", 240f, 5, 1);
+                SpawnSectorGroup(root.transform, sec, 1, rng, placed, _taigaPinePrefab != null ? _taigaPinePrefab : _jungleTreePrefab, pines, 3.0f, 0.45f, 0.90f, 1.34f, true, "Сосна", 240f, 5, 1);
+                SpawnSectorGroup(root.transform, sec, 3, rng, placed, _rockPrefab, rocks, 3.6f, 0.36f, 0.85f, 1.65f, false, string.Empty, 115f, 0, 3);
+                SpawnSectorGroup(root.transform, sec, 30, rng, placed, _stoneOrePrefab, rng.Next(1, 3), 4.2f, 0.12f, 0.92f, 1.28f, false, string.Empty, 165f, 0, 4);
+                SpawnSectorGroup(root.transform, sec, 31, rng, placed, _ironOrePrefab, rng.Next(1, 3), 4.4f, 0.12f, 0.92f, 1.30f, false, string.Empty, 210f, 0, 5);
+                SpawnSectorGroup(root.transform, sec, 32, rng, placed, _sulfurOrePrefab, rng.Next(0, 2), 4.4f, 0.12f, 0.90f, 1.22f, false, string.Empty, 190f, 0, 6);
                 totalTrees = spruces + pines;
             }
             else
@@ -339,11 +354,14 @@ namespace IndusBuilder.World
                 int palms = Mathf.Max(1, Mathf.RoundToInt((sandyBiome ? rng.Next(4, 7) : rng.Next(2, 5)) * _densityScale));
                 int trees = Mathf.Max(1, Mathf.RoundToInt(((sandyBiome || rockyBiome) ? rng.Next(1, 3) : rng.Next(3, 6)) * _densityScale));
                 int bamboo = Mathf.RoundToInt((bambooBiome ? rng.Next(5, 9) : rng.Next(0, 2)) * _densityScale);
-                int rocks = rockyBiome ? rng.Next(3, 6) : rng.Next(0, 2);
-                SpawnSectorGroup(root.transform, sec, 0, rng, placed, _palmPrefab, palms, 4.6f, 0.45f, 0.90f, 1.32f, true, "Пальма", 125f, 3, 0);
-                SpawnSectorGroup(root.transform, sec, 1, rng, placed, _jungleTreePrefab, trees, 5.4f, 0.50f, 0.88f, 1.28f, true, "Тропическое дерево", 160f, 4, 1);
-                SpawnSectorGroup(root.transform, sec, 2, rng, placed, _bambooPrefab, bamboo, 3.2f, 0.30f, 0.88f, 1.28f, true, "Бамбук", 55f, 4, 2);
-                SpawnSectorGroup(root.transform, sec, 3, rng, placed, _rockPrefab, rocks, 3.8f, 0.36f, 0.85f, 1.65f, false, string.Empty, 90f, 0, 3);
+                int rocks = rockyBiome ? rng.Next(2, 4) : rng.Next(0, 2);
+                SpawnSectorGroup(root.transform, sec, 0, rng, placed, _palmPrefab, palms, 4.6f, 0.45f, 0.90f, 1.32f, true, "Пальма", 165f, 3, 0);
+                SpawnSectorGroup(root.transform, sec, 1, rng, placed, _jungleTreePrefab, trees, 5.4f, 0.50f, 0.88f, 1.28f, true, "Тропическое дерево", 220f, 4, 1);
+                SpawnSectorGroup(root.transform, sec, 2, rng, placed, _bambooPrefab, bamboo, 3.2f, 0.30f, 0.88f, 1.28f, true, "Бамбук", 65f, 4, 2);
+                SpawnSectorGroup(root.transform, sec, 3, rng, placed, _rockPrefab, rocks, 3.8f, 0.36f, 0.85f, 1.65f, false, string.Empty, 110f, 0, 3);
+                SpawnSectorGroup(root.transform, sec, 30, rng, placed, _stoneOrePrefab, rng.Next(1, 2), 4.4f, 0.12f, 0.90f, 1.25f, false, string.Empty, 160f, 0, 4);
+                SpawnSectorGroup(root.transform, sec, 31, rng, placed, _ironOrePrefab, rockyBiome ? 1 : (rng.Next(0, 2)), 4.6f, 0.12f, 0.90f, 1.22f, false, string.Empty, 200f, 0, 5);
+                SpawnSectorGroup(root.transform, sec, 32, rng, placed, _sulfurOrePrefab, rng.Next(0, 2), 4.6f, 0.12f, 0.90f, 1.22f, false, string.Empty, 190f, 0, 6);
                 totalTrees = trees;
             }
             var rec = new SectorRecord
@@ -373,11 +391,11 @@ namespace IndusBuilder.World
             {
                 int scrub = rng.Next(3, 7);
                 SpawnSectorGroup(detailGo.transform, sec, 4, rng, placed, _desertScrubPrefab != null ? _desertScrubPrefab : _bushPrefab, scrub, 2.0f, 0.08f, 0.82f, 1.32f, false, string.Empty, 35f, 0, 0);
-                SpawnSectorPickup(detailGo.transform, sec, 10, rng, _stickPickupPrefab, ItemType.Stick, 2);
-                SpawnSectorPickup(detailGo.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, 2);
-                SpawnSectorPickup(detailGo.transform, sec, 14, rng, _limestonePickupPrefab, ItemType.Limestone, 2);
-                SpawnSectorPickup(detailGo.transform, sec, 15, rng, _flintPickupPrefab, ItemType.Flint, 2);
-                SpawnSectorPickup(detailGo.transform, sec, 16, rng, _strawPickupPrefab, ItemType.Straw, 2);
+                SpawnSectorPickup(detailGo.transform, sec, 10, rng, _stickPickupPrefab, ItemType.Stick, 1);
+                SpawnSectorPickup(detailGo.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, 1);
+                SpawnSectorPickup(detailGo.transform, sec, 14, rng, _limestonePickupPrefab, ItemType.Limestone, 1);
+                SpawnSectorPickup(detailGo.transform, sec, 15, rng, _flintPickupPrefab, ItemType.Flint, 1);
+                SpawnSectorPickup(detailGo.transform, sec, 16, rng, _strawPickupPrefab, ItemType.Straw, 1);
                 return;
             }
             if (rec.Biome == WorldBiomeType.Taiga)
@@ -386,11 +404,11 @@ namespace IndusBuilder.World
                 int tFerns = rng.Next(4, 8);
                 SpawnSectorGroup(detailGo.transform, sec, 5, rng, placed, _bushPrefab, tBushes, 1.65f, 0.12f, 0.84f, 1.25f, false, string.Empty, 40f, 0, 0);
                 SpawnSectorGroup(detailGo.transform, sec, 6, rng, placed, _fernPrefab, tFerns, 1.20f, 0.10f, 0.82f, 1.30f, false, string.Empty, 30f, 0, 0);
-                SpawnSectorPickup(detailGo.transform, sec, 10, rng, _stickPickupPrefab, ItemType.Stick, 3);
-                SpawnSectorPickup(detailGo.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, 2);
-                SpawnSectorPickup(detailGo.transform, sec, 12, rng, _fiberPickupPrefab, ItemType.PlantFiber, 2);
-                SpawnSectorPickup(detailGo.transform, sec, 17, rng, _resinPickupPrefab, ItemType.TreeResin, 2);
-                SpawnSectorPickup(detailGo.transform, sec, 20, rng, _mushroomPickupPrefab, ItemType.ForestMushroom, 2);
+                SpawnSectorPickup(detailGo.transform, sec, 10, rng, _stickPickupPrefab, ItemType.Stick, 1);
+                SpawnSectorPickup(detailGo.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, 1);
+                SpawnSectorPickup(detailGo.transform, sec, 12, rng, _fiberPickupPrefab, ItemType.PlantFiber, 1);
+                SpawnSectorPickup(detailGo.transform, sec, 17, rng, _resinPickupPrefab, ItemType.TreeResin, 1);
+                SpawnSectorPickup(detailGo.transform, sec, 20, rng, _mushroomPickupPrefab, ItemType.ForestMushroom, 1);
                 return;
             }
             int largeBushes = rng.Next(2, 5);
@@ -399,16 +417,16 @@ namespace IndusBuilder.World
             SpawnSectorGroup(detailGo.transform, sec, 4, rng, placed, _bushLargePrefab, largeBushes, 2.2f, 0.14f, 0.86f, 1.28f, false, string.Empty, 55f, 0, 0);
             SpawnSectorGroup(detailGo.transform, sec, 5, rng, placed, _bushPrefab, bushes, 1.45f, 0.12f, 0.84f, 1.32f, false, string.Empty, 40f, 0, 0);
             SpawnSectorGroup(detailGo.transform, sec, 6, rng, placed, _fernPrefab, ferns, 1.15f, 0.10f, 0.80f, 1.30f, false, string.Empty, 30f, 0, 0);
-            SpawnSectorPickup(detailGo.transform, sec, 10, rng, _stickPickupPrefab, ItemType.Stick, 2);
-            SpawnSectorPickup(detailGo.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, rec.RockyBiome ? 2 : 1);
+            SpawnSectorPickup(detailGo.transform, sec, 10, rng, _stickPickupPrefab, ItemType.Stick, 1);
+            SpawnSectorPickup(detailGo.transform, sec, 11, rng, _stonePickupPrefab, ItemType.Stone, 1);
             SpawnSectorPickup(detailGo.transform, sec, 12, rng, _fiberPickupPrefab, ItemType.PlantFiber, 1);
-            if (rec.BambooBiome) SpawnSectorPickup(detailGo.transform, sec, 13, rng, _bambooPickupPrefab, ItemType.BambooWood, 2);
-            if (rec.RockyBiome) SpawnSectorPickup(detailGo.transform, sec, 14, rng, _limestonePickupPrefab, ItemType.Limestone, 2);
+            if (rec.BambooBiome) SpawnSectorPickup(detailGo.transform, sec, 13, rng, _bambooPickupPrefab, ItemType.BambooWood, 1);
+            if (rec.RockyBiome) SpawnSectorPickup(detailGo.transform, sec, 14, rng, _limestonePickupPrefab, ItemType.Limestone, 1);
             if (rec.SandyBiome || rec.RockyBiome) SpawnSectorPickup(detailGo.transform, sec, 15, rng, _flintPickupPrefab, ItemType.Flint, 1);
-            if (!rec.RockyBiome) SpawnSectorPickup(detailGo.transform, sec, 16, rng, _strawPickupPrefab, ItemType.Straw, rec.SandyBiome ? 2 : 1);
+            if (!rec.RockyBiome) SpawnSectorPickup(detailGo.transform, sec, 16, rng, _strawPickupPrefab, ItemType.Straw, 1);
             if (rec.TreeCount >= 3) SpawnSectorPickup(detailGo.transform, sec, 17, rng, _resinPickupPrefab, ItemType.TreeResin, 1);
             SpawnSectorPickup(detailGo.transform, sec, 18, rng, _coconutPickupPrefab, ItemType.Coconut, 1);
-            SpawnSectorPickup(detailGo.transform, sec, 19, rng, _berryPickupPrefab, ItemType.TropicalBerry, 2);
+            SpawnSectorPickup(detailGo.transform, sec, 19, rng, _berryPickupPrefab, ItemType.TropicalBerry, 1);
             SpawnSectorPickup(detailGo.transform, sec, 20, rng, _mushroomPickupPrefab, ItemType.ForestMushroom, 1);
         }
         private void SpawnSectorGroup(Transform parent, Vector2Int sec, int groupIdx, System.Random rng, List<Vector2> placed, GameObject prefab, int count, float minSpacing, float sinkDepth, float scaleMin, float scaleMax, bool choppable, string treeName, float hp, int woodCount, int biomeRule)
@@ -422,7 +440,7 @@ namespace IndusBuilder.World
                 float z = baseZ + Mathf.Lerp(1.2f, SectorSize - 1.2f, (float)rng.NextDouble());
                 float rotY = (float)(rng.NextDouble() * 360.0);
                 float scale = Mathf.Lerp(scaleMin, scaleMax, (float)rng.NextDouble());
-                if (VoxelWorldManager.IsClayQuarryZone(x, z) && biomeRule != 3) continue;
+                if (VoxelWorldManager.IsClayQuarryZone(x, z) && biomeRule < 3) continue;
                 float campClearR = (!choppable && biomeRule == 0) ? 4.2f : 6.8f;
                 if (Mathf.Sqrt(x * x + (z + 6.5f) * (z + 6.5f)) < campClearR) continue;
                 float h = VoxelWorldManager.EvaluateTerrainHeight(x, z);
@@ -483,11 +501,18 @@ namespace IndusBuilder.World
                 {
                     var col = go.GetComponent<SphereCollider>();
                     if (col == null) col = go.AddComponent<SphereCollider>();
-                    col.center = new Vector3(0f, 0.45f, 0f);
-                    col.radius = biomeRule == 3 ? 0.72f : 0.56f;
+                    col.center = new Vector3(0f, biomeRule >= 4 ? 0.52f : 0.45f, 0f);
+                    col.radius = biomeRule >= 4 ? 0.84f : (biomeRule == 3 ? 0.72f : 0.56f);
                     var node = go.GetComponent<HarvestableResourceNode>();
                     if (node == null) node = go.AddComponent<HarvestableResourceNode>();
-                    ResourceNodeKind nk = biomeRule == 3 ? ResourceNodeKind.Boulder : (prefab.name.Contains("fern") ? ResourceNodeKind.Fern : ResourceNodeKind.Bush);
+                    ResourceNodeKind nk = biomeRule switch
+                    {
+                        4 => ResourceNodeKind.StoneOre,
+                        5 => ResourceNodeKind.IronOre,
+                        6 => ResourceNodeKind.SulfurOre,
+                        3 => ResourceNodeKind.Boulder,
+                        _ => prefab.name.Contains("fern") ? ResourceNodeKind.Fern : ResourceNodeKind.Bush
+                    };
                     node.Configure(nk, hp);
                     node.OnConsumed = () => _consumedNodes.Add(nid);
                 }

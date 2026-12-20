@@ -824,6 +824,21 @@ namespace IndusBuilder.VoxelWorld
                 reason = "Твёрдая скальная порода на глубине";
                 return DigPermission.HardBedrock;
             }
+            var nearCols = Physics.OverlapSphere(worldPos, 1.05f);
+            for (int i = 0; i < nearCols.Length; i++)
+            {
+                var tree = nearCols[i].GetComponentInParent<IndusBuilder.World.HarvestableTree>();
+                if (tree != null && !tree.IsFalling && !tree.IsFallenTrunk)
+                {
+                    float dx = worldPos.x - tree.transform.position.x;
+                    float dz = worldPos.z - tree.transform.position.z;
+                    if (dx * dx + dz * dz < 0.92f * 0.92f)
+                    {
+                        reason = "Корни дерева не дают копать — сначала срубите топором";
+                        return DigPermission.HardBedrock;
+                    }
+                }
+            }
             reason = string.Empty;
             return DigPermission.Allowed;
         }

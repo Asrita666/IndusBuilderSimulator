@@ -11,17 +11,19 @@ namespace IndusBuilder.World
         [SerializeField] private GameObject _deerPrefab;
         [SerializeField] private GameObject _rabbitPrefab;
         [SerializeField] private GameObject _fishPrefab;
+        [SerializeField] private GameObject _wolfPrefab;
         [SerializeField] private int _targetLandAnimals = 14;
         [SerializeField] private int _targetFish = 6;
         private readonly List<WildlifeAgent> _active = new List<WildlifeAgent>();
         private float _checkTimer;
         public int ActiveCount => _active.Count;
-        public void ConfigurePrefabs(GameObject boar, GameObject deer, GameObject rabbit, GameObject fish)
+        public void ConfigurePrefabs(GameObject boar, GameObject deer, GameObject rabbit, GameObject fish, GameObject wolf = null)
         {
             _boarPrefab = boar;
             _deerPrefab = deer;
             _rabbitPrefab = rabbit;
             _fishPrefab = fish;
+            if (wolf != null) _wolfPrefab = wolf;
         }
         private void Update()
         {
@@ -108,7 +110,7 @@ namespace IndusBuilder.World
                 float roll = Random.value;
                 if (biome == WorldBiomeType.Taiga)
                 {
-                    kind = roll < 0.48f ? FaunaKind.Deer : (roll < 0.80f ? FaunaKind.Boar : FaunaKind.Rabbit);
+                    kind = roll < 0.36f ? FaunaKind.Deer : (roll < 0.64f ? FaunaKind.Wolf : (roll < 0.84f ? FaunaKind.Boar : FaunaKind.Rabbit));
                 }
                 else if (biome == WorldBiomeType.Desert)
                 {
@@ -123,6 +125,7 @@ namespace IndusBuilder.World
                     FaunaKind.Boar => _boarPrefab,
                     FaunaKind.Deer => _deerPrefab,
                     FaunaKind.Rabbit => _rabbitPrefab,
+                    FaunaKind.Wolf => _wolfPrefab != null ? _wolfPrefab : _boarPrefab,
                     _ => _fishPrefab
                 };
                 if (prefab == null) continue;

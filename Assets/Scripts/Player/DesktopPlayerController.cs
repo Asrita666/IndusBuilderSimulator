@@ -445,7 +445,20 @@ namespace IndusBuilder.Player
                 var node = hit.collider.GetComponentInParent<HarvestableResourceNode>();
                 if (node != null)
                 {
-                    if (node.Kind == ResourceNodeKind.Boulder)
+                    if (node.IsOreNode)
+                    {
+                        if (ItemRegistry.IsPickaxeItem(_rig.ActiveItem))
+                        {
+                            _rig.HoverLabel = $"[ЛКМ] Добыть руду: {node.DisplayName}";
+                            _rig.HoverTone = CrosshairTone.Allowed;
+                        }
+                        else
+                        {
+                            _rig.HoverLabel = $"{node.DisplayName} — нужна кирка [Q]";
+                            _rig.HoverTone = CrosshairTone.Blocked;
+                        }
+                    }
+                    else if (node.Kind == ResourceNodeKind.Boulder)
                     {
                         if (ItemRegistry.IsRockTool(_rig.ActiveItem))
                         {

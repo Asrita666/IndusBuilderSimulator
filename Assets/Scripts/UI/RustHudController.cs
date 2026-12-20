@@ -421,7 +421,7 @@ namespace IndusBuilder.UI
                 bool showClay = _player.ActiveItem == ItemType.RawClay || _player.ActiveItem == ItemType.PlasterMix;
                 bool showLime = _player.ActiveItem == ItemType.LimePlaster;
                 bool showTrowel = _player.ActiveItem == ItemType.PlasterTrowel;
-                bool showSpear = _player.ActiveItem == ItemType.BambooSpear;
+                bool showSpear = ItemRegistry.IsSpearItem(_player.ActiveItem);
                 bool showTorch = _player.ActiveItem == ItemType.ResinTorch;
                 bool showBuild = ItemRegistry.IsPlaceableBuildItem(_player.ActiveItem);
                 bool showDig = ItemRegistry.IsDigTool(_player.ActiveItem);
@@ -472,7 +472,7 @@ namespace IndusBuilder.UI
                 else if (showDig)
                 {
                     string modeName = _player.DigMode == ShovelDigMode.FlatCut ? "РОВНЫЙ СРЕЗ" : "ПРИРОДНАЯ ЯМА";
-                    string toolLbl = _player.ActiveItem == ItemType.StonePickaxe ? "Кирка" : "Копание";
+                    string toolLbl = ItemRegistry.IsPickaxeItem(_player.ActiveItem) ? "Кирка" : "Копание";
                     _basketModeText.text = $"{toolLbl} [ПКМ]: {modeName}";
                 }
                 else if (showBucket)
@@ -509,11 +509,11 @@ namespace IndusBuilder.UI
         private void UpdateBars()
         {
             if (_inventory == null) return;
-            if (_healthFill != null) _healthFill.fillAmount = Mathf.Clamp01(_inventory.Health / 100f);
+            if (_healthFill != null) RustSlotView.SetProgressBarFill(_healthFill, Mathf.Clamp01(_inventory.Health / 100f));
             if (_healthVal != null) _healthVal.text = Mathf.RoundToInt(_inventory.Health).ToString();
-            if (_hungerFill != null) _hungerFill.fillAmount = Mathf.Clamp01(_inventory.Hunger / 100f);
+            if (_hungerFill != null) RustSlotView.SetProgressBarFill(_hungerFill, Mathf.Clamp01(_inventory.Hunger / 100f));
             if (_hungerVal != null) _hungerVal.text = Mathf.RoundToInt(_inventory.Hunger).ToString();
-            if (_thirstFill != null) _thirstFill.fillAmount = Mathf.Clamp01(_inventory.Thirst / 100f);
+            if (_thirstFill != null) RustSlotView.SetProgressBarFill(_thirstFill, Mathf.Clamp01(_inventory.Thirst / 100f));
             if (_thirstVal != null) _thirstVal.text = Mathf.RoundToInt(_inventory.Thirst).ToString();
             if (_tempLabelText != null)
             {
@@ -551,8 +551,8 @@ namespace IndusBuilder.UI
                     _miniCraftIcon.sprite = sp;
                     _miniCraftIcon.enabled = sp != null;
                 }
-                if (_miniCraftFill != null) _miniCraftFill.fillAmount = progress;
-                if (_miniCraftText != null) _miniCraftText.text = $"{r.Title}  {cur.RemainingTime:F1}с  (в очереди: {_inventory.CraftQueue.Count})";
+                if (_miniCraftFill != null) RustSlotView.SetProgressBarFill(_miniCraftFill, progress);
+                if (_miniCraftText != null) _miniCraftText.text = $"{r.Title}  {cur.RemainingTime:F1}с  [{_inventory.CraftQueue.Count}]";
             }
             if (_craftQueuePanel != null)
             {
@@ -562,7 +562,7 @@ namespace IndusBuilder.UI
                     _craftQueueIcon.enabled = sp != null;
                 }
                 if (_craftQueueTitle != null) _craftQueueTitle.text = $"{r.Title} (в очереди: {_inventory.CraftQueue.Count})";
-                if (_craftQueueFill != null) _craftQueueFill.fillAmount = progress;
+                if (_craftQueueFill != null) RustSlotView.SetProgressBarFill(_craftQueueFill, progress);
                 if (_craftQueueTime != null) _craftQueueTime.text = $"{cur.RemainingTime:F1} сек";
             }
         }

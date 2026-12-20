@@ -1,5 +1,7 @@
 using UnityEngine;
 using UnityEngine.XR;
+using IndusBuilder.Building;
+using IndusBuilder.Inventory;
 
 namespace IndusBuilder.Player
 {
@@ -11,10 +13,11 @@ namespace IndusBuilder.Player
         [SerializeField] private Transform _rightHand;
         [SerializeField] private float _moveSpeed = 3.5f;
         [SerializeField] private float _snapTurnAngle = 35f;
-        [SerializeField] private float _swingSpeedThreshold = 1.2f;
+        [SerializeField] private float _swingSpeedThreshold = 1.15f;
         private CharacterController _cc;
         private PlayerRigSwitcher _rig;
         private ToolController _tools;
+        private VRClaySculptor _sculptor;
         private float _verticalVelocity;
         private float _actionCooldown;
         private bool _snapReady = true;
@@ -39,10 +42,19 @@ namespace IndusBuilder.Player
             _cc = GetComponent<CharacterController>();
             if (_rig == null) _rig = GetComponentInParent<PlayerRigSwitcher>();
             if (_tools == null) _tools = GetComponentInParent<ToolController>();
+            _sculptor = GetComponent<VRClaySculptor>();
+            if (_sculptor == null) _sculptor = GetComponentInParent<VRClaySculptor>();
         }
         private void OnEnable()
         {
             if (_tools != null && _rightHand != null) _tools.BindHandAnchor(_rightHand);
+            if (_sculptor == null)
+            {
+                _sculptor = GetComponent<VRClaySculptor>();
+                if (_sculptor == null) _sculptor = gameObject.AddComponent<VRClaySculptor>();
+            }
+            var bs = Object.FindAnyObjectByType<BuildingPlacementSystem>();
+            _sculptor.Configure(_leftHand, _rightHand, _rig, bs);
         }
         private void Update()
         {
@@ -97,17 +109,23 @@ namespace IndusBuilder.Player
                 rightDev.TryGetFeatureValue(CommonUsages.trigger, out triggerVal);
                 rightDev.TryGetFeatureValue(CommonUsages.deviceVelocity, out handVel);
             }
-            bool swingHit = handVel.magnitude >= _swingSpeedThreshold && (_rig.ActiveTool == PlayerToolType.DiggingStick || _rig.ActiveTool == PlayerToolType.BambooShovel);
+            ItemType activeItem = _rig.ActiveItem;
+            bool isSwingTool = ItemRegistry.IsAxeItem(activeItem)
+                || ItemRegistry.IsPickaxeItem(activeItem)
+                || ItemRegistry.IsSpearItem(activeItem)
+                || ItemRegistry.IsDigTool(activeItem);
+            bool swingHit = handVel.magnitude >= _swingSpeedThreshold && isSwingTool;
             if ((triggerVal > 0.6f || swingHit) && _actionCooldown <= 0f)
             {
-                _tools.ExecutePrimary(_rig, _rightHand.position, _rightHand.forward);
-                _actionCooldown = 0.22f;
+                bool did = _tools.ExecutePrimary(_rig, _rightHand.position, _rightHand.forward);
+                if (did && rightDev.isValid) rightDev.SendHapticImpulse(0, 0.42f, 0.08f);
+                _actionCooldown = 0.24f;
             }
             if (leftDev.isValid && leftDev.TryGetFeatureValue(CommonUsages.primaryButton, out bool leftInteract) && leftInteract)
             {
                 _tools.ExecuteInteract(_rig, _rightHand.position, _rightHand.forward);
             }
-            _rig.ContextHint = "VR: Триггер/Взмах — действие | A — инструмент | B — режим";
+            _rig.ContextHint = "VR: Обе руки Grip — лепка глины | Веди рукой по стене — размазывание | Взмах — рубка/копка";
         }
         private static void UpdateTrackedNode(XRNode node, Transform target)
         {

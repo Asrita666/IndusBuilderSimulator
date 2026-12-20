@@ -172,6 +172,13 @@ namespace IndusBuilder.Player
                 ItemType.BambooTrough => PlayerToolType.BambooTrough,
                 ItemType.ClayBucket => PlayerToolType.ClayBucket,
                 ItemType.PlasterMix => PlayerToolType.ClayBasket,
+                ItemType.FlintAxe => PlayerToolType.FlintAxe,
+                ItemType.StonePickaxe => PlayerToolType.StonePickaxe,
+                ItemType.PlasterTrowel => PlayerToolType.PlasterTrowel,
+                ItemType.BambooSpear => PlayerToolType.BambooSpear,
+                ItemType.IronAxe => PlayerToolType.IronAxe,
+                ItemType.IronPickaxe => PlayerToolType.IronPickaxe,
+                ItemType.IronSpear => PlayerToolType.IronSpear,
                 _ => PlayerToolType.DiggingStick
             };
         }

@@ -69,7 +69,14 @@ namespace IndusBuilder.Inventory
         AnimalHide = 60,
         RawFish = 61,
         CookedFish = 62,
-        ClothHideCoat = 63
+        ClothHideCoat = 63,
+        IronOre = 64,
+        SulfurOre = 65,
+        IronIngot = 66,
+        SulfurPowder = 67,
+        IronAxe = 68,
+        IronPickaxe = 69,
+        IronSpear = 70
     }
     public enum EquipSlotType
     {
@@ -177,35 +184,39 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Оконный проём", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.WindowWall, OutputCount = 1, Req1 = ItemType.ClayBrick, Req1Count = 4, Req2 = ItemType.BambooWood, Req2Count = 2, RequiresWorkbench = true },
             new CraftRecipe { Title = "Бамбуковая дверь", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.BambooDoor, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 4, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true },
             new CraftRecipe { Title = "Шалаш-лежанка", Category = "Стройка", CraftTime = 3.5f, OutputItem = ItemType.LeafBedroll, OutputCount = 1, Req1 = ItemType.PalmLeaf, Req1Count = 4, Req2 = ItemType.Stick, Req2Count = 4 },
-            new CraftRecipe { Title = "Меховая накидка", Category = "Одежда", CraftTime = 4.5f, OutputItem = ItemType.ClothHideCoat, OutputCount = 1, Req1 = ItemType.AnimalHide, Req1Count = 3, Req2 = ItemType.Rope, Req2Count = 2, RequiresWorkbench = true }
+            new CraftRecipe { Title = "Меховая накидка", Category = "Одежда", CraftTime = 4.5f, OutputItem = ItemType.ClothHideCoat, OutputCount = 1, Req1 = ItemType.AnimalHide, Req1Count = 3, Req2 = ItemType.Rope, Req2Count = 2, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Серный порох", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.SulfurPowder, OutputCount = 2, Req1 = ItemType.SulfurOre, Req1Count = 2, Req2 = ItemType.Charcoal, Req2Count = 1 },
+            new CraftRecipe { Title = "Железный топор", Category = "Инструменты", CraftTime = 5.0f, OutputItem = ItemType.IronAxe, OutputCount = 1, Req1 = ItemType.IronIngot, Req1Count = 3, Req2 = ItemType.TimberLog, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Железная кирка", Category = "Инструменты", CraftTime = 5.0f, OutputItem = ItemType.IronPickaxe, OutputCount = 1, Req1 = ItemType.IronIngot, Req1Count = 3, Req2 = ItemType.TimberLog, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Железное копьё", Category = "Инструменты", CraftTime = 4.5f, OutputItem = ItemType.IronSpear, OutputCount = 1, Req1 = ItemType.IronIngot, Req1Count = 2, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true }
         };
         static ItemRegistry()
         {
-            AddDef(ItemType.DiggingStick, "Палка-копалка", "Заострённая палка для рыхления почвы и добычи грунта.", 1, EquipSlotType.None, 0f, 0f, true, 50f);
-            AddDef(ItemType.BambooShovel, "Бамбуковая лопата", "Широкая лопата для быстрого рытья ям в земле, глине и песке.", 1, EquipSlotType.None, 0f, 0f, true, 90f);
-            AddDef(ItemType.StoneAxe, "Каменный топор", "Рубит пальмы и бамбук, превращая их в брёвна для стройки.", 1, EquipSlotType.None, 0f, 0f, true, 75f);
+            AddDef(ItemType.DiggingStick, "Палка-копалка", "Заострённая палка для рыхления почвы и добычи грунта.", 1, EquipSlotType.None, 0f, 0f, true, 40f);
+            AddDef(ItemType.BambooShovel, "Бамбуковая лопата", "Широкая лопата для быстрого рытья ям в земле, глине и песке.", 1, EquipSlotType.None, 0f, 0f, true, 70f);
+            AddDef(ItemType.StoneAxe, "Каменный топор", "Рубит пальмы и бамбук, превращая их в брёвна для стройки.", 1, EquipSlotType.None, 0f, 0f, true, 55f);
             AddDef(ItemType.ClayBasket, "Корзина строителя", "Лепит стены (ПКМ: Лепка) или заглаживает раствором (ПКМ: Обмазка).", 1, EquipSlotType.None, 0f, 0f, true, 100f);
             AddDef(ItemType.ClayJug, "Глиняный кувшин", "Набирает воду из реки и озёр для утоления жажды и полива.", 1, EquipSlotType.None, 0f, 0f, true, 80f);
             AddDef(ItemType.ResinTorch, "Смоляной факел", "Освещает лагерь и обжигает сырую глину до прочной терракоты.", 1, EquipSlotType.None, 0f, 0f, true, 100f);
-            AddDef(ItemType.BambooTrough, "Бамбуковый жёлоб", "Прокладывает акведук для подачи воды от ручья в бассейн.", 16, EquipSlotType.None, 0f, 0f, true);
-            AddDef(ItemType.Dirt, "Плодородная земля", "Выкопанный слой почвы. Пригоден для насыпей и засыпки.", 32, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.RawClay, "Сырая глина", "Основное сырьё для лепки и приготовления водостойкого раствора.", 32, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.Sand, "Речной песок", "Добавляется в глину для прочности и снижения усадки при обжиге.", 32, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.PlasterMix, "Глиняный раствор", "Готовая вязкая смесь глины, песка и воды для лепки и обмазки.", 32, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.BambooWood, "Связка бамбука", "Древесина джунглей для жёлобов, каркаса крыши и инструментов.", 24, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.Stone, "Камень", "Колотый речной камень для фундаментов и каменных орудий.", 24, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.BambooTrough, "Бамбуковый жёлоб", "Прокладывает акведук для подачи воды от ручья в бассейн.", 12, EquipSlotType.None, 0f, 0f, true);
+            AddDef(ItemType.Dirt, "Плодородная земля", "Выкопанный слой почвы. Пригоден для насыпей и засыпки.", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.RawClay, "Сырая глина", "Основное сырьё для лепки и приготовления водостойкого раствора.", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Sand, "Речной песок", "Добавляется в глину для прочности и снижения усадки при обжиге.", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.PlasterMix, "Глиняный раствор", "Готовая вязкая смесь глины, песка и воды для лепки и обмазки.", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.BambooWood, "Связка бамбука", "Древесина джунглей для жёлобов, каркаса крыши и инструментов.", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Stone, "Камень", "Колотый речной камень для фундаментов и каменных орудий.", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ClothLeafHat, "Шляпа из листьев", "Укрывает голову от тропического солнца и дождя.", 1, EquipSlotType.Head, 4f, 3f, false);
             AddDef(ItemType.ClothFiberVest, "Жилет из волокон", "Лёгкий плетёный жилет, защищает торс от веток и холода.", 1, EquipSlotType.Torso, 8f, 6f, false);
             AddDef(ItemType.ClothWraps, "Тканевые бриджи", "Прочные штаны из волокон для работы в глиняном карьере.", 1, EquipSlotType.Legs, 5f, 4f, false);
             AddDef(ItemType.ClothSandals, "Плетёные сандалии", "Защищают ступни на камнях и скользком русле ручья.", 1, EquipSlotType.Feet, 3f, 2f, false);
             AddDef(ItemType.ClothBambooPack, "Бамбуковый рюкзак", "Традиционная заплечная корзина выжившего строителя.", 1, EquipSlotType.Back, 2f, 2f, false);
-            AddDef(ItemType.Stick, "Сухая ветка", "Подбирается на земле. Нужна для первых инструментов и факела.", 24, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.PlantFiber, "Лианы и волокна", "Прочные растительные волокна для связок, одежды и инструментов.", 32, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.TimberLog, "Бревно", "Массивное бревно со срубленного дерева или пальмы для стройки и расколки на палки.", 8, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.PalmLeaf, "Пальмовый лист", "Крупный тропический лист для крыши, укрытий и одежды.", 24, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.ClayMoldBrick, "Форма для кирпичей", "Ставится на землю. Заполните глиной [E] и высушите для получения кирпичей.", 8, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.ClayMoldBlock, "Форма для блоков", "Ставится на землю. Заполните глиной [E] и высушите для получения стеновых блоков.", 8, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.ClayBrick, "Глиняный кирпич", "Прочный формованный кирпич для кладки стен и крафта модулей.", 24, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Stick, "Сухая ветка", "Подбирается на земле. Нужна для первых инструментов и факела.", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.PlantFiber, "Лианы и волокна", "Прочные растительные волокна для связок, одежды и инструментов.", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.TimberLog, "Бревно", "Массивное бревно со срубленного дерева или пальмы для стройки и расколки на палки.", 6, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.PalmLeaf, "Пальмовый лист", "Крупный тропический лист для крыши, укрытий и одежды.", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayMoldBrick, "Форма для кирпичей", "Ставится на землю. Заполните глиной [E] и высушите для получения кирпичей.", 6, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayMoldBlock, "Форма для блоков", "Ставится на землю. Заполните глиной [E] и высушите для получения стеновых блоков.", 6, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayBrick, "Глиняный кирпич", "Прочный формованный кирпич для кладки стен и крафта модулей.", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ClayWallBlock, "Глиняный блок стены", "Модульный блок стены. Ставится с привязкой к соседям ([R] — поворот).", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ClaySlab, "Глиняная плита", "Плита для полов, террас и перекрытий ([R] — поворот).", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ClayStairs, "Глиняные ступеньки", "Трёхступенчатая лестница для бассейнов и террас ([R] — поворот).", 12, EquipSlotType.None, 0f, 0f, false);
@@ -214,18 +225,18 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.ClayBucket, "Ведро для глины", "Деревянное ведро. Одним нажатием [ЛКМ] собирает все куски глины и земли вокруг и слепляет их в один ком.", 1, EquipSlotType.None, 0f, 0f, true, 120f);
             AddDef(ItemType.StickFrameWall, "Каркас стены из палок", "Армирует стены и удерживает глину. Заполняйте глиной [ПКМ], размазывайте [ЛКМ].", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.StickFrameRoof, "Каркас крыши из палок", "Опора для нависающей глины, навесов и перекрытий. Без него глина падает.", 16, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.Flint, "Кремень", "Острый скол речного камня для инструментов тир-2.", 24, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.TreeResin, "Древесная смола", "Липкий янтарный сгусток со стволов деревьев для факелов и гидроизоляции.", 24, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.Straw, "Тростник и солома", "Сухие стебли для саманного раствора и лёгких крыш.", 32, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.Limestone, "Известняк", "Светлый камень со скальных уступов для обжига белой извести.", 24, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.Quicklime, "Обожжённая известь", "Сырьё из известняка для приготовления белой водостойкой штукатурки.", 24, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.LimePlaster, "Белая известь", "Водостойкая белая штукатурка для стен и бассейнов ([ЛКМ] по стене).", 32, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.Charcoal, "Древесный уголь", "Топливо для обжига кирпичей и получения извести.", 32, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.Rope, "Плетёная верёвка", "Прочная верёвка, свитая из растительных волокон.", 16, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.FlintAxe, "Кремнёвый топор", "Острый топор из сколотого кремня. Валит деревья и разделывает брёвна почти вдвое быстрее каменного.", 1, EquipSlotType.None, 0f, 0f, true, 140f);
-            AddDef(ItemType.StonePickaxe, "Каменная кирка", "Заострённая кирка для быстрой добычи камня, известняка, кремня и плотного грунта.", 1, EquipSlotType.None, 0f, 0f, true, 120f);
-            AddDef(ItemType.PlasterTrowel, "Мастерок-гладилка", "Гладилка для быстрой и экономной обмазки стен глиной и белой известью (вдвое меньше расхода).", 1, EquipSlotType.None, 0f, 0f, true, 130f);
-            AddDef(ItemType.BambooSpear, "Бамбуковое копьё", "Длинное бамбуковое копьё с кремнёвым наконечником для охоты, рыбалки и сбора плодов.", 1, EquipSlotType.None, 0f, 0f, true, 100f);
+            AddDef(ItemType.Flint, "Кремень", "Острый скол речного камня для инструментов тир-2.", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.TreeResin, "Древесная смола", "Липкий янтарный сгусток со стволов деревьев для факелов и гидроизоляции.", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Straw, "Тростник и солома", "Сухие стебли для саманного раствора и лёгких крыш.", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Limestone, "Известняк", "Светлый камень со скальных уступов для обжига белой извести.", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Quicklime, "Обожжённая известь", "Сырьё из известняка для приготовления белой водостойкой штукатурки.", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.LimePlaster, "Белая известь", "Водостойкая белая штукатурка для стен и бассейнов ([ЛКМ] по стене).", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Charcoal, "Древесный уголь", "Топливо для обжига кирпичей и плавки железной руды.", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Rope, "Плетёная верёвка", "Прочная верёвка, свитая из растительных волокон.", 12, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.FlintAxe, "Кремнёвый топор", "Острый топор из сколотого кремня. Валит деревья и разделывает брёвна почти вдвое быстрее каменного.", 1, EquipSlotType.None, 0f, 0f, true, 115f);
+            AddDef(ItemType.StonePickaxe, "Каменная кирка", "Заострённая кирка для добычи камня, железной и серной руды.", 1, EquipSlotType.None, 0f, 0f, true, 95f);
+            AddDef(ItemType.PlasterTrowel, "Мастерок-гладилка", "Гладилка для быстрой и экономной обмазки стен глиной и белой известью (вдвое меньше расхода).", 1, EquipSlotType.None, 0f, 0f, true, 120f);
+            AddDef(ItemType.BambooSpear, "Бамбуковое копьё", "Длинное бамбуковое копьё с кремнёвым наконечником для охоты, рыбалки и сбора плодов.", 1, EquipSlotType.None, 0f, 0f, true, 80f);
             AddDef(ItemType.Workbench, "Верстак", "Открывает продвинутый крафт инструментов тир-2, печи, сундука и сложных конструкций рядом со столом.", 4, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.Campfire, "Костёр из камней", "Даёт тепло и свет ночью, вырабатывает древесный уголь. Зажигается и тушится на [E].", 4, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ClayKiln, "Глиняная печь", "Обжигает партии кирпичей (из 4 глины) или обожжённой извести (из 3 известняка) с углём.", 4, EquipSlotType.None, 0f, 0f, false);
@@ -244,6 +255,13 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.RawFish, "Сырая рыба", "Речная рыба. Пожарьте на костре для лучшего питания.", 12, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.CookedFish, "Жареная рыба", "Ароматная рыба с костра. Утоляет голод и согревает.", 12, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ClothHideCoat, "Меховая накидка", "Тёплая одежда из шкур. Защищает от холода в тайге и ночью.", 1, EquipSlotType.Torso, 14f, 20f, false);
+            AddDef(ItemType.IronOre, "Железная руда", "Плотная руда из валунов с ржавой жилой. Плавится в глиняной печи в слитки.", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.SulfurOre, "Серная руда", "Жёлтая рудная жила из скал пустыни и гор. Нужна для серного пороха.", 16, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.IronIngot, "Железный слиток", "Выплавленный металл тир-3. Для самых прочных топоров, кирок и копий.", 12, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.SulfurPowder, "Серный порох", "Смесь серы и древесного угля для будущих взрывных работ и рецептов.", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.IronAxe, "Железный топор", "Инструмент тир-3. Мгновенно валит любые деревья и разделывает стволы.", 1, EquipSlotType.None, 0f, 0f, true, 240f);
+            AddDef(ItemType.IronPickaxe, "Железная кирка", "Инструмент тир-3. Быстро добывает железную, серную и каменную руду.", 1, EquipSlotType.None, 0f, 0f, true, 240f);
+            AddDef(ItemType.IronSpear, "Железное копьё", "Копьё с кованым наконечником. Высокий урон по кабанам и волкам.", 1, EquipSlotType.None, 0f, 0f, true, 180f);
         }
         public static bool IsEdibleItem(ItemType type)
         {
@@ -275,15 +293,23 @@ namespace IndusBuilder.Inventory
         }
         public static bool IsAxeItem(ItemType type)
         {
-            return type == ItemType.StoneAxe || type == ItemType.FlintAxe;
+            return type == ItemType.StoneAxe || type == ItemType.FlintAxe || type == ItemType.IronAxe;
+        }
+        public static bool IsPickaxeItem(ItemType type)
+        {
+            return type == ItemType.StonePickaxe || type == ItemType.IronPickaxe;
+        }
+        public static bool IsSpearItem(ItemType type)
+        {
+            return type == ItemType.BambooSpear || type == ItemType.IronSpear;
         }
         public static bool IsRockTool(ItemType type)
         {
-            return type == ItemType.StoneAxe || type == ItemType.FlintAxe || type == ItemType.StonePickaxe;
+            return type == ItemType.StoneAxe || type == ItemType.FlintAxe || type == ItemType.IronAxe || IsPickaxeItem(type);
         }
         public static bool IsDigTool(ItemType type)
         {
-            return type == ItemType.DiggingStick || type == ItemType.BambooShovel || type == ItemType.StonePickaxe;
+            return type == ItemType.DiggingStick || type == ItemType.BambooShovel || IsPickaxeItem(type);
         }
         public static bool IsStickFrameItem(ItemType type)
         {

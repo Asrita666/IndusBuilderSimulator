@@ -13,7 +13,7 @@ namespace IndusBuilder.Building
         {
             if (world == null) return;
             var cols = Physics.OverlapSphere(center, radius + 1.4f);
-            var checkedTrees = new HashSet<HarvestableTree>();
+            var checkedStumps = new HashSet<TreeStumpPiece>();
             var checkedNodes = new HashSet<HarvestableResourceNode>();
             var checkedPieces = new HashSet<ClayBuildPiece>();
             var checkedFrames = new HashSet<StickFramePiece>();
@@ -23,18 +23,14 @@ namespace IndusBuilder.Building
             {
                 var c = cols[i];
                 if (c == null) continue;
-                var tree = c.GetComponentInParent<HarvestableTree>();
-                if (tree != null && !tree.IsFalling && !tree.IsFallenTrunk && checkedTrees.Add(tree))
+                var stump = c.GetComponentInParent<TreeStumpPiece>();
+                if (stump != null && checkedStumps.Add(stump))
                 {
-                    Vector3 bp = tree.transform.position;
-                    if (world.HasLoadedChunkAt(bp.x, bp.y, bp.z))
+                    Vector3 bp = stump.transform.position;
+                    if (world.HasLoadedChunkAt(bp.x, bp.y, bp.z) && world.SampleDensity(bp - Vector3.up * 0.22f) <= 0f && world.SampleDensity(bp + Vector3.up * 0.05f) <= 0f)
                     {
-                        float d1 = world.SampleDensity(bp + Vector3.up * 0.1f);
-                        float d2 = world.SampleDensity(bp - Vector3.up * 0.28f);
-                        if (d1 <= 0f && d2 <= 0f)
-                        {
-                            tree.TakeChopDamage(9999f, bp + Vector3.up * 0.8f, Vector3.forward);
-                        }
+                        WorldPickupItem.SpawnDrop(ItemType.Stick, 1, bp + Vector3.up * 0.25f, Vector3.up * 1.1f);
+                        Object.Destroy(stump.gameObject);
                     }
                 }
                 var node = c.GetComponentInParent<HarvestableResourceNode>();

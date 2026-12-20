@@ -19,7 +19,10 @@ namespace IndusBuilder.Player
         FlintAxe = 8,
         StonePickaxe = 9,
         PlasterTrowel = 10,
-        BambooSpear = 11
+        BambooSpear = 11,
+        IronAxe = 12,
+        IronPickaxe = 13,
+        IronSpear = 14
     }
     public enum ClayBasketMode
     {

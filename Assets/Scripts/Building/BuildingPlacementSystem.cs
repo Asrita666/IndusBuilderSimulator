@@ -313,7 +313,7 @@ namespace IndusBuilder.Building
                 EnsureDigGhosts();
                 bool allowed = player.VoxelWorld.CheckDigPermission(digHit.point, out _) == DigPermission.Allowed;
                 bool isShovel = item == ItemType.BambooShovel;
-                bool isPick = item == ItemType.StonePickaxe;
+                bool isPick = ItemRegistry.IsPickaxeItem(item);
                 Material mat = allowed ? _ghostValidMat : _ghostInvalidMat;
                 if (player.DigMode == ShovelDigMode.FlatCut)
                 {

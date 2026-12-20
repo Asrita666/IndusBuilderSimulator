@@ -18,6 +18,9 @@ namespace IndusBuilder.World
         Falling = 1,
         FallenTrunk = 2
     }
+    public class TreeStumpPiece : MonoBehaviour
+    {
+    }
     public class HarvestableTree : MonoBehaviour
     {
         [SerializeField] private string _treeName = "Пальма";
@@ -29,7 +32,7 @@ namespace IndusBuilder.World
         [SerializeField] private GameObject _trunkCutCapPrefab;
         [SerializeField] private Texture2D _woodCutTexture;
         private float _currentHealth;
-        private float _trunkHealth = 70f;
+        private float _trunkHealth = 95f;
         private TreeState _state = TreeState.Standing;
         private float _wobbleTimer;
         private Vector3 _wobbleAxis;
@@ -57,7 +60,7 @@ namespace IndusBuilder.World
         public TreeResourceKind ResourceKind => _resourceKind;
         public TreeState State => _state;
         public float CurrentHealth => _state == TreeState.FallenTrunk ? _trunkHealth : _currentHealth;
-        public float MaxHealth => _state == TreeState.FallenTrunk ? 70f : _maxHealth;
+        public float MaxHealth => _state == TreeState.FallenTrunk ? 95f : _maxHealth;
         public bool IsFalling => _state == TreeState.Falling;
         public bool IsFallenTrunk => _state == TreeState.FallenTrunk;
         public bool HasNotch => _cutInitialized && _wedgeObj != null && _wedgeObj.activeSelf;
@@ -74,7 +77,7 @@ namespace IndusBuilder.World
             _resourceKind = kind;
             _maxHealth = Mathf.Max(10f, maxHealth);
             _currentHealth = _maxHealth;
-            _trunkHealth = 70f;
+            _trunkHealth = 95f;
             _woodDropCount = Mathf.Max(1, woodDropCount);
             _state = TreeState.Standing;
             _baseRotation = transform.localRotation;
@@ -380,14 +383,23 @@ namespace IndusBuilder.World
                 {
                     var stump = Instantiate(prefab);
                     stump.name = $"{_treeName}_Stump";
-                    stump.transform.position = groundPos;
+                    stump.transform.position = groundPos - Vector3.up * 0.14f;
                     stump.transform.rotation = Quaternion.LookRotation(fallDir, Vector3.up) * Quaternion.Euler(0f, -90f, 0f);
                     stump.transform.localScale = Vector3.one * transform.localScale.x;
+                    var sc = stump.GetComponent<Collider>();
+                    if (sc == null)
+                    {
+                        var bc = stump.AddComponent<BoxCollider>();
+                        bc.size = new Vector3(0.68f, 0.56f, 0.68f);
+                        bc.center = new Vector3(0f, 0.28f, 0f);
+                    }
+                    stump.AddComponent<TreeStumpPiece>();
                     return;
                 }
             }
             var fallback = new GameObject($"{_treeName}_Stump");
-            fallback.transform.position = groundPos;
+            fallback.transform.position = groundPos - Vector3.up * 0.10f;
+            fallback.AddComponent<TreeStumpPiece>();
             var body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             body.name = "StumpBody";
             body.transform.SetParent(fallback.transform, false);
@@ -535,7 +547,7 @@ namespace IndusBuilder.World
                 yield break;
             }
             _state = TreeState.FallenTrunk;
-            _trunkHealth = 70f;
+            _trunkHealth = 95f;
         }
     }
 }

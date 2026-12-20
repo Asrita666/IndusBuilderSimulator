@@ -553,5 +553,16 @@ namespace IndusBuilder.Inventory
             _health = Mathf.Clamp(_health + healthAdd, 0f, 100f);
             OnChanged?.Invoke();
         }
+        public void TakeDamage(float dmg, string sourceToast = null)
+        {
+            if (dmg <= 0f) return;
+            float mitigation = Mathf.Clamp(TotalArmor * 0.015f, 0f, 0.55f);
+            float applied = dmg * (1f - mitigation);
+            _health = Mathf.Max(0f, _health - applied);
+            if (!string.IsNullOrEmpty(sourceToast)) OnPickupFeed?.Invoke(sourceToast);
+            if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayChop(transform.position);
+            if (_health <= 0f) HandlePlayerDeath();
+            else OnChanged?.Invoke();
+        }
     }
 }
