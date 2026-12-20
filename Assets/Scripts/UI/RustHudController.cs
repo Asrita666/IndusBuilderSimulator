@@ -10,9 +10,18 @@ using IndusBuilder.Core;
 using IndusBuilder.Inventory;
 using IndusBuilder.Player;
 using IndusBuilder.VoxelWorld;
+using IndusBuilder.World;
 
 namespace IndusBuilder.UI
 {
+    [System.Serializable]
+    public struct PickupFeedRowUi
+    {
+        public GameObject Root;
+        public Image Icon;
+        public TextMeshProUGUI Text;
+        public CanvasGroup Group;
+    }
     public class CharacterPreviewDrag : MonoBehaviour, IDragHandler
     {
         [SerializeField] private CharacterPreviewRig _previewRig;
@@ -121,6 +130,54 @@ namespace IndusBuilder.UI
         [SerializeField] private TextMeshProUGUI _deathRespawnBedLabel;
         [SerializeField] private Button _deathRespawnCampBtn;
         [SerializeField] private Button _deathMainMenuBtn;
+        [SerializeField] private GameObject _compassRoot;
+        [SerializeField] private RectTransform _compassStrip;
+        [SerializeField] private TextMeshProUGUI _compassDegText;
+        [SerializeField] private TextMeshProUGUI _envClockText;
+        [SerializeField] private TextMeshProUGUI _envBiomeText;
+        [SerializeField] private TextMeshProUGUI _envTempText;
+        [SerializeField] private Image _envTempIcon;
+        [SerializeField] private Image _warmthFill;
+        [SerializeField] private TextMeshProUGUI _warmthVal;
+        [SerializeField] private GameObject _hoverPillRoot;
+        [SerializeField] private Image _hoverAccent;
+        [SerializeField] private GameObject _toolModePillRoot;
+        [SerializeField] private Image _toastAccent;
+        [SerializeField] private TextMeshProUGUI _hotbarItemNameText;
+        [SerializeField] private PickupFeedRowUi[] _pickupRows;
+        private sealed class PickupFeedEntry
+        {
+            public Sprite Icon;
+            public string Text;
+            public float Remaining;
+        }
+        private readonly List<PickupFeedEntry> _feedEntries = new List<PickupFeedEntry>();
+        private ItemType _lastActiveHotbarItem = ItemType.None;
+        private float _hotbarNameTimer;
+        private DayNightAtmosphere _atmosphere;
+        public void ConfigureHudOverhaul(
+            GameObject compassRoot, RectTransform compassStrip, TextMeshProUGUI compassDeg,
+            TextMeshProUGUI envClock, TextMeshProUGUI envBiome, TextMeshProUGUI envTemp, Image envTempIcon,
+            Image warmthFill, TextMeshProUGUI warmthVal,
+            GameObject hoverPillRoot, Image hoverAccent, GameObject toolModePillRoot, Image toastAccent,
+            TextMeshProUGUI hotbarItemName, PickupFeedRowUi[] pickupRows)
+        {
+            _compassRoot = compassRoot;
+            _compassStrip = compassStrip;
+            _compassDegText = compassDeg;
+            _envClockText = envClock;
+            _envBiomeText = envBiome;
+            _envTempText = envTemp;
+            _envTempIcon = envTempIcon;
+            _warmthFill = warmthFill;
+            _warmthVal = warmthVal;
+            _hoverPillRoot = hoverPillRoot;
+            _hoverAccent = hoverAccent;
+            _toolModePillRoot = toolModePillRoot;
+            _toastAccent = toastAccent;
+            _hotbarItemNameText = hotbarItemName;
+            _pickupRows = pickupRows;
+        }
         public void ConfigureCraftCatCounts(TextMeshProUGUI[] counts)
         {
             _craftCatCountTexts = counts;
@@ -442,7 +499,11 @@ namespace IndusBuilder.UI
                 }
             }
             if (_hotbarRect != null) _hotbarRect.gameObject.SetActive(!isStart && !isDead);
-            if (_topControlsHint != null) _topControlsHint.SetActive(_showTopHints && !isStart && !isDead);
+            if (_compassRoot != null) _compassRoot.SetActive(mode == UiMenuMode.None);
+            if (_topControlsHint != null) _topControlsHint.SetActive(_showTopHints && mode == UiMenuMode.None);
+            if (_toolModePillRoot != null && mode != UiMenuMode.None) _toolModePillRoot.SetActive(false);
+            if (_hoverPillRoot != null && mode != UiMenuMode.None) _hoverPillRoot.SetActive(false);
+            if (_hotbarItemNameText != null && mode != UiMenuMode.None) _hotbarItemNameText.gameObject.SetActive(false);
             if ((isStart || isDead) && _controlsPanel != null) _controlsPanel.SetActive(false);
             if (_previewRig != null) _previewRig.SetPreviewActive(invOpen);
             if (invOpen || craftOpen) RefreshAll();
@@ -452,6 +513,28 @@ namespace IndusBuilder.UI
             _feedLines.Add(msg);
             if (_feedLines.Count > 4) _feedLines.RemoveAt(0);
             _feedTimer = 3.2f;
+            Sprite matchedIcon = ResolveFeedIcon(msg);
+            _feedEntries.Add(new PickupFeedEntry { Icon = matchedIcon, Text = msg, Remaining = 3.6f });
+            if (_feedEntries.Count > 4) _feedEntries.RemoveAt(0);
+        }
+        public void PushPickupFeedForTest(string msg)
+        {
+            PushPickupFeed(msg);
+        }
+        private static Sprite ResolveFeedIcon(string msg)
+        {
+            if (string.IsNullOrEmpty(msg)) return null;
+            foreach (ItemType t in System.Enum.GetValues(typeof(ItemType)))
+            {
+                if (t == ItemType.None) continue;
+                var def = ItemRegistry.Get(t);
+                if (def != null && !string.IsNullOrEmpty(def.DisplayName) && msg.Contains(def.DisplayName))
+                {
+                    var sp = ItemRegistry.GetIcon(t);
+                    if (sp != null) return sp;
+                }
+            }
+            return null;
         }
         private void Update()
         {
@@ -475,6 +558,9 @@ namespace IndusBuilder.UI
                 _characterPreviewImage.texture = _previewRig.PreviewTexture;
             }
             UpdateBars();
+            UpdateCompassAndEnv(anyMenu);
+            UpdatePickupFeedCards(anyMenu);
+            UpdateHotbarItemToast(anyMenu);
             UpdateCraftQueueVisuals(anyMenu);
             UpdateCrosshairAndToast(anyMenu);
             if (_basketModeText != null)
@@ -490,7 +576,9 @@ namespace IndusBuilder.UI
                 bool showPole = IndusBuilder.Building.FreeformFrameSystem.IsFramePoleItem(_player.ActiveItem);
                 bool showLeaf = _player.ActiveItem == ItemType.PalmLeaf;
                 bool toastVisible = _toastPanel != null && _toastPanel.activeSelf;
-                _basketModeText.gameObject.SetActive((showClay || showLime || showTrowel || showSpear || showTorch || showBuild || showDig || showBucket || showPole || showLeaf) && !anyMenu && !toastVisible);
+                bool showToolHint = (showClay || showLime || showTrowel || showSpear || showTorch || showBuild || showDig || showBucket || showPole || showLeaf) && !anyMenu && !toastVisible;
+                if (_toolModePillRoot != null) _toolModePillRoot.SetActive(showToolHint);
+                _basketModeText.gameObject.SetActive(showToolHint);
                 if (showTorch)
                 {
                     _basketModeText.text = "[F] Зажечь/потушить  |  [ПКМ] Воткнуть в землю  |  [ЛКМ] Обжечь";
@@ -543,29 +631,136 @@ namespace IndusBuilder.UI
             }
             if (_pickupFeedText != null)
             {
-                if (_feedTimer > 0f)
+                if (_pickupRows != null && _pickupRows.Length > 0)
                 {
-                    _feedTimer -= Time.deltaTime;
-                    if (_feedTimer <= 0f) _feedLines.Clear();
+                    _pickupFeedText.gameObject.SetActive(false);
                 }
-                _pickupFeedText.text = _feedLines.Count > 0 ? string.Join("\n", _feedLines) : string.Empty;
+                else
+                {
+                    if (_feedTimer > 0f)
+                    {
+                        _feedTimer -= Time.deltaTime;
+                        if (_feedTimer <= 0f) _feedLines.Clear();
+                    }
+                    _pickupFeedText.text = _feedLines.Count > 0 ? string.Join("\n", _feedLines) : string.Empty;
+                }
             }
             if (_biomeLabelText != null)
             {
-                _biomeLabelText.gameObject.SetActive(!anyMenu);
-                if (!anyMenu)
+                if (_compassRoot != null)
                 {
-                    _biomeUpdateTimer -= Time.deltaTime;
-                    if (_biomeUpdateTimer <= 0f)
+                    _biomeLabelText.gameObject.SetActive(false);
+                }
+                else
+                {
+                    _biomeLabelText.gameObject.SetActive(!anyMenu);
+                    if (!anyMenu)
                     {
-                        _biomeUpdateTimer = 0.35f;
-                        var cam = Camera.main;
-                        Vector3 p = cam != null ? cam.transform.position : transform.position;
-                        var b = VoxelWorldManager.GetBiomeAt(p.x, p.z);
-                        _biomeLabelText.text = VoxelWorldManager.GetBiomeLabelRu(b);
+                        _biomeUpdateTimer -= Time.deltaTime;
+                        if (_biomeUpdateTimer <= 0f)
+                        {
+                            _biomeUpdateTimer = 0.35f;
+                            var cam = Camera.main;
+                            Vector3 p = cam != null ? cam.transform.position : transform.position;
+                            var b = VoxelWorldManager.GetBiomeAt(p.x, p.z);
+                            _biomeLabelText.text = VoxelWorldManager.GetBiomeLabelRu(b);
+                        }
                     }
                 }
             }
+        }
+        private void UpdateCompassAndEnv(bool anyMenu)
+        {
+            if (_compassRoot == null) return;
+            _compassRoot.SetActive(!anyMenu);
+            if (anyMenu) return;
+            var cam = Camera.main;
+            float yaw = cam != null ? Mathf.Repeat(cam.transform.eulerAngles.y, 360f) : 0f;
+            if (_compassStrip != null)
+            {
+                _compassStrip.anchoredPosition = new Vector2(-yaw * 3.0f, 0f);
+            }
+            if (_compassDegText != null) _compassDegText.text = $"{Mathf.RoundToInt(yaw)}°";
+            _biomeUpdateTimer -= Time.deltaTime;
+            if (_biomeUpdateTimer <= 0f)
+            {
+                _biomeUpdateTimer = 0.25f;
+                if (_envBiomeText != null)
+                {
+                    Vector3 p = cam != null ? cam.transform.position : transform.position;
+                    _envBiomeText.text = VoxelWorldManager.GetBiomeLabelRu(VoxelWorldManager.GetBiomeAt(p.x, p.z));
+                }
+                if (_envClockText != null)
+                {
+                    if (_atmosphere == null) _atmosphere = Object.FindAnyObjectByType<DayNightAtmosphere>();
+                    if (_atmosphere != null)
+                    {
+                        float tod = Mathf.Repeat(_atmosphere.TimeOfDay, 24f);
+                        int hh = Mathf.FloorToInt(tod);
+                        int mm = Mathf.FloorToInt((tod - hh) * 60f);
+                        _envClockText.text = $"{hh:00}:{mm:00}";
+                    }
+                }
+                if (_envTempText != null && _inventory != null)
+                {
+                    float amb = _inventory.AmbientTemperature;
+                    bool cold = amb < 12f || _inventory.IsFreezing;
+                    bool hot = amb > 30f;
+                    Color tc = _inventory.IsFreezing ? new Color(0.45f, 0.78f, 1f, 1f) : (cold ? new Color(0.72f, 0.87f, 0.96f, 1f) : (hot ? new Color(0.95f, 0.65f, 0.36f, 1f) : new Color(0.92f, 0.90f, 0.86f, 1f)));
+                    _envTempText.text = $"{(amb >= 0f ? "+" : "")}{Mathf.RoundToInt(amb)}°C";
+                    _envTempText.color = tc;
+                    if (_envTempIcon != null) _envTempIcon.color = tc;
+                }
+            }
+        }
+        private void UpdatePickupFeedCards(bool anyMenu)
+        {
+            if (_pickupRows == null || _pickupRows.Length == 0) return;
+            for (int i = _feedEntries.Count - 1; i >= 0; i--)
+            {
+                _feedEntries[i].Remaining -= Time.deltaTime;
+                if (_feedEntries[i].Remaining <= 0f) _feedEntries.RemoveAt(i);
+            }
+            for (int i = 0; i < _pickupRows.Length; i++)
+            {
+                var row = _pickupRows[i];
+                if (row.Root == null) continue;
+                int eIdx = _feedEntries.Count - 1 - i;
+                bool show = !anyMenu && eIdx >= 0;
+                row.Root.SetActive(show);
+                if (!show) continue;
+                var e = _feedEntries[eIdx];
+                if (row.Text != null) row.Text.text = e.Text;
+                if (row.Icon != null)
+                {
+                    row.Icon.sprite = e.Icon;
+                    row.Icon.enabled = e.Icon != null;
+                }
+                if (row.Group != null)
+                {
+                    row.Group.alpha = e.Remaining < 0.65f ? Mathf.Clamp01(e.Remaining / 0.65f) : 1f;
+                }
+            }
+        }
+        private void UpdateHotbarItemToast(bool anyMenu)
+        {
+            if (_hotbarItemNameText == null || _player == null) return;
+            ItemType active = _player.ActiveItem;
+            if (active != _lastActiveHotbarItem)
+            {
+                _lastActiveHotbarItem = active;
+                _hotbarNameTimer = active != ItemType.None ? 1.9f : 0f;
+            }
+            bool show = !anyMenu && _hotbarNameTimer > 0f && active != ItemType.None;
+            _hotbarItemNameText.gameObject.SetActive(show);
+            if (!show) return;
+            _hotbarNameTimer -= Time.deltaTime;
+            var def = ItemRegistry.Get(active);
+            _hotbarItemNameText.text = def != null ? def.DisplayName : active.ToString();
+            float a = _hotbarNameTimer < 0.45f ? Mathf.Clamp01(_hotbarNameTimer / 0.45f) : 1f;
+            var c = _hotbarItemNameText.color;
+            c.a = a;
+            _hotbarItemNameText.color = c;
         }
         private void UpdateBars()
         {
@@ -576,13 +771,29 @@ namespace IndusBuilder.UI
             if (_hungerVal != null) _hungerVal.text = Mathf.RoundToInt(_inventory.Hunger).ToString();
             if (_thirstFill != null) RustSlotView.SetProgressBarFill(_thirstFill, Mathf.Clamp01(_inventory.Thirst / 100f));
             if (_thirstVal != null) _thirstVal.text = Mathf.RoundToInt(_inventory.Thirst).ToString();
+            if (_warmthFill != null)
+            {
+                float t01 = Mathf.Clamp01((_inventory.BodyTemperature - 32.0f) / 5.5f);
+                RustSlotView.SetProgressBarFill(_warmthFill, t01);
+                _warmthFill.color = _inventory.IsFreezing
+                    ? new Color(0.36f, 0.65f, 0.88f, 1f)
+                    : (_inventory.AmbientTemperature > 30f ? new Color(0.86f, 0.38f, 0.28f, 1f) : new Color(0.84f, 0.62f, 0.32f, 1f));
+            }
+            if (_warmthVal != null) _warmthVal.text = $"{_inventory.BodyTemperature:F1}°";
             if (_tempLabelText != null)
             {
-                bool hideInStart = _player != null && _player.ActiveMenu == UiMenuMode.StartMenu;
-                _tempLabelText.gameObject.SetActive(!hideInStart);
-                bool cold = _inventory.AmbientTemperature < 12f || _inventory.IsFreezing;
-                string col = _inventory.IsFreezing ? "#82CFFF" : (cold ? "#BFDFF5" : (_inventory.AmbientTemperature > 30f ? "#F0A868" : "#E8E4DA"));
-                _tempLabelText.text = $"<color={col}>{_inventory.BodyTemperature:F1}°C · {(_inventory.AmbientTemperature >= 0f ? "+" : "")}{Mathf.RoundToInt(_inventory.AmbientTemperature)}°</color>";
+                if (_compassRoot != null)
+                {
+                    _tempLabelText.gameObject.SetActive(false);
+                }
+                else
+                {
+                    bool hideInStart = _player != null && _player.ActiveMenu == UiMenuMode.StartMenu;
+                    _tempLabelText.gameObject.SetActive(!hideInStart);
+                    bool cold = _inventory.AmbientTemperature < 12f || _inventory.IsFreezing;
+                    string col = _inventory.IsFreezing ? "#82CFFF" : (cold ? "#BFDFF5" : (_inventory.AmbientTemperature > 30f ? "#F0A868" : "#E8E4DA"));
+                    _tempLabelText.text = $"<color={col}>{_inventory.BodyTemperature:F1}°C · {(_inventory.AmbientTemperature >= 0f ? "+" : "")}{Mathf.RoundToInt(_inventory.AmbientTemperature)}°</color>";
+                }
             }
             if (_frostVignetteImg != null)
             {
@@ -632,27 +843,31 @@ namespace IndusBuilder.UI
             if (_crosshairDot != null)
             {
                 _crosshairDot.gameObject.SetActive(!anyMenu && _crosshairMode != 2);
-                float sz = _crosshairMode == 1 ? 11f : 6f;
+                float sz = _crosshairMode == 1 ? 14f : 10f;
                 _crosshairDot.rectTransform.sizeDelta = new Vector2(sz, sz);
                 _crosshairDot.color = _player.HoverTone switch
                 {
-                    CrosshairTone.Allowed => new Color(0.55f, 0.85f, 0.50f, 0.95f),
-                    CrosshairTone.Blocked => new Color(0.88f, 0.35f, 0.30f, 0.95f),
-                    CrosshairTone.Interact => new Color(0.88f, 0.68f, 0.30f, 0.95f),
-                    _ => new Color(0.90f, 0.91f, 0.88f, 0.80f)
+                    CrosshairTone.Allowed => new Color(0.55f, 0.85f, 0.50f, 0.96f),
+                    CrosshairTone.Blocked => new Color(0.88f, 0.35f, 0.30f, 0.96f),
+                    CrosshairTone.Interact => new Color(0.92f, 0.72f, 0.32f, 0.96f),
+                    _ => new Color(0.94f, 0.93f, 0.90f, 0.88f)
                 };
             }
             if (_hoverLabelText != null)
             {
-                _hoverLabelText.gameObject.SetActive(!anyMenu && !string.IsNullOrEmpty(_player.HoverLabel));
+                bool showHover = !anyMenu && !string.IsNullOrEmpty(_player.HoverLabel);
+                if (_hoverPillRoot != null) _hoverPillRoot.SetActive(showHover);
+                _hoverLabelText.gameObject.SetActive(showHover);
                 _hoverLabelText.text = _player.HoverLabel;
-                _hoverLabelText.color = _player.HoverTone switch
+                Color toneCol = _player.HoverTone switch
                 {
-                    CrosshairTone.Allowed => new Color(0.76f, 0.90f, 0.72f, 1f),
-                    CrosshairTone.Blocked => new Color(0.94f, 0.48f, 0.42f, 1f),
-                    CrosshairTone.Interact => new Color(0.94f, 0.78f, 0.42f, 1f),
-                    _ => new Color(0.86f, 0.88f, 0.85f, 1f)
+                    CrosshairTone.Allowed => new Color(0.49f, 0.80f, 0.45f, 1f),
+                    CrosshairTone.Blocked => new Color(0.88f, 0.38f, 0.34f, 1f),
+                    CrosshairTone.Interact => new Color(0.92f, 0.74f, 0.36f, 1f),
+                    _ => new Color(0.88f, 0.86f, 0.82f, 1f)
                 };
+                if (_hoverAccent != null) _hoverAccent.color = toneCol;
+                _hoverLabelText.color = _hoverPillRoot != null ? new Color(0.94f, 0.93f, 0.89f, 1f) : toneCol;
             }
             if (_toastPanel != null && _tutorial != null)
             {
@@ -662,7 +877,8 @@ namespace IndusBuilder.UI
                 if (show)
                 {
                     if (_toastText != null) _toastText.text = toast;
-                    if (_toastBg != null) _toastBg.color = _tutorial.IsToastWarning ? new Color(0.36f, 0.14f, 0.12f, 0.88f) : new Color(0.11f, 0.13f, 0.14f, 0.82f);
+                    if (_toastBg != null) _toastBg.color = _tutorial.IsToastWarning ? new Color(0.18f, 0.08f, 0.08f, 0.90f) : new Color(0.08f, 0.09f, 0.10f, 0.88f);
+                    if (_toastAccent != null) _toastAccent.color = _tutorial.IsToastWarning ? new Color(0.88f, 0.36f, 0.30f, 1f) : new Color(0.89f, 0.86f, 0.80f, 1f);
                 }
             }
         }
