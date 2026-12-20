@@ -112,6 +112,30 @@ namespace IndusBuilder.UI
         [SerializeField] private TextMeshProUGUI _biomeLabelText;
         [SerializeField] private TextMeshProUGUI _tempLabelText;
         [SerializeField] private Image _frostVignetteImg;
+        [SerializeField] private TextMeshProUGUI[] _craftCatCountTexts;
+        [SerializeField] private GameObject _deathOverlay;
+        [SerializeField] private CanvasGroup _deathCanvasGroup;
+        [SerializeField] private TextMeshProUGUI _deathCauseText;
+        [SerializeField] private TextMeshProUGUI _deathStatsText;
+        [SerializeField] private Button _deathRespawnBedBtn;
+        [SerializeField] private TextMeshProUGUI _deathRespawnBedLabel;
+        [SerializeField] private Button _deathRespawnCampBtn;
+        [SerializeField] private Button _deathMainMenuBtn;
+        public void ConfigureCraftCatCounts(TextMeshProUGUI[] counts)
+        {
+            _craftCatCountTexts = counts;
+        }
+        public void ConfigureDeathScreen(GameObject overlay, CanvasGroup cg, TextMeshProUGUI causeTxt, TextMeshProUGUI statsTxt, Button bedBtn, TextMeshProUGUI bedLbl, Button campBtn, Button menuBtn)
+        {
+            _deathOverlay = overlay;
+            _deathCanvasGroup = cg;
+            _deathCauseText = causeTxt;
+            _deathStatsText = statsTxt;
+            _deathRespawnBedBtn = bedBtn;
+            _deathRespawnBedLabel = bedLbl;
+            _deathRespawnCampBtn = campBtn;
+            _deathMainMenuBtn = menuBtn;
+        }
         private readonly List<string> _feedLines = new List<string>();
         private float _biomeUpdateTimer;
         private static readonly string[] CategoryFilter = { "", "Инструменты", "Стройка", "Одежда" };
@@ -314,6 +338,13 @@ namespace IndusBuilder.UI
             Rebind(_craftCancelBtn, OnCraftCancelClicked);
             Rebind(_craftCloseBtn, OnResumeClicked);
             Rebind(_invCloseBtn, OnResumeClicked);
+            Rebind(_deathRespawnBedBtn, () => { if (_inventory != null) _inventory.RespawnPlayer(true); });
+            Rebind(_deathRespawnCampBtn, () => { if (_inventory != null) _inventory.RespawnPlayer(false); });
+            Rebind(_deathMainMenuBtn, () =>
+            {
+                if (_inventory != null) _inventory.RespawnPlayer(false);
+                if (_player != null) _player.SetMenuMode(UiMenuMode.StartMenu);
+            });
             if (_craftCatButtons != null)
             {
                 for (int i = 0; i < _craftCatButtons.Length; i++)
@@ -382,11 +413,37 @@ namespace IndusBuilder.UI
             bool invOpen = mode == UiMenuMode.Inventory;
             bool craftOpen = mode == UiMenuMode.Crafting;
             bool isStart = mode == UiMenuMode.StartMenu;
+            bool isDead = mode == UiMenuMode.Dead;
             if (_inventoryOverlay != null) _inventoryOverlay.SetActive(invOpen);
             if (_craftingOverlay != null) _craftingOverlay.SetActive(craftOpen);
-            if (_hotbarRect != null) _hotbarRect.gameObject.SetActive(!isStart);
-            if (_topControlsHint != null) _topControlsHint.SetActive(_showTopHints && !isStart);
-            if (isStart && _controlsPanel != null) _controlsPanel.SetActive(false);
+            if (_deathOverlay != null) _deathOverlay.SetActive(isDead);
+            if (isDead)
+            {
+                if (_deathCanvasGroup != null) _deathCanvasGroup.alpha = 0f;
+                if (_inventory != null)
+                {
+                    if (_deathCauseText != null) _deathCauseText.text = string.IsNullOrEmpty(_inventory.LastDeathCause) ? "Потеря здоровья" : _inventory.LastDeathCause;
+                    int secs = Mathf.Max(0, Mathf.FloorToInt(_inventory.SurvivalSeconds));
+                    int mins = secs / 60;
+                    int remS = secs % 60;
+                    if (_deathStatsText != null) _deathStatsText.text = $"Прожито: {mins} мин {remS} сек  ·  Смертей: {_inventory.DeathCount}";
+                    bool hasBed = _inventory.HasRespawnPoint;
+                    if (_deathRespawnBedBtn != null)
+                    {
+                        _deathRespawnBedBtn.interactable = hasBed;
+                        var bedImg = _deathRespawnBedBtn.GetComponent<Image>();
+                        if (bedImg != null) bedImg.color = hasBed ? new Color(0.89f, 0.86f, 0.80f, 1f) : new Color(0.18f, 0.16f, 0.17f, 0.85f);
+                    }
+                    if (_deathRespawnBedLabel != null)
+                    {
+                        _deathRespawnBedLabel.text = hasBed ? "Возродиться у лежанки" : "Лежанка не установлена";
+                        _deathRespawnBedLabel.color = hasBed ? new Color(0.08f, 0.09f, 0.10f, 1f) : new Color(0.62f, 0.58f, 0.56f, 0.9f);
+                    }
+                }
+            }
+            if (_hotbarRect != null) _hotbarRect.gameObject.SetActive(!isStart && !isDead);
+            if (_topControlsHint != null) _topControlsHint.SetActive(_showTopHints && !isStart && !isDead);
+            if ((isStart || isDead) && _controlsPanel != null) _controlsPanel.SetActive(false);
             if (_previewRig != null) _previewRig.SetPreviewActive(invOpen);
             if (invOpen || craftOpen) RefreshAll();
         }
@@ -407,6 +464,10 @@ namespace IndusBuilder.UI
             if (mode != _lastMenuMode)
             {
                 ApplyMenuModeVisuals(mode);
+            }
+            if (mode == UiMenuMode.Dead && _deathCanvasGroup != null && _deathCanvasGroup.alpha < 1f)
+            {
+                _deathCanvasGroup.alpha = Mathf.MoveTowards(_deathCanvasGroup.alpha, 1f, Time.unscaledDeltaTime * 2.8f);
             }
             bool anyMenu = mode != UiMenuMode.None;
             if (_characterPreviewImage != null && _previewRig != null && _characterPreviewImage.texture != _previewRig.PreviewTexture)
@@ -746,6 +807,24 @@ namespace IndusBuilder.UI
                             : new Color(0.61f, 0.59f, 0.56f, 1f);
                     }
                 }
+            }
+            if (_craftCatCountTexts != null && _craftCatCountTexts.Length >= 4)
+            {
+                int cAll = ItemRegistry.Recipes.Length;
+                int cTool = 0;
+                int cBuild = 0;
+                int cCloth = 0;
+                for (int i = 0; i < ItemRegistry.Recipes.Length; i++)
+                {
+                    string cat = ItemRegistry.Recipes[i].Category;
+                    if (cat == "Инструменты") cTool++;
+                    else if (cat == "Стройка") cBuild++;
+                    else if (cat == "Одежда") cCloth++;
+                }
+                if (_craftCatCountTexts[0] != null) _craftCatCountTexts[0].text = cAll.ToString();
+                if (_craftCatCountTexts[1] != null) _craftCatCountTexts[1].text = cTool.ToString();
+                if (_craftCatCountTexts[2] != null) _craftCatCountTexts[2].text = cBuild.ToString();
+                if (_craftCatCountTexts[3] != null) _craftCatCountTexts[3].text = cCloth.ToString();
             }
             string filter = CategoryFilter[Mathf.Clamp(_selectedCategory, 0, CategoryFilter.Length - 1)];
             int visibleCount = 0;

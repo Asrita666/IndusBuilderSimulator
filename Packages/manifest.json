@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "com.rlabrecque.steamworks.net": "https://github.com/rlabrecque/Steamworks.NET.git?path=/com.rlabrecque.steamworks.net#2025.165.0",
     "com.unity.burst": "2.0.0",
     "com.unity.cinemachine": "3.1.8",
     "com.unity.cloud.gltfast": "6.22.0",

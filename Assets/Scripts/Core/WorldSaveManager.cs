@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -7,6 +8,7 @@ using IndusBuilder.Building;
 using IndusBuilder.Core;
 using IndusBuilder.Inventory;
 using IndusBuilder.Player;
+using IndusBuilder.UI;
 using IndusBuilder.VoxelWorld;
 using IndusBuilder.World;
 
@@ -52,7 +54,10 @@ namespace IndusBuilder.Core
     [Serializable]
     public class SavedWorldData
     {
-        public int Version = 1;
+        public int Version = 2;
+        public string SaveName;
+        public string SavedAtIso;
+        public float SurvivalSeconds;
         public int Seed;
         public int IslandSize;
         public float TimeOfDay;
@@ -73,11 +78,43 @@ namespace IndusBuilder.Core
         public List<SavedSlotEntry> Slots = new List<SavedSlotEntry>();
         public List<SavedPieceEntry> Pieces = new List<SavedPieceEntry>();
     }
+    public struct SaveSlotSummary
+    {
+        public string SlotId;
+        public string Title;
+        public int Seed;
+        public int IslandSize;
+        public string SavedAtIso;
+        public float TimeOfDay;
+        public int PiecesCount;
+        public bool Exists;
+        public string FilePath;
+    }
     public class WorldSaveManager : MonoBehaviour
     {
         public static WorldSaveManager Instance { get; private set; }
+        public static readonly string[] SlotIds = { "quicksave", "slot_1", "slot_2", "slot_3" };
+        public static string SavesDirectory => Path.Combine(Application.persistentDataPath, "Saves");
         public static string SavePath => Path.Combine(Application.persistentDataPath, "world_save_v1.json");
-        public bool HasSaveFile => File.Exists(SavePath);
+        public bool HasSaveFile => HasAnySave();
+        public static string GetSlotPath(string slotId)
+        {
+            if (string.IsNullOrEmpty(slotId)) slotId = "quicksave";
+            string p = Path.Combine(SavesDirectory, slotId + ".json");
+            if (slotId == "quicksave" && !File.Exists(p) && File.Exists(SavePath)) return SavePath;
+            return p;
+        }
+        public static string GetSlotDisplayTitle(string slotId)
+        {
+            return slotId switch
+            {
+                "quicksave" => "Быстрое сохранение",
+                "slot_1" => "Слот 1",
+                "slot_2" => "Слот 2",
+                "slot_3" => "Слот 3",
+                _ => slotId
+            };
+        }
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -91,13 +128,108 @@ namespace IndusBuilder.Core
         {
             if (!Application.isPlaying || Keyboard.current == null) return;
             var rig = FindAnyObjectByType<PlayerRigSwitcher>();
-            if (rig != null && rig.ActiveMenu == UiMenuMode.StartMenu) return;
-            if (Keyboard.current.f5Key.wasPressedThisFrame) SaveWorld();
-            if (Keyboard.current.f9Key.wasPressedThisFrame) LoadWorld();
+            if (rig != null && (rig.ActiveMenu == UiMenuMode.StartMenu || rig.ActiveMenu == UiMenuMode.Dead)) return;
+            if (Keyboard.current.f5Key.wasPressedThisFrame) SaveToSlot("quicksave", "Быстрое сохранение");
+            if (Keyboard.current.f9Key.wasPressedThisFrame)
+            {
+                StartCoroutine(LoadSlotAsync("quicksave", null, ok =>
+                {
+                    if (ok && rig != null) rig.SetMenuMode(UiMenuMode.None);
+                }));
+            }
+        }
+        public bool HasAnySave()
+        {
+            for (int i = 0; i < SlotIds.Length; i++)
+            {
+                if (File.Exists(GetSlotPath(SlotIds[i]))) return true;
+            }
+            return File.Exists(SavePath);
+        }
+        public string GetMostRecentSlotId()
+        {
+            string bestId = null;
+            DateTime bestTime = DateTime.MinValue;
+            for (int i = 0; i < SlotIds.Length; i++)
+            {
+                string path = GetSlotPath(SlotIds[i]);
+                if (!File.Exists(path)) continue;
+                DateTime dt = File.GetLastWriteTimeUtc(path);
+                if (dt > bestTime)
+                {
+                    bestTime = dt;
+                    bestId = SlotIds[i];
+                }
+            }
+            return bestId;
+        }
+        public List<SaveSlotSummary> GetSlotSummaries()
+        {
+            var list = new List<SaveSlotSummary>();
+            for (int i = 0; i < SlotIds.Length; i++)
+            {
+                string sid = SlotIds[i];
+                string path = GetSlotPath(sid);
+                var sum = new SaveSlotSummary
+                {
+                    SlotId = sid,
+                    Title = GetSlotDisplayTitle(sid),
+                    Exists = File.Exists(path),
+                    FilePath = path
+                };
+                if (sum.Exists)
+                {
+                    try
+                    {
+                        var data = JsonUtility.FromJson<SavedWorldData>(File.ReadAllText(path));
+                        if (data != null)
+                        {
+                            if (!string.IsNullOrEmpty(data.SaveName)) sum.Title = data.SaveName;
+                            sum.Seed = data.Seed;
+                            sum.IslandSize = data.IslandSize;
+                            sum.SavedAtIso = !string.IsNullOrEmpty(data.SavedAtIso)
+                                ? data.SavedAtIso
+                                : File.GetLastWriteTime(path).ToString("dd.MM.yyyy HH:mm");
+                            sum.TimeOfDay = data.TimeOfDay;
+                            sum.PiecesCount = data.Pieces != null ? data.Pieces.Count : 0;
+                        }
+                    }
+                    catch
+                    {
+                        sum.SavedAtIso = File.GetLastWriteTime(path).ToString("dd.MM.yyyy HH:mm");
+                    }
+                }
+                list.Add(sum);
+            }
+            return list;
+        }
+        public bool DeleteSlot(string slotId)
+        {
+            string path = GetSlotPath(slotId);
+            if (!File.Exists(path)) return false;
+            try
+            {
+                File.Delete(path);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
         public bool SaveWorld(string customPath = null)
         {
-            string path = string.IsNullOrEmpty(customPath) ? SavePath : customPath;
+            if (!string.IsNullOrEmpty(customPath)) return SaveInternal(customPath, GetSlotDisplayTitle("quicksave"));
+            return SaveToSlot("quicksave", GetSlotDisplayTitle("quicksave"));
+        }
+        public bool SaveToSlot(string slotId, string displayName = null)
+        {
+            Directory.CreateDirectory(SavesDirectory);
+            string path = Path.Combine(SavesDirectory, (string.IsNullOrEmpty(slotId) ? "quicksave" : slotId) + ".json");
+            return SaveInternal(path, string.IsNullOrEmpty(displayName) ? GetSlotDisplayTitle(slotId) : displayName);
+        }
+        private bool SaveInternal(string path, string displayName)
+        {
             try
             {
                 var world = FindAnyObjectByType<VoxelWorldManager>();
@@ -107,6 +239,10 @@ namespace IndusBuilder.Core
                 var atm = FindAnyObjectByType<DayNightAtmosphere>();
                 var data = new SavedWorldData
                 {
+                    Version = 2,
+                    SaveName = displayName,
+                    SavedAtIso = DateTime.Now.ToString("dd.MM.yyyy HH:mm"),
+                    SurvivalSeconds = inv != null ? inv.SurvivalSeconds : 0f,
                     Seed = world != null ? world.WorldSeed : VoxelWorldManager.ActiveWorldSeed,
                     IslandSize = world != null ? world.IslandSize : VoxelWorldManager.ActiveIslandSize,
                     TimeOfDay = atm != null ? atm.TimeOfDay : 10.5f
@@ -121,7 +257,7 @@ namespace IndusBuilder.Core
                 }
                 if (inv != null)
                 {
-                    data.Health = inv.Health;
+                    data.Health = Mathf.Max(1f, inv.Health);
                     data.Hunger = inv.Hunger;
                     data.Thirst = inv.Thirst;
                     data.BodyTemp = inv.BodyTemperature;
@@ -188,7 +324,7 @@ namespace IndusBuilder.Core
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllText(path, json);
                 var tut = FindAnyObjectByType<TutorialManager>();
-                if (tut != null) tut.ShowToast("Мир сохранён", false);
+                if (tut != null) tut.ShowToast($"Сохранено: {displayName}", false);
                 return true;
             }
             catch (Exception ex)
@@ -199,7 +335,116 @@ namespace IndusBuilder.Core
         }
         public bool LoadWorld(string customPath = null)
         {
-            string path = string.IsNullOrEmpty(customPath) ? SavePath : customPath;
+            string path = string.IsNullOrEmpty(customPath) ? GetSlotPath("quicksave") : customPath;
+            return LoadInternal(path);
+        }
+        public bool LoadFromSlot(string slotId)
+        {
+            return LoadInternal(GetSlotPath(slotId));
+        }
+        public IEnumerator LoadSlotAsync(string slotId, Action<float, string> onProgress, Action<bool> onDone)
+        {
+            string path = GetSlotPath(slotId);
+            if (!File.Exists(path))
+            {
+                onDone?.Invoke(false);
+                yield break;
+            }
+            var loader = LoadingScreenController.Instance;
+            if (loader != null) loader.Show("Загрузка мира", GetSlotDisplayTitle(slotId));
+            ReportProgress(loader, onProgress, 0.12f, "Чтение файла сохранения...");
+            yield return null;
+            SavedWorldData data = null;
+            try
+            {
+                data = JsonUtility.FromJson<SavedWorldData>(File.ReadAllText(path));
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("LOAD_ERR: " + ex.Message);
+            }
+            if (data == null)
+            {
+                if (loader != null) loader.Hide();
+                onDone?.Invoke(false);
+                yield break;
+            }
+            ClearPlacedObjects();
+            var world = FindAnyObjectByType<VoxelWorldManager>();
+            var inv = FindAnyObjectByType<PlayerInventory>();
+            var dpc = FindAnyObjectByType<DesktopPlayerController>();
+            var veg = FindAnyObjectByType<ProceduralVegetationSpawner>();
+            var atm = FindAnyObjectByType<DayNightAtmosphere>();
+            var bs = FindAnyObjectByType<BuildingPlacementSystem>();
+            var rig = FindAnyObjectByType<PlayerRigSwitcher>();
+            ReportProgress(loader, onProgress, 0.30f, $"Генерация острова ({data.Seed})...");
+            yield return null;
+            if (world != null) world.RegenerateWorld(data.Seed, data.IslandSize);
+            ReportProgress(loader, onProgress, 0.56f, "Восстановление рельефа и ям...");
+            yield return null;
+            if (world != null)
+            {
+                var coords = new List<Vector3Int>();
+                var dens = new List<float[]>();
+                var mats = new List<byte[]>();
+                for (int i = 0; i < data.Chunks.Count; i++)
+                {
+                    var c = data.Chunks[i];
+                    coords.Add(new Vector3Int(c.Cx, c.Cy, c.Cz));
+                    dens.Add(c.Densities);
+                    mats.Add(c.Materials);
+                }
+                world.ImportModifiedChunks(coords, dens, mats);
+            }
+            if (atm != null) atm.SetTimeConfig(data.TimeOfDay, true);
+            ReportProgress(loader, onProgress, 0.72f, "Заселение биомов и ресурсов...");
+            yield return null;
+            if (veg != null)
+            {
+                var ids = new List<ulong>();
+                for (int i = 0; i < data.ConsumedNodes.Count; i++)
+                {
+                    if (ulong.TryParse(data.ConsumedNodes[i], out ulong id)) ids.Add(id);
+                }
+                veg.ImportConsumedNodes(ids);
+            }
+            if (dpc != null)
+            {
+                var cc = dpc.GetComponent<CharacterController>();
+                if (cc != null) cc.enabled = false;
+                dpc.transform.position = new Vector3(data.PlayerX, data.PlayerY, data.PlayerZ);
+                dpc.transform.rotation = Quaternion.Euler(0f, data.PlayerYaw, 0f);
+                if (cc != null) cc.enabled = true;
+                dpc.ResetMotion();
+            }
+            ReportProgress(loader, onProgress, 0.86f, "Восстановление построек...");
+            yield return null;
+            RestorePieces(bs, data);
+            if (inv != null)
+            {
+                inv.ResetForNewGame();
+                for (int i = 0; i < data.Slots.Count; i++)
+                {
+                    var sl = data.Slots[i];
+                    inv.SetSlotDirect(sl.Container, sl.Index, new ItemSlotData { Item = (ItemType)sl.Item, Count = sl.Count, Fill01 = sl.Fill01, Durability = sl.Durability });
+                }
+                inv.RestoreVitals(data.Health, data.Hunger, data.Thirst, data.BodyTemp, data.HasRespawn, new Vector3(data.RespawnX, data.RespawnY, data.RespawnZ));
+            }
+            if (rig != null) rig.MarkSessionStarted();
+            ReportProgress(loader, onProgress, 1.0f, "Готово!");
+            yield return new WaitForSecondsRealtime(0.18f);
+            if (loader != null) loader.Hide();
+            var tut = FindAnyObjectByType<TutorialManager>();
+            if (tut != null) tut.ShowToast("Мир загружен", false);
+            onDone?.Invoke(true);
+        }
+        private static void ReportProgress(LoadingScreenController loader, Action<float, string> cb, float p, string stage)
+        {
+            if (loader != null) loader.SetProgress(p, stage);
+            cb?.Invoke(p, stage);
+        }
+        private bool LoadInternal(string path)
+        {
             if (!File.Exists(path)) return false;
             try
             {
@@ -213,6 +458,7 @@ namespace IndusBuilder.Core
                 var veg = FindAnyObjectByType<ProceduralVegetationSpawner>();
                 var atm = FindAnyObjectByType<DayNightAtmosphere>();
                 var bs = FindAnyObjectByType<BuildingPlacementSystem>();
+                var rig = FindAnyObjectByType<PlayerRigSwitcher>();
                 if (world != null)
                 {
                     world.RegenerateWorld(data.Seed, data.IslandSize);
@@ -247,59 +493,10 @@ namespace IndusBuilder.Core
                     if (cc != null) cc.enabled = true;
                     dpc.ResetMotion();
                 }
-                if (bs != null)
-                {
-                    for (int i = 0; i < data.Pieces.Count; i++)
-                    {
-                        var pe = data.Pieces[i];
-                        Vector3 pos = new Vector3(pe.Px, pe.Py, pe.Pz);
-                        Quaternion rot = new Quaternion(pe.Rx, pe.Ry, pe.Rz, pe.Rw);
-                        ItemType it = (ItemType)pe.ItemType;
-                        GameObject go = (pe.Category == 3 && (CampStationKind)pe.CureState == CampStationKind.StandingTorch)
-                            ? bs.SpawnStandingTorch(pos, rot)
-                            : bs.SpawnPlacedObject(it, pos, rot);
-                        if (go == null) continue;
-                        if (pe.Category == 0)
-                        {
-                            var bp = go.GetComponent<ClayBuildPiece>();
-                            var cs = (ClayCureState)pe.CureState;
-                            if (bp != null) bp.RestoreCureState(cs, ResolveCureMat(bs, cs, it));
-                        }
-                        else if (pe.Category == 1)
-                        {
-                            var sf = go.GetComponent<StickFramePiece>();
-                            var cs = (ClayCureState)pe.CureState;
-                            if (sf != null) sf.RestoreState(pe.FillSteps, cs, ResolveCureMat(bs, cs, it));
-                        }
-                        else if (pe.Category == 2)
-                        {
-                            var ml = go.GetComponent<ClayMoldStation>();
-                            if (ml != null) ml.RestoreState((MoldState)pe.CureState, pe.FillSteps, pe.Timer);
-                        }
-                        else if (pe.Category == 3)
-                        {
-                            var st = go.GetComponent<CampStationPiece>();
-                            if (st != null)
-                            {
-                                var list = new List<ItemSlotData>();
-                                for (int k = 0; k < pe.ChestItems.Count; k++)
-                                {
-                                    var ci = pe.ChestItems[k];
-                                    list.Add(new ItemSlotData { Item = (ItemType)ci.Item, Count = ci.Count, Fill01 = ci.Fill01, Durability = ci.Durability });
-                                }
-                                st.RestoreStationState(pe.BoolFlag, pe.Timer, list);
-                            }
-                        }
-                        else if (pe.Category == 4)
-                        {
-                            var dr = go.GetComponent<InteractiveDoorPiece>();
-                            if (dr != null) dr.SetOpenImmediate(pe.BoolFlag);
-                        }
-                    }
-                }
+                RestorePieces(bs, data);
                 if (inv != null)
                 {
-                    inv.SeedStarterLoadout();
+                    inv.ResetForNewGame();
                     for (int i = 0; i < data.Slots.Count; i++)
                     {
                         var sl = data.Slots[i];
@@ -307,6 +504,7 @@ namespace IndusBuilder.Core
                     }
                     inv.RestoreVitals(data.Health, data.Hunger, data.Thirst, data.BodyTemp, data.HasRespawn, new Vector3(data.RespawnX, data.RespawnY, data.RespawnZ));
                 }
+                if (rig != null) rig.MarkSessionStarted();
                 var tut = FindAnyObjectByType<TutorialManager>();
                 if (tut != null) tut.ShowToast("Мир загружен", false);
                 return true;
@@ -315,6 +513,57 @@ namespace IndusBuilder.Core
             {
                 Debug.LogError("LOAD_ERR: " + ex.Message);
                 return false;
+            }
+        }
+        private static void RestorePieces(BuildingPlacementSystem bs, SavedWorldData data)
+        {
+            if (bs == null || data == null || data.Pieces == null) return;
+            for (int i = 0; i < data.Pieces.Count; i++)
+            {
+                var pe = data.Pieces[i];
+                Vector3 pos = new Vector3(pe.Px, pe.Py, pe.Pz);
+                Quaternion rot = new Quaternion(pe.Rx, pe.Ry, pe.Rz, pe.Rw);
+                ItemType it = (ItemType)pe.ItemType;
+                GameObject go = (pe.Category == 3 && (CampStationKind)pe.CureState == CampStationKind.StandingTorch)
+                    ? bs.SpawnStandingTorch(pos, rot)
+                    : bs.SpawnPlacedObject(it, pos, rot);
+                if (go == null) continue;
+                if (pe.Category == 0)
+                {
+                    var bp = go.GetComponent<ClayBuildPiece>();
+                    var cs = (ClayCureState)pe.CureState;
+                    if (bp != null) bp.RestoreCureState(cs, ResolveCureMat(bs, cs, it));
+                }
+                else if (pe.Category == 1)
+                {
+                    var sf = go.GetComponent<StickFramePiece>();
+                    var cs = (ClayCureState)pe.CureState;
+                    if (sf != null) sf.RestoreState(pe.FillSteps, cs, ResolveCureMat(bs, cs, it));
+                }
+                else if (pe.Category == 2)
+                {
+                    var ml = go.GetComponent<ClayMoldStation>();
+                    if (ml != null) ml.RestoreState((MoldState)pe.CureState, pe.FillSteps, pe.Timer);
+                }
+                else if (pe.Category == 3)
+                {
+                    var st = go.GetComponent<CampStationPiece>();
+                    if (st != null)
+                    {
+                        var list = new List<ItemSlotData>();
+                        for (int k = 0; k < pe.ChestItems.Count; k++)
+                        {
+                            var ci = pe.ChestItems[k];
+                            list.Add(new ItemSlotData { Item = (ItemType)ci.Item, Count = ci.Count, Fill01 = ci.Fill01, Durability = ci.Durability });
+                        }
+                        st.RestoreStationState(pe.BoolFlag, pe.Timer, list);
+                    }
+                }
+                else if (pe.Category == 4)
+                {
+                    var dr = go.GetComponent<InteractiveDoorPiece>();
+                    if (dr != null) dr.SetOpenImmediate(pe.BoolFlag);
+                }
             }
         }
         public static void ClearPlacedObjects()

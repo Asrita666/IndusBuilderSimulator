@@ -1,8 +1,10 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using IndusBuilder.Core;
+using IndusBuilder.Networking;
 using IndusBuilder.Player;
 using IndusBuilder.VoxelWorld;
 
@@ -12,8 +14,37 @@ namespace IndusBuilder.UI
     {
         None = 0,
         NewGame = 1,
-        Settings = 2,
-        Controls = 3
+        LoadSave = 2,
+        Online = 3,
+        Settings = 4,
+        Controls = 5
+    }
+    [System.Serializable]
+    public struct SaveSlotRowUi
+    {
+        public string SlotId;
+        public TextMeshProUGUI TitleText;
+        public TextMeshProUGUI MetaText;
+        public Button SaveBtn;
+        public Button LoadBtn;
+        public Button DeleteBtn;
+    }
+    [System.Serializable]
+    public struct LobbyListRowUi
+    {
+        public GameObject Root;
+        public TextMeshProUGUI TitleText;
+        public TextMeshProUGUI MetaText;
+        public Button JoinBtn;
+    }
+    [System.Serializable]
+    public struct LobbyMemberRowUi
+    {
+        public GameObject Root;
+        public Image ReadyDot;
+        public TextMeshProUGUI NameText;
+        public TextMeshProUGUI RoleText;
+        public TextMeshProUGUI ReadyText;
     }
     public enum SettingsTab
     {
@@ -45,6 +76,7 @@ namespace IndusBuilder.UI
         private static readonly float[] TimeHours = { 8.0f, 11.0f, 17.0f };
         private static readonly string[] IslandSizeLabels = { "Малый (512м)", "Средний (1024м)", "Большой (1536м)", "Огромный (2048м)" };
         private static readonly int[] IslandSizes = { 512, 1024, 1536, 2048 };
+        private static readonly string[] PrivacyLabels = { "Друзья", "Открытое", "По коду" };
         [SerializeField] private PlayerRigSwitcher _player;
         [SerializeField] private VoxelWorldManager _voxelWorld;
         [SerializeField] private GameObject _menuRoot;
@@ -53,6 +85,8 @@ namespace IndusBuilder.UI
         [SerializeField] private Button _continueBtn;
         [SerializeField] private TextMeshProUGUI _continueBtnText;
         [SerializeField] private Button _openNewGameBtn;
+        [SerializeField] private Button _openLoadSaveBtn;
+        [SerializeField] private Button _openOnlineBtn;
         [SerializeField] private Button _openSettingsBtn;
         [SerializeField] private Button _openControlsBtn;
         [SerializeField] private Button _returnCampBtn;
@@ -61,6 +95,8 @@ namespace IndusBuilder.UI
         [SerializeField] private GameObject[] _navAccents;
         [SerializeField] private GameObject _rightPanel;
         [SerializeField] private GameObject _newGamePanel;
+        [SerializeField] private GameObject _loadSavePanel;
+        [SerializeField] private GameObject _onlinePanel;
         [SerializeField] private GameObject _settingsPanel;
         [SerializeField] private GameObject _controlsPanel;
         [SerializeField] private TMP_InputField _seedInput;
@@ -161,6 +197,98 @@ namespace IndusBuilder.UI
         [SerializeField] private Button _coopDisconnectBtn;
         [SerializeField] private TMP_InputField _coopIpInput;
         [SerializeField] private TextMeshProUGUI _coopStatusText;
+        [SerializeField] private Button _quickSaveBtn;
+        [SerializeField] private SaveSlotRowUi[] _saveSlotRows;
+        [SerializeField] private TextMeshProUGUI _loadSaveEmptyHint;
+        [SerializeField] private TextMeshProUGUI _steamStatusText;
+        [SerializeField] private Image _steamStatusDot;
+        [SerializeField] private Button _steamReconnectBtn;
+        [SerializeField] private GameObject _onlineBrowserView;
+        [SerializeField] private TMP_InputField _lobbyNameInput;
+        [SerializeField] private Button _lobbyPrivacyPrevBtn;
+        [SerializeField] private Button _lobbyPrivacyNextBtn;
+        [SerializeField] private TextMeshProUGUI _lobbyPrivacyVal;
+        [SerializeField] private Button _lobbyMaxPrevBtn;
+        [SerializeField] private Button _lobbyMaxNextBtn;
+        [SerializeField] private TextMeshProUGUI _lobbyMaxVal;
+        [SerializeField] private Button _createLobbyBtn;
+        [SerializeField] private Button _refreshLobbiesBtn;
+        [SerializeField] private LobbyListRowUi[] _lobbyListRows;
+        [SerializeField] private TextMeshProUGUI _lobbyListEmptyText;
+        [SerializeField] private TMP_InputField _joinCodeInput;
+        [SerializeField] private Button _joinByCodeBtn;
+        [SerializeField] private GameObject _onlineRoomView;
+        [SerializeField] private TextMeshProUGUI _roomTitleText;
+        [SerializeField] private TextMeshProUGUI _roomCodeText;
+        [SerializeField] private Button _copyCodeBtn;
+        [SerializeField] private Button _inviteFriendsBtn;
+        [SerializeField] private TextMeshProUGUI _roomWorldMetaText;
+        [SerializeField] private LobbyMemberRowUi[] _roomMemberRows;
+        [SerializeField] private TextMeshProUGUI _roomChatLogText;
+        [SerializeField] private TMP_InputField _roomChatInput;
+        [SerializeField] private Button _roomChatSendBtn;
+        [SerializeField] private Button _roomReadyBtn;
+        [SerializeField] private TextMeshProUGUI _roomReadyBtnText;
+        [SerializeField] private Button _roomStartGameBtn;
+        [SerializeField] private Button _roomLeaveBtn;
+        private int _draftLobbyPrivacy;
+        private int _draftLobbyMaxPlayers = 4;
+        private readonly List<LobbyListingInfo> _cachedListings = new List<LobbyListingInfo>();
+        public void ConfigureLoadSaveTab(Button navBtn, GameObject panel, Button quickSaveBtn, SaveSlotRowUi[] rows, TextMeshProUGUI emptyHint)
+        {
+            _openLoadSaveBtn = navBtn;
+            _loadSavePanel = panel;
+            _quickSaveBtn = quickSaveBtn;
+            _saveSlotRows = rows;
+            _loadSaveEmptyHint = emptyHint;
+        }
+        public void ConfigureOnlineHeader(Button navBtn, GameObject panel, TextMeshProUGUI steamTxt, Image steamDot, Button reconnectBtn)
+        {
+            _openOnlineBtn = navBtn;
+            _onlinePanel = panel;
+            _steamStatusText = steamTxt;
+            _steamStatusDot = steamDot;
+            _steamReconnectBtn = reconnectBtn;
+        }
+        public void ConfigureOnlineBrowser(GameObject view, TMP_InputField nameInput, Button privPrev, Button privNext, TextMeshProUGUI privVal, Button maxPrev, Button maxNext, TextMeshProUGUI maxVal, Button createBtn, Button refreshBtn, LobbyListRowUi[] rows, TextMeshProUGUI emptyText, TMP_InputField joinInput, Button joinBtn)
+        {
+            _onlineBrowserView = view;
+            _lobbyNameInput = nameInput;
+            _lobbyPrivacyPrevBtn = privPrev;
+            _lobbyPrivacyNextBtn = privNext;
+            _lobbyPrivacyVal = privVal;
+            _lobbyMaxPrevBtn = maxPrev;
+            _lobbyMaxNextBtn = maxNext;
+            _lobbyMaxVal = maxVal;
+            _createLobbyBtn = createBtn;
+            _refreshLobbiesBtn = refreshBtn;
+            _lobbyListRows = rows;
+            _lobbyListEmptyText = emptyText;
+            _joinCodeInput = joinInput;
+            _joinByCodeBtn = joinBtn;
+        }
+        public void ConfigureOnlineRoom(GameObject view, TextMeshProUGUI titleTxt, TextMeshProUGUI codeTxt, Button copyBtn, Button inviteBtn, TextMeshProUGUI metaTxt, LobbyMemberRowUi[] members, TextMeshProUGUI chatLog, TMP_InputField chatInput, Button chatSend, Button readyBtn, TextMeshProUGUI readyTxt, Button startBtn, Button leaveBtn)
+        {
+            _onlineRoomView = view;
+            _roomTitleText = titleTxt;
+            _roomCodeText = codeTxt;
+            _copyCodeBtn = copyBtn;
+            _inviteFriendsBtn = inviteBtn;
+            _roomWorldMetaText = metaTxt;
+            _roomMemberRows = members;
+            _roomChatLogText = chatLog;
+            _roomChatInput = chatInput;
+            _roomChatSendBtn = chatSend;
+            _roomReadyBtn = readyBtn;
+            _roomReadyBtnText = readyTxt;
+            _roomStartGameBtn = startBtn;
+            _roomLeaveBtn = leaveBtn;
+        }
+        public void ConfigureNavArrays(Image[] bgs, GameObject[] accents)
+        {
+            _navBgs = bgs;
+            _navAccents = accents;
+        }
         private MenuSection _activeSection = MenuSection.None;
         private SettingsTab _activeSettingsTab = SettingsTab.Graphics;
         private ConfirmKind _confirmKind = ConfirmKind.None;
@@ -327,6 +455,11 @@ namespace IndusBuilder.UI
                 _player.OnMenuModeChanged += ApplyMode;
                 ApplyMode(_player.ActiveMenu);
             }
+            if (CoopNetworkManager.Instance != null)
+            {
+                CoopNetworkManager.Instance.OnLobbyStateChanged -= RefreshOnlineUi;
+                CoopNetworkManager.Instance.OnLobbyStateChanged += RefreshOnlineUi;
+            }
             if (_seedInput != null && string.IsNullOrWhiteSpace(_seedInput.text))
             {
                 int seed = _voxelWorld != null ? _voxelWorld.WorldSeed : VoxelWorldManager.ActiveWorldSeed;
@@ -334,10 +467,13 @@ namespace IndusBuilder.UI
             }
             RefreshSettingsUi();
             RefreshNewGameUi();
+            RefreshLoadSaveUi();
+            RefreshOnlineUi();
         }
         private void OnDisable()
         {
             if (_player != null) _player.OnMenuModeChanged -= ApplyMode;
+            if (CoopNetworkManager.Instance != null) CoopNetworkManager.Instance.OnLobbyStateChanged -= RefreshOnlineUi;
         }
         private void Update()
         {
@@ -352,10 +488,140 @@ namespace IndusBuilder.UI
         {
             Rebind(_continueBtn, OnContinueClicked);
             Rebind(_openNewGameBtn, () => OpenSection(MenuSection.NewGame));
+            Rebind(_openLoadSaveBtn, () => OpenSection(MenuSection.LoadSave));
+            Rebind(_openOnlineBtn, () => OpenSection(MenuSection.Online));
             Rebind(_openSettingsBtn, () => OpenSection(MenuSection.Settings));
             Rebind(_openControlsBtn, () => OpenSection(MenuSection.Controls));
             Rebind(_returnCampBtn, () => ShowConfirm(ConfirmKind.ReturnCamp));
             Rebind(_quitBtn, () => ShowConfirm(ConfirmKind.Quit));
+            Rebind(_quickSaveBtn, () =>
+            {
+                if (WorldSaveManager.Instance != null)
+                {
+                    WorldSaveManager.Instance.SaveToSlot("quicksave", "Быстрое сохранение");
+                    RefreshLoadSaveUi();
+                }
+            });
+            if (_saveSlotRows != null)
+            {
+                for (int i = 0; i < _saveSlotRows.Length; i++)
+                {
+                    string sid = _saveSlotRows[i].SlotId;
+                    Rebind(_saveSlotRows[i].SaveBtn, () =>
+                    {
+                        if (WorldSaveManager.Instance != null)
+                        {
+                            WorldSaveManager.Instance.SaveToSlot(sid);
+                            RefreshLoadSaveUi();
+                        }
+                    });
+                    Rebind(_saveSlotRows[i].LoadBtn, () =>
+                    {
+                        if (WorldSaveManager.Instance != null)
+                        {
+                            _activeSection = MenuSection.None;
+                            RefreshSectionVisuals();
+                            StartCoroutine(WorldSaveManager.Instance.LoadSlotAsync(sid, null, ok =>
+                            {
+                                if (ok && _player != null) _player.SetMenuMode(UiMenuMode.None);
+                            }));
+                        }
+                    });
+                    Rebind(_saveSlotRows[i].DeleteBtn, () =>
+                    {
+                        if (WorldSaveManager.Instance != null)
+                        {
+                            WorldSaveManager.Instance.DeleteSlot(sid);
+                            RefreshLoadSaveUi();
+                        }
+                    });
+                }
+            }
+            Rebind(_steamReconnectBtn, () =>
+            {
+                if (CoopNetworkManager.Instance != null) CoopNetworkManager.Instance.ReconnectSteam();
+                RefreshOnlineUi();
+            });
+            Rebind(_lobbyPrivacyPrevBtn, () => { _draftLobbyPrivacy = (_draftLobbyPrivacy + 2) % 3; RefreshOnlineUi(); });
+            Rebind(_lobbyPrivacyNextBtn, () => { _draftLobbyPrivacy = (_draftLobbyPrivacy + 1) % 3; RefreshOnlineUi(); });
+            Rebind(_lobbyMaxPrevBtn, () => { _draftLobbyMaxPlayers = Mathf.Clamp(_draftLobbyMaxPlayers - 1, 2, 4); RefreshOnlineUi(); });
+            Rebind(_lobbyMaxNextBtn, () => { _draftLobbyMaxPlayers = Mathf.Clamp(_draftLobbyMaxPlayers + 1, 2, 4); RefreshOnlineUi(); });
+            Rebind(_createLobbyBtn, () =>
+            {
+                if (CoopNetworkManager.Instance == null) return;
+                string lName = _lobbyNameInput != null ? _lobbyNameInput.text : "Лагерь в джунглях";
+                int seed = ParseSeed(CurrentSeedText);
+                CoopNetworkManager.Instance.CreateLobby(lName, _draftLobbyMaxPlayers, _draftLobbyPrivacy, seed, IslandSizes[_selectedSizeIdx]);
+                RefreshOnlineUi();
+            });
+            Rebind(_refreshLobbiesBtn, () =>
+            {
+                if (CoopNetworkManager.Instance != null) CoopNetworkManager.Instance.RefreshLobbies();
+                RefreshOnlineUi();
+            });
+            if (_lobbyListRows != null)
+            {
+                for (int i = 0; i < _lobbyListRows.Length; i++)
+                {
+                    int idx = i;
+                    Rebind(_lobbyListRows[i].JoinBtn, () =>
+                    {
+                        if (CoopNetworkManager.Instance != null && idx < _cachedListings.Count)
+                        {
+                            CoopNetworkManager.Instance.JoinLobbyByListing(_cachedListings[idx]);
+                        }
+                    });
+                }
+            }
+            Rebind(_joinByCodeBtn, () =>
+            {
+                if (CoopNetworkManager.Instance != null)
+                {
+                    string code = _joinCodeInput != null ? _joinCodeInput.text : "127.0.0.1";
+                    CoopNetworkManager.Instance.JoinByCodeOrIp(code);
+                    RefreshOnlineUi();
+                }
+            });
+            Rebind(_copyCodeBtn, () =>
+            {
+                if (CoopNetworkManager.Instance != null && !string.IsNullOrEmpty(CoopNetworkManager.Instance.LobbyCode))
+                {
+                    GUIUtility.systemCopyBuffer = CoopNetworkManager.Instance.LobbyCode;
+                }
+            });
+            Rebind(_inviteFriendsBtn, () =>
+            {
+                if (CoopNetworkManager.Instance != null) CoopNetworkManager.Instance.OpenSteamInvite();
+            });
+            Rebind(_roomChatSendBtn, () =>
+            {
+                if (CoopNetworkManager.Instance != null && _roomChatInput != null && !string.IsNullOrWhiteSpace(_roomChatInput.text))
+                {
+                    CoopNetworkManager.Instance.SendLobbyChat(_roomChatInput.text);
+                    _roomChatInput.text = string.Empty;
+                    RefreshOnlineUi();
+                }
+            });
+            Rebind(_roomReadyBtn, () =>
+            {
+                if (CoopNetworkManager.Instance != null) CoopNetworkManager.Instance.ToggleLocalReady();
+                RefreshOnlineUi();
+            });
+            Rebind(_roomStartGameBtn, () =>
+            {
+                if (CoopNetworkManager.Instance != null && CoopNetworkManager.Instance.IsLobbyHost)
+                {
+                    int seed = ParseSeed(CurrentSeedText);
+                    _activeSection = MenuSection.None;
+                    RefreshSectionVisuals();
+                    CoopNetworkManager.Instance.HostStartLobbyGame(seed, IslandSizes[_selectedSizeIdx], TimeHours[_selectedTimeIdx], _selectedDayCycle);
+                }
+            });
+            Rebind(_roomLeaveBtn, () =>
+            {
+                if (CoopNetworkManager.Instance != null) CoopNetworkManager.Instance.LeaveLobby();
+                RefreshOnlineUi();
+            });
             Rebind(_saveWorldBtn, () =>
             {
                 if (WorldSaveManager.Instance != null) WorldSaveManager.Instance.SaveWorld();
@@ -464,7 +730,8 @@ namespace IndusBuilder.UI
             if (_menuRoot != null) _menuRoot.SetActive(show);
             if (_hudVitalsRoot != null) _hudVitalsRoot.SetActive(!show);
             bool started = _player != null && _player.HasStartedSession;
-            if (_continueBtnText != null) _continueBtnText.text = started ? "Продолжить" : "Играть";
+            bool hasSave = WorldSaveManager.Instance != null && WorldSaveManager.Instance.HasAnySave();
+            if (_continueBtnText != null) _continueBtnText.text = started ? "Продолжить" : (hasSave ? "Продолжить" : "Играть");
             if (_returnCampBtn != null) _returnCampBtn.gameObject.SetActive(started);
             if (_newGameWarning != null) _newGameWarning.SetActive(started);
             if (_statusText != null)
@@ -483,6 +750,8 @@ namespace IndusBuilder.UI
                 }
                 RefreshSettingsUi();
                 RefreshNewGameUi();
+                RefreshLoadSaveUi();
+                RefreshOnlineUi();
                 RefreshSectionVisuals();
             }
         }
@@ -512,6 +781,15 @@ namespace IndusBuilder.UI
             else _activeSection = section;
             if (_activeSection == MenuSection.Settings) RefreshSettingsUi();
             if (_activeSection == MenuSection.NewGame) RefreshNewGameUi();
+            if (_activeSection == MenuSection.LoadSave) RefreshLoadSaveUi();
+            if (_activeSection == MenuSection.Online)
+            {
+                RefreshOnlineUi();
+                if (CoopNetworkManager.Instance != null && !CoopNetworkManager.Instance.InLobby)
+                {
+                    CoopNetworkManager.Instance.RefreshLobbies();
+                }
+            }
             RefreshSectionVisuals();
         }
         public void OpenSettingsTab(SettingsTab tab)
@@ -525,16 +803,18 @@ namespace IndusBuilder.UI
             bool hasRight = _activeSection != MenuSection.None;
             if (_rightPanel != null) _rightPanel.SetActive(hasRight);
             if (_newGamePanel != null) _newGamePanel.SetActive(_activeSection == MenuSection.NewGame);
+            if (_loadSavePanel != null) _loadSavePanel.SetActive(_activeSection == MenuSection.LoadSave);
+            if (_onlinePanel != null) _onlinePanel.SetActive(_activeSection == MenuSection.Online);
             if (_settingsPanel != null) _settingsPanel.SetActive(_activeSection == MenuSection.Settings);
             if (_controlsPanel != null) _controlsPanel.SetActive(_activeSection == MenuSection.Controls);
             if (_confirmModal != null) _confirmModal.SetActive(_confirmKind != ConfirmKind.None);
-            MenuSection[] order = { MenuSection.NewGame, MenuSection.Settings, MenuSection.Controls };
+            MenuSection[] order = { MenuSection.NewGame, MenuSection.LoadSave, MenuSection.Online, MenuSection.Settings, MenuSection.Controls };
             for (int i = 0; i < order.Length; i++)
             {
                 bool active = _activeSection == order[i];
                 if (_navBgs != null && i < _navBgs.Length && _navBgs[i] != null)
                 {
-                    _navBgs[i].color = active ? new Color(0.94f, 0.92f, 0.88f, 0.06f) : new Color(0f, 0f, 0f, 0f);
+                    _navBgs[i].color = active ? new Color(0.94f, 0.92f, 0.88f, 0.08f) : new Color(0f, 0f, 0f, 0f);
                 }
                 if (_navAccents != null && i < _navAccents.Length && _navAccents[i] != null)
                 {
@@ -622,10 +902,141 @@ namespace IndusBuilder.UI
         {
             if (_seedInput != null) _seedInput.text = text;
         }
+        public void RefreshLoadSaveUi()
+        {
+            if (WorldSaveManager.Instance == null || _saveSlotRows == null) return;
+            var sums = WorldSaveManager.Instance.GetSlotSummaries();
+            bool inSession = _player != null && _player.HasStartedSession;
+            int foundCount = 0;
+            if (_quickSaveBtn != null) _quickSaveBtn.interactable = inSession;
+            for (int i = 0; i < _saveSlotRows.Length; i++)
+            {
+                var row = _saveSlotRows[i];
+                SaveSlotSummary sum = default;
+                bool matched = false;
+                for (int j = 0; j < sums.Count; j++)
+                {
+                    if (sums[j].SlotId == row.SlotId)
+                    {
+                        sum = sums[j];
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched) continue;
+                if (sum.Exists) foundCount++;
+                if (row.TitleText != null) row.TitleText.text = sum.Title;
+                if (row.MetaText != null)
+                {
+                    row.MetaText.text = sum.Exists
+                        ? $"{sum.SavedAtIso}  ·  Сид {sum.Seed}  ·  {sum.IslandSize} м  ·  Построек: {sum.PiecesCount}"
+                        : "Пустой слот";
+                }
+                if (row.SaveBtn != null) row.SaveBtn.interactable = inSession;
+                if (row.LoadBtn != null) row.LoadBtn.interactable = sum.Exists;
+                if (row.DeleteBtn != null) row.DeleteBtn.gameObject.SetActive(sum.Exists);
+            }
+            if (_loadSaveEmptyHint != null)
+            {
+                _loadSaveEmptyHint.text = foundCount > 0 ? $"Найдено сохранений: {foundCount}  ·  F5 / F9 — быстрое сохранение" : "Нет сохранений. Начните игру и сохраните мир здесь или клавишей F5.";
+            }
+        }
+        public void RefreshOnlineUi()
+        {
+            var net = CoopNetworkManager.Instance;
+            bool steamOk = net != null && net.IsSteamReady;
+            if (_steamStatusText != null) _steamStatusText.text = net != null ? net.SteamStatusBanner : "Сетевой менеджер не найден";
+            if (_steamStatusDot != null) _steamStatusDot.color = steamOk ? new Color(0.47f, 0.78f, 0.43f, 1f) : new Color(0.84f, 0.65f, 0.32f, 1f);
+            bool inLobby = net != null && net.InLobby;
+            if (_onlineBrowserView != null) _onlineBrowserView.SetActive(!inLobby);
+            if (_onlineRoomView != null) _onlineRoomView.SetActive(inLobby);
+            if (_lobbyPrivacyVal != null) _lobbyPrivacyVal.text = PrivacyLabels[Mathf.Clamp(_draftLobbyPrivacy, 0, PrivacyLabels.Length - 1)];
+            if (_lobbyMaxVal != null) _lobbyMaxVal.text = $"{_draftLobbyMaxPlayers} игр.";
+            if (!inLobby)
+            {
+                _cachedListings.Clear();
+                if (net != null) _cachedListings.AddRange(net.LobbyListings);
+                if (_lobbyListRows != null)
+                {
+                    for (int i = 0; i < _lobbyListRows.Length; i++)
+                    {
+                        var r = _lobbyListRows[i];
+                        bool show = i < _cachedListings.Count;
+                        if (r.Root != null) r.Root.SetActive(show);
+                        if (!show) continue;
+                        var info = _cachedListings[i];
+                        if (r.TitleText != null) r.TitleText.text = $"{info.Name}  ({info.HostName})";
+                        if (r.MetaText != null) r.MetaText.text = $"{info.PlayerCount}/{info.MaxPlayers}  ·  Сид {info.Seed}  ·  {info.IslandSize} м";
+                    }
+                }
+                if (_lobbyListEmptyText != null)
+                {
+                    _lobbyListEmptyText.gameObject.SetActive(_cachedListings.Count == 0);
+                    _lobbyListEmptyText.text = steamOk
+                        ? "Открытых лобби Spacewar пока нет — создайте своё или введите код."
+                        : "Запустите Steam (Spacewar 480) для поиска онлайн-лобби или подключитесь по IP.";
+                }
+            }
+            else if (net != null)
+            {
+                if (_roomTitleText != null) _roomTitleText.text = net.LobbyName;
+                if (_roomCodeText != null) _roomCodeText.text = $"Код: {net.LobbyCode}";
+                if (_inviteFriendsBtn != null) _inviteFriendsBtn.interactable = steamOk;
+                if (_roomWorldMetaText != null) _roomWorldMetaText.text = $"Игроки: {net.LobbyMembers.Count}/{net.LobbyMaxPlayers}  ·  Сид {net.LobbySeed}  ·  {net.LobbyIslandSize} м";
+                if (_roomMemberRows != null)
+                {
+                    for (int i = 0; i < _roomMemberRows.Length; i++)
+                    {
+                        var mr = _roomMemberRows[i];
+                        bool filled = i < net.LobbyMembers.Count;
+                        if (mr.Root != null) mr.Root.SetActive(true);
+                        if (filled)
+                        {
+                            var m = net.LobbyMembers[i];
+                            if (mr.NameText != null) mr.NameText.text = m.Name;
+                            if (mr.RoleText != null) mr.RoleText.text = m.IsHost ? $"Хост · {m.TransportTag}" : m.TransportTag;
+                            if (mr.ReadyText != null) mr.ReadyText.text = m.IsReady ? "Готов" : "Ожидание";
+                            if (mr.ReadyDot != null) mr.ReadyDot.color = m.IsReady ? new Color(0.47f, 0.78f, 0.43f, 1f) : new Color(0.68f, 0.63f, 0.52f, 1f);
+                        }
+                        else
+                        {
+                            if (mr.NameText != null) mr.NameText.text = "Свободный слот";
+                            if (mr.RoleText != null) mr.RoleText.text = string.Empty;
+                            if (mr.ReadyText != null) mr.ReadyText.text = "—";
+                            if (mr.ReadyDot != null) mr.ReadyDot.color = new Color(0.32f, 0.32f, 0.32f, 0.6f);
+                        }
+                    }
+                }
+                if (_roomChatLogText != null)
+                {
+                    _roomChatLogText.text = net.LobbyChatLog.Count > 0 ? string.Join("\n", net.LobbyChatLog) : "Чат лобби пуст.";
+                }
+                if (_roomReadyBtnText != null) _roomReadyBtnText.text = net.LocalReady ? "Не готов" : "Готов";
+                if (_roomStartGameBtn != null) _roomStartGameBtn.gameObject.SetActive(net.IsLobbyHost);
+            }
+        }
         public void OnContinueClicked()
         {
             _activeSection = MenuSection.None;
             _confirmKind = ConfirmKind.None;
+            if (_player != null && _player.HasStartedSession)
+            {
+                _player.ResumeFromMenu();
+                return;
+            }
+            if (WorldSaveManager.Instance != null && WorldSaveManager.Instance.HasAnySave())
+            {
+                string latest = WorldSaveManager.Instance.GetMostRecentSlotId();
+                if (!string.IsNullOrEmpty(latest))
+                {
+                    StartCoroutine(WorldSaveManager.Instance.LoadSlotAsync(latest, null, ok =>
+                    {
+                        if (ok && _player != null) _player.SetMenuMode(UiMenuMode.None);
+                        else if (_player != null) _player.ResumeFromMenu();
+                    }));
+                    return;
+                }
+            }
             if (_player != null) _player.ResumeFromMenu();
         }
         public void OnRandomSeedClicked()
@@ -659,7 +1070,11 @@ namespace IndusBuilder.UI
             SetSeedText(seed.ToString());
             _activeSection = MenuSection.None;
             _confirmKind = ConfirmKind.None;
-            if (_player != null) _player.StartNewWorld(seed, TimeHours[_selectedTimeIdx], _selectedDayCycle, IslandSizes[_selectedSizeIdx]);
+            RefreshSectionVisuals();
+            if (_player != null)
+            {
+                StartCoroutine(_player.StartNewWorldAsync(seed, TimeHours[_selectedTimeIdx], _selectedDayCycle, IslandSizes[_selectedSizeIdx]));
+            }
         }
         public void OnReturnCampClicked()
         {

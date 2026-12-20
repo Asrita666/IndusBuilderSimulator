@@ -32,8 +32,17 @@ namespace IndusBuilder.Inventory
         private bool _hasRespawnPoint;
         private Vector3 _respawnPoint;
         private float _tempCheckTimer;
+        private bool _isDead;
+        private string _deathCause = string.Empty;
+        private float _sessionSurvivalSeconds;
+        private int _deathCount;
         public event Action OnChanged;
         public event Action<string> OnPickupFeed;
+        public event Action<string> OnPlayerDied;
+        public bool IsDead => _isDead;
+        public string LastDeathCause => _deathCause;
+        public float SurvivalSeconds => _sessionSurvivalSeconds;
+        public int DeathCount => _deathCount;
         public IReadOnlyList<CraftQueueEntry> CraftQueue => _craftQueue;
         public int SelectedHotbarIndex => _selectedHotbarIndex;
         public float Health => _health;
@@ -90,7 +99,9 @@ namespace IndusBuilder.Inventory
         }
         private void Update()
         {
-            if (_rig != null && _rig.ActiveMenu == IndusBuilder.Player.UiMenuMode.StartMenu) return;
+            if (_rig != null && (_rig.ActiveMenu == IndusBuilder.Player.UiMenuMode.StartMenu || _rig.ActiveMenu == IndusBuilder.Player.UiMenuMode.Dead)) return;
+            if (_isDead) return;
+            _sessionSurvivalSeconds += Time.deltaTime;
             _hunger = Mathf.Max(15f, _hunger - Time.deltaTime * 0.04f);
             _thirst = Mathf.Max(15f, _thirst - Time.deltaTime * 0.055f);
             UpdateBodyTemperature(Time.deltaTime);
@@ -454,6 +465,9 @@ namespace IndusBuilder.Inventory
             _bodyTemp = 36.6f;
             _ambientTemp = 22f;
             _hasRespawnPoint = false;
+            _isDead = false;
+            _deathCause = string.Empty;
+            _sessionSurvivalSeconds = 0f;
             SeedStarterLoadout();
         }
         public void SetRespawnPoint(Vector3 pos)
@@ -521,31 +535,53 @@ namespace IndusBuilder.Inventory
             if (_bodyTemp < 35.0f)
             {
                 _health = Mathf.Max(0f, _health - dt * Mathf.Lerp(0.8f, 2.8f, Mathf.Clamp01((35.0f - _bodyTemp) / 3.0f)));
-                if (_health <= 0f) HandlePlayerDeath();
+                if (_health <= 0f) TriggerDeath("Переохлаждение");
             }
             else if (_hunger > 45f && _thirst > 45f && _health < 100f)
             {
                 _health = Mathf.Min(100f, _health + dt * 0.35f);
             }
         }
-        private void HandlePlayerDeath()
+        public void TriggerDeath(string cause)
         {
+            if (_isDead) return;
+            _isDead = true;
+            _health = 0f;
+            _deathCause = string.IsNullOrEmpty(cause) ? "Потеря здоровья" : cause;
+            _deathCount++;
+            OnPlayerDied?.Invoke(_deathCause);
+            OnChanged?.Invoke();
+            if (_rig != null) _rig.SetMenuMode(IndusBuilder.Player.UiMenuMode.Dead);
+        }
+        public void ForceTriggerDeathForTest(string cause)
+        {
+            TriggerDeath(cause);
+        }
+        public void RespawnPlayer(bool atBedroll)
+        {
+            _isDead = false;
+            _deathCause = string.Empty;
             _health = 100f;
-            _hunger = 80f;
-            _thirst = 80f;
+            _hunger = 75f;
+            _thirst = 75f;
             _bodyTemp = 36.6f;
             var dpc = GetComponentInChildren<IndusBuilder.Player.DesktopPlayerController>();
             if (dpc != null)
             {
-                Vector3 dest = _hasRespawnPoint ? _respawnPoint : new Vector3(0f, IndusBuilder.VoxelWorld.VoxelWorldManager.EvaluateTerrainHeight(0f, -6.5f) + 0.3f, -6.5f);
+                Vector3 dest = (atBedroll && _hasRespawnPoint) ? _respawnPoint : new Vector3(0f, IndusBuilder.VoxelWorld.VoxelWorldManager.EvaluateTerrainHeight(0f, -6.5f) + 0.3f, -6.5f);
                 var cc = dpc.GetComponent<CharacterController>();
                 if (cc != null) cc.enabled = false;
                 dpc.transform.position = dest;
                 if (cc != null) cc.enabled = true;
                 dpc.ResetMotion();
             }
-            OnPickupFeed?.Invoke("Возрождение у лежанки");
+            if (_rig != null) _rig.SetMenuMode(IndusBuilder.Player.UiMenuMode.None);
+            OnPickupFeed?.Invoke(atBedroll && _hasRespawnPoint ? "Возрождение у лежанки" : "Возрождение в лагере");
             OnChanged?.Invoke();
+        }
+        private void HandlePlayerDeath()
+        {
+            TriggerDeath("Потеря здоровья");
         }
         public void HydrateAndHeal(float thirstAdd, float healthAdd)
         {
@@ -555,13 +591,13 @@ namespace IndusBuilder.Inventory
         }
         public void TakeDamage(float dmg, string sourceToast = null)
         {
-            if (dmg <= 0f) return;
+            if (dmg <= 0f || _isDead) return;
             float mitigation = Mathf.Clamp(TotalArmor * 0.015f, 0f, 0.55f);
             float applied = dmg * (1f - mitigation);
             _health = Mathf.Max(0f, _health - applied);
             if (!string.IsNullOrEmpty(sourceToast)) OnPickupFeed?.Invoke(sourceToast);
             if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayChop(transform.position);
-            if (_health <= 0f) HandlePlayerDeath();
+            if (_health <= 0f) TriggerDeath(string.IsNullOrEmpty(sourceToast) ? "Смертельный удар" : sourceToast);
             else OnChanged?.Invoke();
         }
     }

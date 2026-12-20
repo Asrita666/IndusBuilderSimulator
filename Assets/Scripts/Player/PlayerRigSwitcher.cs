@@ -15,7 +15,8 @@ namespace IndusBuilder.Player
         None = 0,
         Inventory = 1,
         Crafting = 2,
-        StartMenu = 3
+        StartMenu = 3,
+        Dead = 4
     }
     public class PlayerRigSwitcher : MonoBehaviour, IPlayerInteractor
     {
@@ -213,6 +214,7 @@ namespace IndusBuilder.Player
         }
         public void HandleEscapePressed()
         {
+            if (ActiveMenu == UiMenuMode.Dead) return;
             if (ActiveMenu == UiMenuMode.Inventory || ActiveMenu == UiMenuMode.Crafting)
             {
                 SetMenuMode(UiMenuMode.None);
@@ -233,6 +235,35 @@ namespace IndusBuilder.Player
             HasStartedSession = true;
             if (firstStart && _desktopRig != null) _desktopRig.ResetMotion();
             SetMenuMode(UiMenuMode.None);
+        }
+        public void MarkSessionStarted()
+        {
+            HasStartedSession = true;
+            SetMenuMode(UiMenuMode.None);
+        }
+        public System.Collections.IEnumerator StartNewWorldAsync(int seed, float startHour = 10.5f, bool advanceDayCycle = true, int islandSize = 1024, System.Action onDone = null)
+        {
+            var loader = LoadingScreenController.Instance;
+            if (loader != null) loader.Show("Новая игра", $"Сид {seed}  ·  Остров {islandSize} м");
+            if (loader != null) loader.SetProgress(0.15f, "Подготовка генератора...");
+            yield return null;
+            HasStartedSession = true;
+            if (_inventory != null) _inventory.ResetForNewGame();
+            ClearDynamicWorldObjects();
+            if (loader != null) loader.SetProgress(0.45f, "Генерация рельефа и чанков...");
+            yield return null;
+            if (_voxelWorld != null) _voxelWorld.RegenerateWorld(seed, islandSize);
+            if (_atmosphere == null) _atmosphere = Object.FindAnyObjectByType<DayNightAtmosphere>();
+            if (_atmosphere != null) _atmosphere.SetTimeConfig(startHour, advanceDayCycle);
+            if (loader != null) loader.SetProgress(0.78f, "Заселение биомов и руд...");
+            yield return null;
+            ReturnToCamp();
+            SelectHotbarSlot(0);
+            SyncToolFromInventory();
+            if (loader != null) loader.SetProgress(1.0f, "Готово!");
+            yield return new WaitForSecondsRealtime(0.20f);
+            if (loader != null) loader.Hide();
+            onDone?.Invoke();
         }
         public void StartNewWorld(int seed, float startHour = 10.5f, bool advanceDayCycle = true, int islandSize = 1024)
         {
