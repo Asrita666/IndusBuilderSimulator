@@ -252,11 +252,7 @@ namespace IndusBuilder.Player
                         }
                         if (_torchFxMat == null)
                         {
-                            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-                            _torchFxMat = new Material(sh);
-                            Color fc = new Color(1.0f, 0.58f, 0.16f, 1f);
-                            _torchFxMat.SetColor("_BaseColor", fc);
-                            _torchFxMat.color = fc;
+                            _torchFxMat = CreateSafeMaterial(true, new Color(1.0f, 0.58f, 0.16f, 1f));
                         }
                         pr.mesh = _torchCubeMesh;
                         pr.sharedMaterial = _torchFxMat;
@@ -347,15 +343,7 @@ namespace IndusBuilder.Player
                 var mr = vis.GetComponent<Renderer>();
                 if (mr != null)
                 {
-                    if (_genericHeldFallbackMat == null)
-                    {
-                        var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                        _genericHeldFallbackMat = new Material(sh);
-                        _genericHeldFallbackMat.color = new Color(0.62f, 0.44f, 0.26f, 1f);
-                    }
-                    var mat = new Material(_genericHeldFallbackMat);
-                    mat.color = GetItemTintColor(item);
-                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", mat.color);
+                    var mat = CreateSafeMaterial(false, GetItemTintColor(item));
                     mr.sharedMaterial = mat;
                 }
             }
@@ -420,6 +408,28 @@ namespace IndusBuilder.Player
                 }
             }
             return b;
+        }
+        public static Material CreateSafeMaterial(bool unlit, Color col)
+        {
+            Shader sh = unlit
+                ? (Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default"))
+                : (Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard") ?? Shader.Find("Sprites/Default"));
+            Material m;
+            if (sh != null)
+            {
+                m = new Material(sh);
+            }
+            else
+            {
+                var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var tr = tmp.GetComponent<Renderer>();
+                m = tr != null && tr.sharedMaterial != null ? new Material(tr.sharedMaterial) : new Material(Shader.Find("Hidden/InternalErrorShader"));
+                if (Application.isPlaying) Object.Destroy(tmp);
+                else Object.DestroyImmediate(tmp);
+            }
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
+            m.color = col;
+            return m;
         }
         public static Color GetItemTintColor(ItemType item)
         {

@@ -146,7 +146,7 @@ namespace IndusBuilder.Building
         }
         private void EnsureGhostMaterials()
         {
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default");
             if (_ghostValidMat == null)
             {
                 _ghostValidMat = MakeGhostMat(sh, new Color(0.36f, 0.78f, 0.98f, _previewAlpha));
@@ -174,7 +174,7 @@ namespace IndusBuilder.Building
         }
         private static Material MakeGhostMat(Shader sh, Color col)
         {
-            var m = new Material(sh);
+            var m = sh != null ? new Material(sh) : IndusBuilder.Player.ToolController.CreateSafeMaterial(true, col);
             m.SetOverrideTag("RenderType", "Transparent");
             m.SetFloat("_Surface", 1f);
             m.SetFloat("_Blend", 0f);
@@ -601,7 +601,7 @@ namespace IndusBuilder.Building
         private void EnsureRelativeGrid()
         {
             if (_relativeGridObj != null && _gridCellHighlight != null) return;
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default");
             if (_gridLineMat == null) _gridLineMat = MakeGhostMat(sh, new Color(0.38f, 0.84f, 1.0f, 0.56f));
             if (_gridCellMat == null) _gridCellMat = MakeGhostMat(sh, new Color(0.55f, 0.94f, 1.0f, 0.34f));
             if (_relativeGridObj == null)

@@ -80,10 +80,7 @@ namespace IndusBuilder.Networking
                 body.transform.localScale = new Vector3(0.56f, 0.72f, 0.42f);
                 Destroy(body.GetComponent<Collider>());
                 var br = body.GetComponent<Renderer>();
-                var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                var bm = new Material(sh);
-                bm.color = new Color(0.28f, 0.46f, 0.54f, 1f);
-                br.sharedMaterial = bm;
+                br.sharedMaterial = ToolController.CreateSafeMaterial(false, new Color(0.28f, 0.46f, 0.54f, 1f));
                 _allRends.Add(br);
                 _bodyRend = br;
             }
@@ -306,14 +303,7 @@ namespace IndusBuilder.Networking
                 var mr = vis.GetComponent<Renderer>();
                 if (mr != null)
                 {
-                    if (_fallbackMat == null)
-                    {
-                        var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                        _fallbackMat = new Material(sh);
-                    }
-                    var mat = new Material(_fallbackMat);
-                    mat.color = ToolController.GetItemTintColor(item);
-                    mr.sharedMaterial = mat;
+                    mr.sharedMaterial = ToolController.CreateSafeMaterial(false, ToolController.GetItemTintColor(item));
                 }
             }
             foreach (var c in vis.GetComponentsInChildren<Collider>(true)) Destroy(c);

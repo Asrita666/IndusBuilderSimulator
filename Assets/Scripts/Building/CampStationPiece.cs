@@ -133,11 +133,7 @@ namespace IndusBuilder.Building
         private static Material GetFireMaterial()
         {
             if (_fireParticleMat != null) return _fireParticleMat;
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            _fireParticleMat = new Material(sh);
-            Color c = new Color(1.0f, 0.56f, 0.14f, 1f);
-            _fireParticleMat.SetColor("_BaseColor", c);
-            _fireParticleMat.color = c;
+            _fireParticleMat = IndusBuilder.Player.ToolController.CreateSafeMaterial(true, new Color(1.0f, 0.56f, 0.14f, 1f));
             return _fireParticleMat;
         }
         private static Mesh GetFireCubeMesh()
