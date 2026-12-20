@@ -92,6 +92,7 @@ namespace IndusBuilder.Inventory
         }
         private void TryMergeIntoNearby()
         {
+            if (IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive) return;
             var cols = Physics.OverlapSphere(transform.position, 1.05f);
             for (int i = 0; i < cols.Length; i++)
             {
@@ -122,6 +123,13 @@ namespace IndusBuilder.Inventory
                 _rb.useGravity = false;
             }
         }
+        public void SetCountFromNet(int newCount)
+        {
+            _count = Mathf.Max(1, newCount);
+            float s = Mathf.Lerp(1.0f, 1.52f, Mathf.Clamp01((_count - 1) / 10f));
+            transform.localScale = Vector3.one * s;
+            gameObject.name = $"Pickup_{_item}_{_count}";
+        }
         public bool Collect(PlayerInventory inventory)
         {
             if (inventory == null || _count <= 0) return false;
@@ -130,10 +138,17 @@ namespace IndusBuilder.Inventory
             _count = remainder;
             if (_count <= 0)
             {
-                if (!string.IsNullOrEmpty(NetId) && !IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote && IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive) IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastDropCollect(NetId);
+                if (!IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote && IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive)
+                {
+                    IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastDropCollect(NetId, transform.position, _item);
+                }
                 OnConsumed?.Invoke();
                 OnConsumed = null;
                 Destroy(gameObject);
+            }
+            else if (!IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote && IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive)
+            {
+                IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastDropUpdate(NetId, transform.position, _item, _count);
             }
             return true;
         }
@@ -153,7 +168,7 @@ namespace IndusBuilder.Inventory
         }
         private static WorldPickupItem SpawnDropInternal(ItemType item, int count, Vector3 position, Vector3 impulse, string forcedNetId)
         {
-            if (string.IsNullOrEmpty(forcedNetId) && IsMergeableSoil(item))
+            if (string.IsNullOrEmpty(forcedNetId) && !IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive && IsMergeableSoil(item))
             {
                 var near = Physics.OverlapSphere(position, 1.05f);
                 for (int i = 0; i < near.Length; i++)

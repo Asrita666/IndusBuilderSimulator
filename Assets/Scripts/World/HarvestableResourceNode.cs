@@ -144,6 +144,13 @@ namespace IndusBuilder.World
         }
         public void ForceCollapse()
         {
+            if (IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote)
+            {
+                OnConsumed?.Invoke();
+                OnConsumed = null;
+                Destroy(gameObject);
+                return;
+            }
             Vector3 basePos = transform.position + Vector3.up * 0.25f;
             if (_kind == ResourceNodeKind.IronOre)
             {
@@ -215,6 +222,7 @@ namespace IndusBuilder.World
         }
         private void EmitHitYield(Vector3 hitPoint, bool isIronPick, bool isPick)
         {
+            if (IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote) return;
             Vector3 p = hitPoint + Vector3.up * 0.25f;
             switch (_kind)
             {
@@ -245,6 +253,7 @@ namespace IndusBuilder.World
         }
         private void EmitDepletionBurst(Vector3 basePos, bool isIronPick)
         {
+            if (IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote) return;
             switch (_kind)
             {
                 case ResourceNodeKind.IronOre:

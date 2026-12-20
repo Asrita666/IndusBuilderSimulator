@@ -14,49 +14,64 @@ namespace IndusBuilder.Networking
         public float RemoteHealth { get; private set; } = 100f;
         public ItemType ActiveItem { get; private set; } = ItemType.None;
         public bool HasRealModel { get; private set; }
+        public bool HasSkeleton => _hips != null && _thighL != null && _upperArmR != null;
+        public float DebugThighAngle => _thighL != null ? Quaternion.Angle(_thighL.localRotation, _restRot.TryGetValue(_thighL, out var r) ? r : Quaternion.identity) : 0f;
+        public float DebugArmAngle => _upperArmR != null ? Quaternion.Angle(_upperArmR.localRotation, _restRot.TryGetValue(_upperArmR, out var r) ? r : Quaternion.identity) : 0f;
         private Vector3 _targetPos;
         private Vector3 _netVel;
         private float _targetYaw;
+        private float _targetPitch;
+        private bool _netGrounded = true;
+        private bool _netCrouching;
+        private bool _netSprinting;
+        private bool _deadHidden;
         private float _lastPacketTime;
         private int _lastPoseSeq = -1;
         private bool _hasSnapped;
         private Transform _modelRoot;
         private Transform _handSocket;
         private TextMeshPro _nameTag;
+        private CapsuleCollider _rootCol;
         private ToolController _toolRef;
         private BuildingPlacementSystem _buildRef;
+        private Transform _hips, _spine, _chest, _head;
+        private Transform _upperArmL, _forearmL, _handL;
+        private Transform _upperArmR, _forearmR, _handR;
+        private Transform _thighL, _shinL, _footL;
+        private Transform _thighR, _shinR, _footR;
+        private readonly Dictionary<Transform, Quaternion> _restRot = new Dictionary<Transform, Quaternion>();
+        private Vector3 _hipsRestLocalPos;
         private readonly Dictionary<ItemType, GameObject> _clothByItem = new Dictionary<ItemType, GameObject>();
         private readonly Dictionary<ItemType, GameObject> _heldCache = new Dictionary<ItemType, GameObject>();
         private readonly GameObject[] _hairNodes = new GameObject[4];
         private readonly GameObject[] _beardNodes = new GameObject[3];
         private readonly List<Renderer> _hairRends = new List<Renderer>();
         private readonly List<Renderer> _beardRends = new List<Renderer>();
-        private readonly List<Renderer> _allRends = new List<Renderer>();
-        private Renderer _bodyRend;
-        private Renderer _browsRend;
-        private Renderer _eyesRend;
-        private Renderer _loinRend;
+        private Renderer _bodyRend, _browsRend, _eyesRend, _loinRend;
         private Color _skinColor = CharacterAppearanceManager.SkinTones[2];
         private float _heightScale = 1f;
         private float _buildScale = 1f;
-        private float _walkPhase;
+        private float _gaitPhase;
+        private float _animSpeed;
+        private float _crouchBlend;
+        private float _airBlend;
+        private float _sprintBlend;
+        private float _aimPitch;
         private float _swingTimer;
-        private float _swingDuration = 0.35f;
+        private float _swingDuration = 0.36f;
+        private HandActionType _swingAction = HandActionType.None;
         private float _hitTimer;
-        private Vector3 _modelBaseLocalPos;
         private Vector3 _handBaseLocalPos = new Vector3(0.34f, 0.96f, 0.24f);
-        private Quaternion _handBaseLocalRot = Quaternion.identity;
-        private static Material _fallbackMat;
         public void Setup(string peerId, string displayName, GameObject survivorPrefab, ToolController toolRef, BuildingPlacementSystem buildRef)
         {
             PeerId = peerId;
             DisplayName = string.IsNullOrEmpty(displayName) ? "Игрок" : displayName;
             _toolRef = toolRef;
             _buildRef = buildRef;
-            var cc = gameObject.AddComponent<CapsuleCollider>();
-            cc.center = new Vector3(0f, 0.92f, 0f);
-            cc.radius = 0.36f;
-            cc.height = 1.84f;
+            _rootCol = gameObject.AddComponent<CapsuleCollider>();
+            _rootCol.center = new Vector3(0f, 0.92f, 0f);
+            _rootCol.radius = 0.36f;
+            _rootCol.height = 1.84f;
             if (survivorPrefab != null)
             {
                 var model = Instantiate(survivorPrefab, transform);
@@ -66,6 +81,7 @@ namespace IndusBuilder.Networking
                 model.transform.localScale = Vector3.one;
                 foreach (var c in model.GetComponentsInChildren<Collider>(true)) Destroy(c);
                 foreach (var rb in model.GetComponentsInChildren<Rigidbody>(true)) Destroy(rb);
+                foreach (var smr in model.GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.updateWhenOffscreen = true;
                 _modelRoot = model.transform;
                 HasRealModel = true;
                 CacheNodes();
@@ -81,13 +97,21 @@ namespace IndusBuilder.Networking
                 Destroy(body.GetComponent<Collider>());
                 var br = body.GetComponent<Renderer>();
                 br.sharedMaterial = ToolController.CreateSafeMaterial(false, new Color(0.28f, 0.46f, 0.54f, 1f));
-                _allRends.Add(br);
                 _bodyRend = br;
             }
             var socketGo = new GameObject("HandSocketR");
-            socketGo.transform.SetParent(transform, false);
-            socketGo.transform.localPosition = _handBaseLocalPos;
-            socketGo.transform.localRotation = _handBaseLocalRot;
+            if (_handR != null)
+            {
+                socketGo.transform.SetParent(_handR, false);
+                socketGo.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+                socketGo.transform.localRotation = Quaternion.identity;
+            }
+            else
+            {
+                socketGo.transform.SetParent(transform, false);
+                socketGo.transform.localPosition = _handBaseLocalPos;
+                socketGo.transform.localRotation = Quaternion.identity;
+            }
             _handSocket = socketGo.transform;
             var tagGo = new GameObject("NameTag");
             tagGo.transform.SetParent(transform, false);
@@ -98,12 +122,18 @@ namespace IndusBuilder.Networking
             _nameTag.alignment = TextAlignmentOptions.Center;
             _nameTag.color = new Color(0.95f, 0.93f, 0.88f, 1f);
         }
+        private void CacheBone(Transform tr, ref Transform slot)
+        {
+            if (slot != null) return;
+            slot = tr;
+            _restRot[tr] = tr.localRotation;
+        }
         private void CacheNodes()
         {
             _clothByItem.Clear();
             _hairRends.Clear();
             _beardRends.Clear();
-            _allRends.Clear();
+            _restRot.Clear();
             for (int i = 0; i < _hairNodes.Length; i++) _hairNodes[i] = null;
             for (int i = 0; i < _beardNodes.Length; i++) _beardNodes[i] = null;
             var map = new (ItemType item, string name)[]
@@ -132,8 +162,26 @@ namespace IndusBuilder.Networking
             {
                 Transform tr = transforms[t];
                 string n = tr.name;
+                switch (n)
+                {
+                    case "Hips": CacheBone(tr, ref _hips); _hipsRestLocalPos = tr.localPosition; break;
+                    case "Spine": CacheBone(tr, ref _spine); break;
+                    case "Chest": CacheBone(tr, ref _chest); break;
+                    case "Head": CacheBone(tr, ref _head); break;
+                    case "UpperArm_L": CacheBone(tr, ref _upperArmL); break;
+                    case "Forearm_L": CacheBone(tr, ref _forearmL); break;
+                    case "Hand_L": CacheBone(tr, ref _handL); break;
+                    case "UpperArm_R": CacheBone(tr, ref _upperArmR); break;
+                    case "Forearm_R": CacheBone(tr, ref _forearmR); break;
+                    case "Hand_R": CacheBone(tr, ref _handR); break;
+                    case "Thigh_L": CacheBone(tr, ref _thighL); break;
+                    case "Shin_L": CacheBone(tr, ref _shinL); break;
+                    case "Foot_L": CacheBone(tr, ref _footL); break;
+                    case "Thigh_R": CacheBone(tr, ref _thighR); break;
+                    case "Shin_R": CacheBone(tr, ref _shinR); break;
+                    case "Foot_R": CacheBone(tr, ref _footR); break;
+                }
                 var rr = tr.GetComponent<Renderer>();
-                if (rr != null) _allRends.Add(rr);
                 for (int m = 0; m < map.Length; m++)
                 {
                     if (n.Contains(map[m].name) && !_clothByItem.ContainsKey(map[m].item))
@@ -173,7 +221,6 @@ namespace IndusBuilder.Networking
                 float minY = _bodyRend.bounds.min.y - transform.position.y;
                 if (Mathf.Abs(minY) > 0.005f) _modelRoot.localPosition = new Vector3(0f, -minY, 0f);
             }
-            _modelBaseLocalPos = _modelRoot.localPosition;
         }
         private void ApplyDefaultAppearance()
         {
@@ -224,15 +271,23 @@ namespace IndusBuilder.Networking
             {
                 if (int.TryParse(p[i], out int itemId) && itemId > 0)
                 {
-                    var itemType = (ItemType)itemId;
-                    if (_clothByItem.TryGetValue(itemType, out var go) && go != null) go.SetActive(true);
+                    if (_clothByItem.TryGetValue((ItemType)itemId, out var go) && go != null) go.SetActive(true);
                 }
             }
         }
-        public void ApplyNetState(Vector3 pos, float yaw, string name, ItemType heldItem, float hp, int seq)
+        public void SetDeadHidden(bool hidden)
+        {
+            if (_deadHidden == hidden) return;
+            _deadHidden = hidden;
+            if (_modelRoot != null) _modelRoot.gameObject.SetActive(!hidden);
+            if (_nameTag != null) _nameTag.gameObject.SetActive(!hidden);
+            if (_rootCol != null) _rootCol.enabled = !hidden;
+        }
+        public void ApplyNetState(Vector3 pos, float yaw, float pitch, string name, ItemType heldItem, float hp, int seq, bool grounded, bool crouching, bool sprinting, bool isDead)
         {
             if (seq > 0 && _lastPoseSeq >= 0 && seq <= _lastPoseSeq && _lastPoseSeq - seq < 5000) return;
             if (seq > 0) _lastPoseSeq = seq;
+            SetDeadHidden(isDead);
             float now = Time.unscaledTime;
             if (!_hasSnapped)
             {
@@ -259,6 +314,10 @@ namespace IndusBuilder.Networking
                 _targetPos = pos;
                 _targetYaw = yaw;
             }
+            _targetPitch = Mathf.Clamp(pitch, -75f, 75f);
+            _netGrounded = grounded;
+            _netCrouching = crouching;
+            _netSprinting = sprinting;
             _lastPacketTime = now;
             if (hp >= 0f) RemoteHealth = Mathf.Clamp(hp, 0f, 100f);
             if (!string.IsNullOrEmpty(name)) DisplayName = name;
@@ -301,10 +360,7 @@ namespace IndusBuilder.Networking
                 vis.transform.SetParent(holder.transform, false);
                 vis.transform.localScale = Vector3.one * 0.18f;
                 var mr = vis.GetComponent<Renderer>();
-                if (mr != null)
-                {
-                    mr.sharedMaterial = ToolController.CreateSafeMaterial(false, ToolController.GetItemTintColor(item));
-                }
+                if (mr != null) mr.sharedMaterial = ToolController.CreateSafeMaterial(false, ToolController.GetItemTintColor(item));
             }
             foreach (var c in vis.GetComponentsInChildren<Collider>(true)) Destroy(c);
             foreach (var rb in vis.GetComponentsInChildren<Rigidbody>(true)) Destroy(rb);
@@ -324,12 +380,13 @@ namespace IndusBuilder.Networking
         }
         public void PlaySwing(HandActionType action)
         {
-            _swingDuration = action == HandActionType.SpearThrust ? 0.30f : 0.42f;
+            _swingAction = action;
+            _swingDuration = action == HandActionType.SpearThrust ? 0.34f : (action == HandActionType.AxeChop || action == HandActionType.RockMine ? 0.52f : 0.40f);
             _swingTimer = _swingDuration;
         }
         public void PlayHitReaction()
         {
-            _hitTimer = 0.24f;
+            _hitTimer = 0.26f;
             TintRenderer(_bodyRend, new Color(0.95f, 0.32f, 0.26f, 1f));
         }
         public bool IsClothItemActive(ItemType item)
@@ -349,6 +406,90 @@ namespace IndusBuilder.Networking
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
             m.color = col;
         }
+        private void SetBonePose(Transform bone, float pitchDeg, float yawDeg, float rollDeg)
+        {
+            if (bone == null || bone.parent == null || !_restRot.TryGetValue(bone, out Quaternion rest)) return;
+            Quaternion deltaWorld = Quaternion.AngleAxis(yawDeg, transform.up)
+                * Quaternion.AngleAxis(pitchDeg, transform.right)
+                * Quaternion.AngleAxis(rollDeg, transform.forward);
+            Quaternion restWorld = bone.parent.rotation * rest;
+            bone.rotation = deltaWorld * restWorld;
+        }
+        private void AnimateSkeleton(float dt, float horizSpeed)
+        {
+            _animSpeed = Mathf.Lerp(_animSpeed, horizSpeed, dt * 10f);
+            _crouchBlend = Mathf.Lerp(_crouchBlend, _netCrouching ? 1f : 0f, dt * 10f);
+            _airBlend = Mathf.Lerp(_airBlend, _netGrounded ? 0f : 1f, dt * 10f);
+            _sprintBlend = Mathf.Lerp(_sprintBlend, (_netSprinting && horizSpeed > 2.5f) ? 1f : 0f, dt * 8f);
+            _aimPitch = Mathf.Lerp(_aimPitch, _targetPitch, dt * 12f);
+            float move01 = Mathf.Clamp01(_animSpeed / 4.5f);
+            float freq = Mathf.Lerp(6.5f, 11.2f, _sprintBlend);
+            if (_netGrounded && move01 > 0.05f) _gaitPhase += dt * freq * Mathf.Lerp(0.6f, 1.08f, move01);
+            float s = Mathf.Sin(_gaitPhase);
+            float c = Mathf.Cos(_gaitPhase);
+            float breath = Mathf.Sin(Time.time * 2.1f);
+            float legAmp = Mathf.Lerp(34f, 54f, _sprintBlend) * move01 * (1f - _airBlend);
+            float armAmp = Mathf.Lerp(28f, 48f, _sprintBlend) * move01 * (1f - _airBlend);
+            float bounceY = Mathf.Abs(s) * Mathf.Lerp(0.03f, 0.065f, _sprintBlend) * move01 * (1f - _airBlend);
+            float crouchDrop = _crouchBlend * 0.28f;
+            if (_hips != null) _hips.localPosition = _hipsRestLocalPos + new Vector3(0f, bounceY - crouchDrop, 0f);
+            float hitLean = _hitTimer > 0f ? -16f * (_hitTimer / 0.26f) : 0f;
+            float spineLean = _crouchBlend * 18f + _sprintBlend * 12f + hitLean;
+            float twist = s * Mathf.Lerp(7f, 12f, _sprintBlend) * move01;
+            float swingPct = 0f;
+            float swingWind = 0f;
+            float swingHit = 0f;
+            if (_swingTimer > 0f)
+            {
+                _swingTimer = Mathf.Max(0f, _swingTimer - dt);
+                swingPct = 1f - (_swingTimer / Mathf.Max(0.05f, _swingDuration));
+                swingWind = Mathf.Sin(Mathf.Clamp01(swingPct / 0.35f) * Mathf.PI);
+                swingHit = Mathf.Sin(Mathf.Clamp01((swingPct - 0.30f) / 0.55f) * Mathf.PI);
+            }
+            float chestSwingYaw = _swingTimer > 0f ? (swingWind * -20f + swingHit * 26f) : 0f;
+            SetBonePose(_hips, 0f, -twist * 0.5f, 0f);
+            SetBonePose(_spine, spineLean * 0.55f, twist * 0.6f, 0f);
+            SetBonePose(_chest, spineLean * 0.45f + breath * 2.2f, twist * 0.8f + chestSwingYaw, 0f);
+            SetBonePose(_head, _aimPitch * 0.65f - spineLean * 0.35f + hitLean * 0.5f, -twist * 0.4f, 0f);
+            float thighL = s * legAmp - _crouchBlend * 42f - _airBlend * 22f;
+            float thighR = -s * legAmp - _crouchBlend * 42f + _airBlend * 10f;
+            float kneeL = Mathf.Max(0f, -c) * Mathf.Lerp(40f, 68f, _sprintBlend) * move01 * (1f - _airBlend) + _crouchBlend * 66f + _airBlend * 38f;
+            float kneeR = Mathf.Max(0f, c) * Mathf.Lerp(40f, 68f, _sprintBlend) * move01 * (1f - _airBlend) + _crouchBlend * 66f + _airBlend * 24f;
+            SetBonePose(_thighL, thighL, 0f, 0f);
+            SetBonePose(_shinL, kneeL, 0f, 0f);
+            SetBonePose(_footL, -kneeL * 0.35f - thighL * 0.2f, 0f, 0f);
+            SetBonePose(_thighR, thighR, 0f, 0f);
+            SetBonePose(_shinR, kneeR, 0f, 0f);
+            SetBonePose(_footR, -kneeR * 0.35f - thighR * 0.2f, 0f, 0f);
+            float armL = -s * armAmp - _airBlend * 28f - _crouchBlend * 12f;
+            float elbowL = -Mathf.Max(10f, Mathf.Abs(s) * 28f * move01 + _crouchBlend * 20f);
+            SetBonePose(_upperArmL, armL, 0f, -6f - _airBlend * 14f);
+            SetBonePose(_forearmL, elbowL, 0f, 0f);
+            SetBonePose(_handL, 0f, 0f, 0f);
+            bool holding = ActiveItem != ItemType.None;
+            float baseArmR = holding ? -38f : s * armAmp;
+            float baseElbowR = holding ? -34f : -Mathf.Max(10f, Mathf.Abs(s) * 28f * move01);
+            float swArm = 0f;
+            float swElbow = 0f;
+            float swRoll = 6f + _airBlend * 14f;
+            if (_swingTimer > 0f)
+            {
+                if (_swingAction == HandActionType.SpearThrust)
+                {
+                    swArm = swingWind * 18f - swingHit * 48f;
+                    swElbow = swingWind * -35f + swingHit * 28f;
+                }
+                else
+                {
+                    swArm = swingWind * -72f + swingHit * 84f;
+                    swElbow = swingWind * -28f + swingHit * 22f;
+                    swRoll += swingWind * 12f - swingHit * 18f;
+                }
+            }
+            SetBonePose(_upperArmR, baseArmR + swArm - _airBlend * 18f, 0f, swRoll);
+            SetBonePose(_forearmR, baseElbowR + swElbow, 0f, 0f);
+            SetBonePose(_handR, holding ? 14f : 0f, 0f, 0f);
+        }
         private void Update()
         {
             float dt = Time.deltaTime;
@@ -356,39 +497,13 @@ namespace IndusBuilder.Networking
             Vector3 desired = _targetPos + _netVel * extrap;
             transform.position = Vector3.Lerp(transform.position, desired, Mathf.Clamp01(dt * 15f));
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, _targetYaw, 0f), Mathf.Clamp01(dt * 15f));
-            float horizSpeed = new Vector2(_netVel.x, _netVel.z).magnitude;
-            if (_modelRoot != null)
-            {
-                if (horizSpeed > 0.2f) _walkPhase += dt * Mathf.Lerp(6f, 11.5f, Mathf.Clamp01(horizSpeed / 6f));
-                float bob = horizSpeed > 0.2f ? Mathf.Abs(Mathf.Sin(_walkPhase)) * 0.045f : Mathf.Sin(Time.time * 1.8f) * 0.008f;
-                float sway = horizSpeed > 0.2f ? Mathf.Sin(_walkPhase) * 2.6f : 0f;
-                float hitLean = _hitTimer > 0f ? -12f * (_hitTimer / 0.24f) : 0f;
-                _modelRoot.localPosition = _modelBaseLocalPos + new Vector3(0f, bob, 0f);
-                _modelRoot.localRotation = Quaternion.Euler(hitLean, 0f, sway);
-            }
-            if (_handSocket != null)
-            {
-                if (_swingTimer > 0f)
-                {
-                    _swingTimer = Mathf.Max(0f, _swingTimer - dt);
-                    float u = 1f - (_swingTimer / Mathf.Max(0.05f, _swingDuration));
-                    float swing = Mathf.Sin(u * Mathf.PI);
-                    _handSocket.localPosition = _handBaseLocalPos + new Vector3(-0.06f * swing, 0.14f * swing, 0.22f * swing);
-                    _handSocket.localRotation = _handBaseLocalRot * Quaternion.Euler(46f * swing, -12f * swing, 0f);
-                }
-                else
-                {
-                    float idleY = horizSpeed > 0.2f ? Mathf.Sin(_walkPhase) * 0.03f : 0f;
-                    _handSocket.localPosition = _handBaseLocalPos + new Vector3(0f, idleY, 0f);
-                    _handSocket.localRotation = _handBaseLocalRot;
-                }
-            }
+            if (!_deadHidden && HasSkeleton) AnimateSkeleton(dt, new Vector2(_netVel.x, _netVel.z).magnitude);
             if (_hitTimer > 0f)
             {
                 _hitTimer -= dt;
                 if (_hitTimer <= 0f) TintRenderer(_bodyRend, _skinColor);
             }
-            if (_nameTag != null && Camera.main != null)
+            if (_nameTag != null && _nameTag.gameObject.activeSelf && Camera.main != null)
             {
                 _nameTag.transform.rotation = Quaternion.LookRotation(_nameTag.transform.position - Camera.main.transform.position, Vector3.up);
             }

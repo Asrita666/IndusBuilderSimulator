@@ -831,6 +831,7 @@ namespace IndusBuilder.World
         }
         private void SpawnLoot()
         {
+            if (IsNetMirror || IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote) return;
             Vector3 p = transform.position + Vector3.up * 0.4f;
             switch (_kind)
             {

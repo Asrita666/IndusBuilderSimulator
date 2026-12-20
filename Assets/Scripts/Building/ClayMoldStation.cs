@@ -91,6 +91,14 @@ namespace IndusBuilder.Building
             _dryTimer = Mathf.Max(0f, _dryTimer - extraSeconds);
             if (_dryTimer <= 0f) _state = MoldState.Ready;
             UpdateVisuals();
+            BroadcastState();
+        }
+        private void BroadcastState()
+        {
+            if (!IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote && IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive)
+            {
+                IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastMoldState(transform.position, (int)_state, _clayFilled, _dryTimer);
+            }
         }
         public bool Interact(IPlayerInteractor player)
         {
@@ -120,6 +128,7 @@ namespace IndusBuilder.Building
                 }
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(transform.position);
                 UpdateVisuals();
+                BroadcastState();
                 return true;
             }
             if (_state == MoldState.Ready)
@@ -140,6 +149,7 @@ namespace IndusBuilder.Building
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
                 if (player.Tutorial != null) player.Tutorial.NotifyPlasterMixed();
                 UpdateVisuals();
+                BroadcastState();
                 return true;
             }
             if (_state == MoldState.Drying && player.Tutorial != null)

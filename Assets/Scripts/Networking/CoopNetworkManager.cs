@@ -49,6 +49,7 @@ namespace IndusBuilder.Networking
         public static bool IsOnlineActive => Instance != null && (Instance.InLobby || Instance.Role != CoopRole.Offline);
         public static bool ApplyingRemote { get; private set; }
         [SerializeField] private GameObject _survivorPrefab;
+        public GameObject SurvivorPrefab => _survivorPrefab;
         public CoopRole Role { get; private set; } = CoopRole.Offline;
         public string LocalPeerId { get; private set; }
         public string LocalPlayerName = "Строитель";
@@ -714,7 +715,7 @@ namespace IndusBuilder.Networking
             _worldOpLog.Add(pkt);
             if (_worldOpLog.Count > MaxWorldLog) _worldOpLog.RemoveAt(0);
         }
-        private string BuildAppearancePayload()
+        public string BuildAppearancePayload()
         {
             var app = CharacterAppearanceManager.EnsureExists();
             EnsureSceneRefs();
@@ -825,11 +826,42 @@ namespace IndusBuilder.Networking
         }
         public void BroadcastDropSpawn(string netId, ItemType item, int count, Vector3 pos, Vector3 impulse)
         {
-            SendPacket(new CoopPacket { Type = "drop_spawn", Text = netId, X = pos.x, Y = pos.y, Z = pos.z, IntA = (int)item, IntB = count, FloatA = impulse.x, FloatB = impulse.z }, true);
+            var pkt = new CoopPacket { Type = "drop_spawn", Text = netId, X = pos.x, Y = pos.y, Z = pos.z, IntA = (int)item, IntB = count, FloatA = impulse.x, FloatB = impulse.z };
+            RecordWorldOp(pkt);
+            SendPacket(pkt, true);
         }
-        public void BroadcastDropCollect(string netId)
+        public void BroadcastDropCollect(string netId, Vector3 pos, ItemType item)
         {
-            SendPacket(new CoopPacket { Type = "drop_collect", Text = netId }, true);
+            var pkt = new CoopPacket { Type = "drop_collect", Text = netId ?? string.Empty, X = pos.x, Y = pos.y, Z = pos.z, IntA = (int)item };
+            if (!string.IsNullOrEmpty(netId)) _worldOpLog.RemoveAll(o => o.Type == "drop_spawn" && o.Text == netId);
+            else RecordWorldOp(pkt);
+            SendPacket(pkt, true);
+        }
+        public void BroadcastDropUpdate(string netId, Vector3 pos, ItemType item, int newCount)
+        {
+            SendPacket(new CoopPacket { Type = "drop_update", Text = netId ?? string.Empty, X = pos.x, Y = pos.y, Z = pos.z, IntA = (int)item, IntB = newCount }, true);
+        }
+        public void BroadcastStationState(Vector3 pos, string statePayload)
+        {
+            var pkt = new CoopPacket { Type = "station_state", X = pos.x, Y = pos.y, Z = pos.z, Text = statePayload };
+            RecordWorldOp(pkt);
+            SendPacket(pkt, true);
+        }
+        public void BroadcastMoldState(Vector3 pos, int state, int filled, float dryTimer)
+        {
+            var pkt = new CoopPacket { Type = "mold_state", X = pos.x, Y = pos.y, Z = pos.z, IntA = state, IntB = filled, FloatA = dryTimer };
+            RecordWorldOp(pkt);
+            SendPacket(pkt, true);
+        }
+        public void BroadcastWorldTime(float hour)
+        {
+            SendPacket(new CoopPacket { Type = "world_time", FloatA = hour }, true);
+        }
+        public void BroadcastPlayerDied(Vector3 pos, float yaw, Vector3 hitDir, string appearancePayload)
+        {
+            var ic = CultureInfo.InvariantCulture;
+            string meta = $"{hitDir.x.ToString("F2", ic)},{hitDir.y.ToString("F2", ic)},{hitDir.z.ToString("F2", ic)}|{appearancePayload}";
+            SendPacket(new CoopPacket { Type = "player_died", Name = LocalPlayerName, X = pos.x, Y = pos.y, Z = pos.z, Yaw = yaw, Text = meta }, true);
         }
         public void BroadcastAnimalHit(int netId, float dmg, Vector3 dir)
         {
@@ -879,7 +911,8 @@ namespace IndusBuilder.Networking
                         Vector3 p = _dpc.transform.position;
                         int itemInt = (int)_rig.ActiveItem;
                         float hp = _inventory != null ? _inventory.Health : 100f;
-                        SendPacket(new CoopPacket { Type = "pose", Name = LocalPlayerName, X = p.x, Y = p.y, Z = p.z, Yaw = _dpc.transform.eulerAngles.y, IntA = itemInt, IntB = ++_poseSeq, FloatA = hp }, false);
+                        int flags = (_dpc.IsGrounded ? 1 : 0) | (_dpc.IsCrouching ? 2 : 0) | (_dpc.IsSprinting ? 4 : 0) | ((_inventory != null && _inventory.IsDead) ? 8 : 0);
+                        SendPacket(new CoopPacket { Type = "pose", Name = LocalPlayerName, X = p.x, Y = p.y, Z = p.z, Yaw = _dpc.transform.eulerAngles.y, Seed = flags, IntA = itemInt, IntB = ++_poseSeq, FloatA = hp, FloatB = _dpc.Pitch }, false);
                     }
                 }
                 if (Role == CoopRole.Host)
@@ -989,17 +1022,49 @@ namespace IndusBuilder.Networking
                 }
                 case "world_time":
                 {
-                    if (_atmosphere != null && Role == CoopRole.Client)
+                    if (_atmosphere != null)
                     {
                         float cur = _atmosphere.TimeOfDay;
-                        if (Mathf.Abs(Mathf.DeltaAngle(cur * 15f, pkt.FloatA * 15f)) > 3f) _atmosphere.SetTimeConfig(pkt.FloatA, true);
+                        if (Mathf.Abs(Mathf.DeltaAngle(cur * 15f, pkt.FloatA * 15f)) > 2f) _atmosphere.SetTimeConfig(pkt.FloatA, true);
                     }
                     break;
                 }
                 case "pose":
                 {
                     var av = EnsureAvatar(pkt.PeerId, pkt.Name);
-                    av.ApplyNetState(new Vector3(pkt.X, pkt.Y, pkt.Z), pkt.Yaw, pkt.Name, (ItemType)pkt.IntA, pkt.FloatA > 0f ? pkt.FloatA : -1f, pkt.IntB);
+                    int flags = pkt.Seed;
+                    bool grounded = (flags & 1) != 0 || flags == 0;
+                    bool crouching = (flags & 2) != 0;
+                    bool sprinting = (flags & 4) != 0;
+                    bool isDead = (flags & 8) != 0;
+                    av.ApplyNetState(new Vector3(pkt.X, pkt.Y, pkt.Z), pkt.Yaw, pkt.FloatB, pkt.Name, (ItemType)pkt.IntA, pkt.FloatA > 0f ? pkt.FloatA : -1f, pkt.IntB, grounded, crouching, sprinting, isDead);
+                    break;
+                }
+                case "player_died":
+                {
+                    var av = EnsureAvatar(pkt.PeerId, pkt.Name);
+                    av.SetDeadHidden(true);
+                    Vector3 hitDir = Vector3.back;
+                    string appPayload = string.Empty;
+                    if (!string.IsNullOrEmpty(pkt.Text))
+                    {
+                        int sep = pkt.Text.IndexOf('|');
+                        string dirPart = sep >= 0 ? pkt.Text.Substring(0, sep) : pkt.Text;
+                        appPayload = sep >= 0 && sep + 1 < pkt.Text.Length ? pkt.Text.Substring(sep + 1) : string.Empty;
+                        string[] d = dirPart.Split(',');
+                        if (d.Length >= 3)
+                        {
+                            var ic = CultureInfo.InvariantCulture;
+                            float.TryParse(d[0], NumberStyles.Float, ic, out float hx);
+                            float.TryParse(d[1], NumberStyles.Float, ic, out float hy);
+                            float.TryParse(d[2], NumberStyles.Float, ic, out float hz);
+                            hitDir = new Vector3(hx, hy, hz);
+                        }
+                    }
+                    if (_survivorPrefab != null)
+                    {
+                        PlayerRagdollCorpse.Spawn(_survivorPrefab, new Vector3(pkt.X, pkt.Y, pkt.Z), pkt.Yaw, appPayload, hitDir * 3.2f, 18f);
+                    }
                     break;
                 }
                 case "appearance":
@@ -1146,7 +1211,31 @@ namespace IndusBuilder.Networking
                     for (int i = 0; i < cols.Length; i++)
                     {
                         var dr = cols[i].GetComponentInParent<InteractiveDoorPiece>();
-                        if (dr != null) { dr.SetOpenImmediate(pkt.IntA == 1); break; }
+                        if (dr != null) { dr.SetOpenSmooth(pkt.IntA == 1); break; }
+                    }
+                    RecordWorldOp(pkt);
+                    break;
+                }
+                case "station_state":
+                {
+                    Vector3 p = new Vector3(pkt.X, pkt.Y, pkt.Z);
+                    var cols = Physics.OverlapSphere(p, 0.95f);
+                    for (int i = 0; i < cols.Length; i++)
+                    {
+                        var st = cols[i].GetComponentInParent<CampStationPiece>();
+                        if (st != null) { st.ApplyNetState(pkt.Text); break; }
+                    }
+                    RecordWorldOp(pkt);
+                    break;
+                }
+                case "mold_state":
+                {
+                    Vector3 p = new Vector3(pkt.X, pkt.Y, pkt.Z);
+                    var cols = Physics.OverlapSphere(p, 0.95f);
+                    for (int i = 0; i < cols.Length; i++)
+                    {
+                        var ml = cols[i].GetComponentInParent<ClayMoldStation>();
+                        if (ml != null) { ml.RestoreState((MoldState)pkt.IntA, pkt.IntB, pkt.FloatA); break; }
                     }
                     RecordWorldOp(pkt);
                     break;
@@ -1252,15 +1341,57 @@ namespace IndusBuilder.Networking
                     if (!string.IsNullOrEmpty(pkt.Text) && _syncedDrops.ContainsKey(pkt.Text)) break;
                     var dp = WorldPickupItem.SpawnDropSynced((ItemType)pkt.IntA, Mathf.Max(1, pkt.IntB), new Vector3(pkt.X, pkt.Y, pkt.Z), new Vector3(pkt.FloatA, 1.4f, pkt.FloatB), pkt.Text);
                     if (dp != null && !string.IsNullOrEmpty(pkt.Text)) _syncedDrops[pkt.Text] = dp;
+                    RecordWorldOp(pkt);
                     break;
                 }
                 case "drop_collect":
                 {
+                    bool removed = false;
                     if (!string.IsNullOrEmpty(pkt.Text) && _syncedDrops.TryGetValue(pkt.Text, out var dp))
                     {
                         if (dp != null) Destroy(dp.gameObject);
                         _syncedDrops.Remove(pkt.Text);
+                        _worldOpLog.RemoveAll(o => o.Type == "drop_spawn" && o.Text == pkt.Text);
+                        removed = true;
                     }
+                    if (!removed)
+                    {
+                        Vector3 p = new Vector3(pkt.X, pkt.Y, pkt.Z);
+                        var targetType = (ItemType)pkt.IntA;
+                        var pickups = FindObjectsByType<WorldPickupItem>();
+                        WorldPickupItem best = null;
+                        float bestSq = 2.25f;
+                        for (int i = 0; i < pickups.Length; i++)
+                        {
+                            if (pickups[i] == null) continue;
+                            if (targetType != ItemType.None && pickups[i].Item != targetType) continue;
+                            float d = (pickups[i].transform.position - p).sqrMagnitude;
+                            if (d < bestSq) { bestSq = d; best = pickups[i]; }
+                        }
+                        if (best != null) Destroy(best.gameObject);
+                        RecordWorldOp(pkt);
+                    }
+                    break;
+                }
+                case "drop_update":
+                {
+                    WorldPickupItem target = null;
+                    if (!string.IsNullOrEmpty(pkt.Text) && _syncedDrops.TryGetValue(pkt.Text, out var dp)) target = dp;
+                    if (target == null)
+                    {
+                        Vector3 p = new Vector3(pkt.X, pkt.Y, pkt.Z);
+                        var targetType = (ItemType)pkt.IntA;
+                        var pickups = FindObjectsByType<WorldPickupItem>();
+                        float bestSq = 2.25f;
+                        for (int i = 0; i < pickups.Length; i++)
+                        {
+                            if (pickups[i] == null) continue;
+                            if (targetType != ItemType.None && pickups[i].Item != targetType) continue;
+                            float d = (pickups[i].transform.position - p).sqrMagnitude;
+                            if (d < bestSq) { bestSq = d; target = pickups[i]; }
+                        }
+                    }
+                    if (target != null) target.SetCountFromNet(pkt.IntB);
                     break;
                 }
             }

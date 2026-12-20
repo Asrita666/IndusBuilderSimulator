@@ -241,6 +241,7 @@ namespace IndusBuilder.Building
                             _kilnReadyItem = _cookReadyItem;
                             _kilnReadyCount = 1;
                             if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
+                            BroadcastNetState();
                         }
                     }
                     if (_charcoalTimer >= 18f)
@@ -250,6 +251,7 @@ namespace IndusBuilder.Building
                         {
                             _kilnReadyItem = ItemType.Charcoal;
                             _kilnReadyCount++;
+                            BroadcastNetState();
                         }
                     }
                     if (_fuelTimer <= 0f)
@@ -257,6 +259,7 @@ namespace IndusBuilder.Building
                         _fuelTimer = 0f;
                         _isLit = false;
                         SyncFireVisuals();
+                        BroadcastNetState();
                     }
                 }
                 else if (_kind == CampStationKind.ClayKiln && _kilnTimer > 0f)
@@ -285,9 +288,73 @@ namespace IndusBuilder.Building
                         }
                         _kilnMode = 0;
                         SyncFireVisuals();
+                        BroadcastNetState();
                     }
                 }
             }
+        }
+        public string ExportNetState()
+        {
+            var ic = System.Globalization.CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder(160);
+            sb.Append(_isLit ? "1" : "0").Append(',')
+                .Append(_fuelTimer.ToString("F1", ic)).Append(',')
+                .Append(_kilnMode).Append(',')
+                .Append(_kilnTimer.ToString("F1", ic)).Append(',')
+                .Append((int)_kilnReadyItem).Append(',')
+                .Append(_kilnReadyCount).Append(',')
+                .Append(_cookTimer.ToString("F1", ic)).Append(',')
+                .Append((int)_cookReadyItem).Append(',')
+                .Append(_charcoalTimer.ToString("F1", ic)).Append('|');
+            for (int i = 0; i < _storedItems.Count; i++)
+            {
+                if (i > 0) sb.Append(';');
+                sb.Append((int)_storedItems[i].Item).Append(':').Append(_storedItems[i].Count).Append(':').Append(_storedItems[i].Durability.ToString("F1", ic));
+            }
+            return sb.ToString();
+        }
+        public void ApplyNetState(string payload)
+        {
+            if (string.IsNullOrEmpty(payload)) return;
+            var ic = System.Globalization.CultureInfo.InvariantCulture;
+            string[] parts = payload.Split('|');
+            string[] f = parts[0].Split(',');
+            if (f.Length >= 9)
+            {
+                _isLit = f[0] == "1";
+                float.TryParse(f[1], System.Globalization.NumberStyles.Float, ic, out _fuelTimer);
+                int.TryParse(f[2], out _kilnMode);
+                float.TryParse(f[3], System.Globalization.NumberStyles.Float, ic, out _kilnTimer);
+                if (int.TryParse(f[4], out int kr)) _kilnReadyItem = (ItemType)kr;
+                int.TryParse(f[5], out _kilnReadyCount);
+                float.TryParse(f[6], System.Globalization.NumberStyles.Float, ic, out _cookTimer);
+                if (int.TryParse(f[7], out int cr)) _cookReadyItem = (ItemType)cr;
+                float.TryParse(f[8], System.Globalization.NumberStyles.Float, ic, out _charcoalTimer);
+            }
+            if (parts.Length >= 2)
+            {
+                _storedItems.Clear();
+                if (!string.IsNullOrEmpty(parts[1]))
+                {
+                    string[] items = parts[1].Split(';');
+                    for (int i = 0; i < items.Length; i++)
+                    {
+                        string[] s = items[i].Split(':');
+                        if (s.Length < 2) continue;
+                        if (int.TryParse(s[0], out int it) && int.TryParse(s[1], out int cnt))
+                        {
+                            float dur = s.Length >= 3 && float.TryParse(s[2], System.Globalization.NumberStyles.Float, ic, out float dv) ? dv : 0f;
+                            _storedItems.Add(new ItemSlotData { Item = (ItemType)it, Count = cnt, Durability = dur });
+                        }
+                    }
+                }
+            }
+            SyncFireVisuals();
+        }
+        private void BroadcastNetState()
+        {
+            if (IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote || !IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive) return;
+            IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastStationState(transform.position, ExportNetState());
         }
         public void SetLit(bool lit)
         {
@@ -352,6 +419,12 @@ namespace IndusBuilder.Building
         public int KilnReadyCount => _kilnReadyCount;
         public bool Interact(IPlayerInteractor player)
         {
+            bool changed = InteractInternal(player);
+            if (changed && _kind != CampStationKind.Workbench && _kind != CampStationKind.LeafBedroll) BroadcastNetState();
+            return changed;
+        }
+        private bool InteractInternal(IPlayerInteractor player)
+        {
             if (player == null || player.Inventory == null) return false;
             switch (_kind)
             {
@@ -415,6 +488,7 @@ namespace IndusBuilder.Building
                     if (atm != null && (atm.TimeOfDay < 6.5f || atm.TimeOfDay >= 18.5f))
                     {
                         atm.SetTimeConfig(7.0f, true);
+                        if (!IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote && IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive) IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastWorldTime(7.0f);
                         player.Inventory.WarmUp(36.6f, 25f);
                         if (player.Tutorial != null) player.Tutorial.ShowToast("Доброе утро! Вы отдохнули и согрелись", false);
                     }

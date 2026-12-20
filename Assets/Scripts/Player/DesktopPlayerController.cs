@@ -54,6 +54,9 @@ namespace IndusBuilder.Player
         public FirstPersonHandAnimator HandAnimator => _handAnim;
         public float JumpCooldownTimer => _jumpCooldownTimer;
         public bool IsCrouching => _isCrouching;
+        public float Pitch => _pitch;
+        public bool IsGrounded => _cc != null && _cc.isGrounded;
+        public bool IsSprinting { get; private set; }
         public float HorizontalSpeed => new Vector2(_horizVel.x, _horizVel.z).magnitude;
         public void SetupReferences(Camera cam, Transform handAnchor, PlayerRigSwitcher rig, ToolController tools)
         {
@@ -279,6 +282,7 @@ namespace IndusBuilder.Player
             bool inWater = _rig != null && _rig.PoolVolume != null && _rig.PoolVolume.IsPointInWater(transform.position);
             bool deepWater = VoxelWorldManager.IsUnderwater(transform.position.x, transform.position.z) && transform.position.y < VoxelWorldManager.WaterLevelY - 0.35f;
             bool sprinting = allowMoveInput && kb.leftShiftKey.isPressed && !_isCrouching && move.y > 0.1f && !inWater;
+            IsSprinting = sprinting;
             float waterSlow = inWater ? 0.58f : 1f;
             float crouchSlow = _isCrouching ? 0.55f : 1f;
             float landSlow = _landingSlowTimer > 0f ? 0.68f : 1f;

@@ -8,6 +8,7 @@ CHAR_PATH = r"C:\IndusBuilderSimulator\Assets\Art\Character\survivor_character.g
 TEX_DIR = r"C:\IndusBuilderSimulator\Assets\Art\Character\Textures"
 ICON_DIR = r"C:\IndusBuilderSimulator\Assets\Art\Icons"
 PREVIEW_PNG = r"C:\IndusBuilderSimulator\Temp\character_b1_preview.png"
+import sys
 def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 def set_mat(obj, mat):
@@ -633,11 +634,148 @@ def build_character_objects():
     res.update(hairs)
     res.update(beards)
     return res
+def smooth_step(a, b, x):
+    if b <= a:
+        return 1.0 if x >= b else 0.0
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3.0 - 2.0 * t)
+def normalize_weights(wdict):
+    clean = {k: v for k, v in wdict.items() if v > 0.002}
+    if not clean:
+        return {"Hips": 1.0}
+    total = sum(clean.values())
+    return {k: v / total for k, v in clean.items()}
+def compute_body_weights(co):
+    x, y, z = co.x, co.y, co.z
+    ax = abs(x)
+    w = {}
+    if z >= 1.48:
+        t = smooth_step(1.44, 1.54, z)
+        w["Head"] = t
+        w["Chest"] = 1.0 - t
+        return normalize_weights(w)
+    if ax > 0.165 and z > 0.72:
+        side = "R" if x > 0.0 else "L"
+        arm_blend = smooth_step(0.155, 0.210, ax)
+        if z >= 1.06:
+            elbow = smooth_step(1.02, 1.10, z)
+            w["UpperArm_" + side] = arm_blend * elbow
+            w["Forearm_" + side] = arm_blend * (1.0 - elbow)
+        else:
+            wrist = smooth_step(0.79, 0.85, z)
+            w["Forearm_" + side] = arm_blend * wrist
+            w["Hand_" + side] = arm_blend * (1.0 - wrist)
+        torso_w = 1.0 - arm_blend
+        if torso_w > 0.01:
+            t_ch = smooth_step(1.18, 1.30, z)
+            w["Chest"] = torso_w * t_ch
+            w["Spine"] = torso_w * (1.0 - t_ch)
+        return normalize_weights(w)
+    if z < 0.89:
+        side = "R" if x > 0.0 else "L"
+        hip_t = smooth_step(0.84, 0.94, z)
+        leg_w = 1.0 - hip_t
+        if hip_t > 0.01:
+            w["Hips"] = hip_t
+        if leg_w > 0.01:
+            if z >= 0.47:
+                knee = smooth_step(0.42, 0.52, z)
+                w["Thigh_" + side] = leg_w * knee
+                w["Shin_" + side] = leg_w * (1.0 - knee)
+            else:
+                ankle = smooth_step(0.06, 0.13, z)
+                w["Shin_" + side] = leg_w * ankle
+                w["Foot_" + side] = leg_w * (1.0 - ankle)
+        return normalize_weights(w)
+    if z < 1.06:
+        t = smooth_step(1.00, 1.11, z)
+        w["Hips"] = 1.0 - t
+        w["Spine"] = t
+    elif z < 1.26:
+        t = smooth_step(1.18, 1.30, z)
+        w["Spine"] = 1.0 - t
+        w["Chest"] = t
+    else:
+        t = smooth_step(1.44, 1.54, z)
+        w["Chest"] = 1.0 - t
+        w["Head"] = t
+    return normalize_weights(w)
+def build_armature_and_skin(objs):
+    bone_defs = [
+        ("Hips", None, (0.0, 0.005, 0.90), (0.0, 0.008, 1.06)),
+        ("Spine", "Hips", (0.0, 0.008, 1.06), (0.0, 0.004, 1.24)),
+        ("Chest", "Spine", (0.0, 0.004, 1.24), (0.0, 0.002, 1.48)),
+        ("Head", "Chest", (0.0, 0.002, 1.48), (0.0, 0.004, 1.74)),
+        ("UpperArm_L", "Chest", (-0.185, 0.008, 1.36), (-0.272, 0.018, 1.06)),
+        ("Forearm_L", "UpperArm_L", (-0.272, 0.018, 1.06), (-0.312, -0.035, 0.81)),
+        ("Hand_L", "Forearm_L", (-0.312, -0.035, 0.81), (-0.315, -0.045, 0.72)),
+        ("UpperArm_R", "Chest", (0.185, 0.008, 1.36), (0.272, 0.018, 1.06)),
+        ("Forearm_R", "UpperArm_R", (0.272, 0.018, 1.06), (0.312, -0.035, 0.81)),
+        ("Hand_R", "Forearm_R", (0.312, -0.035, 0.81), (0.315, -0.045, 0.72)),
+        ("Thigh_L", "Hips", (-0.102, 0.006, 0.89), (-0.108, -0.012, 0.47)),
+        ("Shin_L", "Thigh_L", (-0.108, -0.012, 0.47), (-0.108, 0.008, 0.08)),
+        ("Foot_L", "Shin_L", (-0.108, 0.008, 0.08), (-0.108, -0.140, 0.035)),
+        ("Thigh_R", "Hips", (0.102, 0.006, 0.89), (0.108, -0.012, 0.47)),
+        ("Shin_R", "Thigh_R", (0.108, -0.012, 0.47), (0.108, 0.008, 0.08)),
+        ("Foot_R", "Shin_R", (0.108, 0.008, 0.08), (0.108, -0.140, 0.035)),
+    ]
+    arm_data = bpy.data.armatures.new("SurvivorRig")
+    arm_obj = bpy.data.objects.new("SurvivorRig", arm_data)
+    bpy.context.collection.objects.link(arm_obj)
+    bpy.ops.object.select_all(action='DESELECT')
+    arm_obj.select_set(True)
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb_map = {}
+    for bname, pname, head, tail in bone_defs:
+        eb = arm_data.edit_bones.new(bname)
+        eb.head = Vector(head)
+        eb.tail = Vector(tail)
+        if pname and pname in eb_map:
+            eb.parent = eb_map[pname]
+        eb_map[bname] = eb
+    bpy.ops.object.mode_set(mode='OBJECT')
+    mesh_list = []
+    for k, val in objs.items():
+        if isinstance(val, list):
+            for sub in val:
+                if sub is not None and sub.type == 'MESH' and sub not in mesh_list:
+                    mesh_list.append(sub)
+        elif val is not None and val.type == 'MESH' and val not in mesh_list:
+            mesh_list.append(val)
+    for o in bpy.context.scene.objects:
+        if o.type == 'MESH' and o not in mesh_list:
+            mesh_list.append(o)
+    for obj in mesh_list:
+        nm = obj.name
+        obj.parent = arm_obj
+        mod = obj.modifiers.new("Armature", 'ARMATURE')
+        mod.object = arm_obj
+        vg_map = {}
+        for bname, _, _, _ in bone_defs:
+            vg_map[bname] = obj.vertex_groups.new(name=bname)
+        is_head_only = (
+            "Eyes" in nm or "Sclera" in nm or "Brows" in nm
+            or "Hair" in nm or "Beard" in nm or "Cloth_Head_" in nm
+        )
+        is_back_only = "Cloth_Back_" in nm
+        for v in obj.data.vertices:
+            if is_head_only:
+                vg_map["Head"].add([v.index], 1.0, 'REPLACE')
+            elif is_back_only:
+                vg_map["Chest"].add([v.index], 1.0, 'REPLACE')
+            else:
+                co = obj.matrix_world @ v.co
+                wd = compute_body_weights(co)
+                for bname, wt in wd.items():
+                    vg_map[bname].add([v.index], wt, 'REPLACE')
+    return arm_obj
 def export_character_glb():
     clear_scene()
-    build_character_objects()
+    objs = build_character_objects()
+    build_armature_and_skin(objs)
     os.makedirs(os.path.dirname(CHAR_PATH), exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=CHAR_PATH, export_format='GLB', export_materials='EXPORT', export_yup=True)
+    bpy.ops.export_scene.gltf(filepath=CHAR_PATH, export_format='GLB', export_materials='EXPORT', export_skins=True, export_yup=True)
 def render_clothing_icons():
     os.makedirs(ICON_DIR, exist_ok=True)
     cloth_keys = [
@@ -713,7 +851,8 @@ def render_clothing_icons():
         keep.hide_render = True
 def main():
     export_character_glb()
-    render_clothing_icons()
-    print("CHARACTER_SCULPTED_V2_COMPLETE")
+    if "--glb-only" not in sys.argv:
+        render_clothing_icons()
+    print("CHARACTER_SCULPTED_V3_RIGGED_COMPLETE")
 if __name__ == "__main__":
     main()

@@ -48,6 +48,7 @@ namespace IndusBuilder.Inventory
         private string _deathCause = string.Empty;
         private float _sessionSurvivalSeconds;
         private int _deathCount;
+        private Vector3 _lastHitDir = Vector3.back;
         public event Action OnChanged;
         public event Action<string> OnPickupFeed;
         public event Action<string> OnPlayerDied;
@@ -643,9 +644,56 @@ namespace IndusBuilder.Inventory
             _health = 0f;
             _deathCause = string.IsNullOrEmpty(cause) ? "Потеря здоровья" : cause;
             _deathCount++;
+            var dpc = GetComponentInChildren<IndusBuilder.Player.DesktopPlayerController>();
+            Vector3 deathPos = dpc != null ? dpc.transform.position : transform.position;
+            float deathYaw = dpc != null ? dpc.transform.eulerAngles.y : transform.eulerAngles.y;
+            string preDeathApp = IndusBuilder.Networking.CoopNetworkManager.Instance != null
+                ? IndusBuilder.Networking.CoopNetworkManager.Instance.BuildAppearancePayload()
+                : string.Empty;
+            DropAllItemsAt(deathPos);
+            _craftQueue.Clear();
+            _jugWater = 0f;
+            GameObject survPrefab = IndusBuilder.Networking.CoopNetworkManager.Instance != null
+                ? IndusBuilder.Networking.CoopNetworkManager.Instance.SurvivorPrefab
+                : null;
+            if (survPrefab != null)
+            {
+                IndusBuilder.Character.PlayerRagdollCorpse.Spawn(survPrefab, deathPos, deathYaw, preDeathApp, _lastHitDir * 3.2f, 18f);
+            }
+            if (IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive)
+            {
+                IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastPlayerDied(deathPos, deathYaw, _lastHitDir, preDeathApp);
+                IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastAppearance(true);
+            }
             OnPlayerDied?.Invoke(_deathCause);
             OnChanged?.Invoke();
             if (_rig != null) _rig.SetMenuMode(IndusBuilder.Player.UiMenuMode.Dead);
+        }
+        private void DropAllItemsAt(Vector3 center)
+        {
+            DropContainer(_hotbar, center);
+            DropContainer(_main, center);
+            DropContainer(_equipment, center);
+        }
+        private static void DropContainer(ItemSlotData[] arr, Vector3 center)
+        {
+            for (int i = 0; i < arr.Length; i++)
+            {
+                var slot = arr[i];
+                if (slot.IsEmpty) continue;
+                int left = slot.Count;
+                while (left > 0)
+                {
+                    int pile = Mathf.Min(left, 16);
+                    left -= pile;
+                    float ang = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                    float dist = UnityEngine.Random.Range(0.30f, 0.90f);
+                    Vector3 spawnPos = center + new Vector3(Mathf.Cos(ang) * dist, 0.55f, Mathf.Sin(ang) * dist);
+                    Vector3 impulse = new Vector3(Mathf.Cos(ang) * 1.4f, UnityEngine.Random.Range(1.4f, 2.3f), Mathf.Sin(ang) * 1.4f);
+                    WorldPickupItem.SpawnDrop(slot.Item, pile, spawnPos, impulse);
+                }
+                arr[i].Clear();
+            }
         }
         public void ForceTriggerDeathForTest(string cause)
         {
@@ -696,6 +744,14 @@ namespace IndusBuilder.Inventory
                 applied = dmg * (1f - mitigation);
             }
             _health = Mathf.Max(0f, _health - applied);
+            if (attackerWorldPos.HasValue)
+            {
+                var dpcHit = GetComponentInChildren<IndusBuilder.Player.DesktopPlayerController>();
+                Vector3 myPos = dpcHit != null ? dpcHit.transform.position : transform.position;
+                Vector3 d = myPos - attackerWorldPos.Value;
+                d.y = 0f;
+                if (d.sqrMagnitude > 0.001f) _lastHitDir = d.normalized;
+            }
             if (!string.IsNullOrEmpty(sourceToast)) OnPickupFeed?.Invoke(sourceToast);
             if (JungleAudioManager.Instance != null)
             {

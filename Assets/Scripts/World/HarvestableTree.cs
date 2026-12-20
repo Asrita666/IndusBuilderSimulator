@@ -440,7 +440,7 @@ namespace IndusBuilder.World
             _wobbleTimer = _resourceKind == TreeResourceKind.BambooClump ? 1.35f : 1f;
             if (_resourceKind == TreeResourceKind.BambooClump && _currentHealth > 0f)
             {
-                WorldPickupItem.SpawnDrop(ItemType.BambooWood, 1, hitPoint + Vector3.up * 0.25f - flatDir * 0.35f, -flatDir * 0.9f + Vector3.up * 1.4f);
+                if (!IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote) WorldPickupItem.SpawnDrop(ItemType.BambooWood, 1, hitPoint + Vector3.up * 0.25f - flatDir * 0.35f, -flatDir * 0.9f + Vector3.up * 1.4f);
                 _baseRotation = Quaternion.AngleAxis(10f, _wobbleAxis) * _baseRotation;
             }
             UpdateChopNotch(hitPoint, flatDir);
@@ -458,6 +458,7 @@ namespace IndusBuilder.World
         }
         private void SpawnFallenDrops()
         {
+            if (IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote) return;
             Vector3 trunkAxis = transform.up;
             int logCount = Mathf.Max(3, _woodDropCount);
             for (int i = 0; i < logCount; i++)
