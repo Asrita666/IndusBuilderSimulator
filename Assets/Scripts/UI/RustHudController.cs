@@ -853,22 +853,8 @@ namespace IndusBuilder.UI
                     _ => new Color(0.94f, 0.93f, 0.90f, 0.88f)
                 };
             }
-            if (_hoverLabelText != null)
-            {
-                bool showHover = !anyMenu && !string.IsNullOrEmpty(_player.HoverLabel);
-                if (_hoverPillRoot != null) _hoverPillRoot.SetActive(false);
-                _hoverLabelText.gameObject.SetActive(showHover);
-                _hoverLabelText.text = showHover ? _player.HoverLabel : string.Empty;
-                Color toneCol = _player.HoverTone switch
-                {
-                    CrosshairTone.Allowed => new Color(0.49f, 0.80f, 0.45f, 1f),
-                    CrosshairTone.Blocked => new Color(0.88f, 0.38f, 0.34f, 1f),
-                    CrosshairTone.Interact => new Color(0.92f, 0.74f, 0.36f, 1f),
-                    _ => new Color(0.88f, 0.86f, 0.82f, 1f)
-                };
-                if (_hoverAccent != null) _hoverAccent.color = toneCol;
-                _hoverLabelText.color = toneCol;
-            }
+            if (_hoverPillRoot != null) _hoverPillRoot.SetActive(false);
+            if (_hoverLabelText != null) _hoverLabelText.gameObject.SetActive(false);
             if (_toastPanel != null && _tutorial != null)
             {
                 string toast = _tutorial.ActiveToast;
