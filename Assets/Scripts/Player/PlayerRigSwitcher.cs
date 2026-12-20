@@ -119,6 +119,11 @@ namespace IndusBuilder.Player
                 }
             }
             ApplyRigMode(xrRunning);
+            if (_desktopRig != null && _toolController != null)
+            {
+                if (_desktopRig.HandAnimator != null) _toolController.BindHandAnimator(_desktopRig.HandAnimator);
+                else if (_desktopRig.HandAnchor != null) _toolController.BindHandAnchor(_desktopRig.HandAnchor);
+            }
             if (_voxelWorld != null)
             {
                 Transform anchor = IsVRMode && _vrRig != null ? _vrRig.transform : (_desktopRig != null ? _desktopRig.transform : transform);
@@ -308,6 +313,12 @@ namespace IndusBuilder.Player
         public void ReturnToCamp()
         {
             Vector3 campPos = new Vector3(0f, VoxelWorldManager.EvaluateTerrainHeight(0f, -6.5f) + 1.2f, -6.5f);
+            if (IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive && IndusBuilder.Networking.CoopNetworkManager.Instance != null)
+            {
+                Vector3 offset = IndusBuilder.Networking.CoopNetworkManager.Instance.GetLocalSpawnOffset();
+                campPos += offset;
+                campPos.y = VoxelWorldManager.EvaluateTerrainHeight(campPos.x, campPos.z) + 1.2f;
+            }
             if (_desktopRig != null)
             {
                 var cc = _desktopRig.GetComponent<CharacterController>();

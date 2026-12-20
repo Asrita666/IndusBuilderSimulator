@@ -806,6 +806,7 @@ namespace IndusBuilder.Building
             if (na == nb || AreConnected(na, nb)) return null;
             FrameBeam beam = CreateBeamObject(na, nb, item);
             DetectNewFacesForEdge(na, nb);
+            if (!IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote && IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive) IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastFrameBeam(na.Position, nb.Position, item);
             return beam;
         }
         private FrameNode GetOrCreateNode(Vector3 pos, ItemType splitFallbackItem)

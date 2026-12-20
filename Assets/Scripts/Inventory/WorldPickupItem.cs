@@ -9,6 +9,7 @@ namespace IndusBuilder.Inventory
         [SerializeField] private ItemType _item = ItemType.RawClay;
         [SerializeField] private int _count = 1;
         [SerializeField] private bool _isSettled;
+        public string NetId;
         private float _spawnTime;
         private float _settleTimer;
         private Rigidbody _rb;
@@ -129,6 +130,7 @@ namespace IndusBuilder.Inventory
             _count = remainder;
             if (_count <= 0)
             {
+                if (!string.IsNullOrEmpty(NetId) && !IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote && IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive) IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastDropCollect(NetId);
                 OnConsumed?.Invoke();
                 OnConsumed = null;
                 Destroy(gameObject);
@@ -143,7 +145,15 @@ namespace IndusBuilder.Inventory
         }
         public static WorldPickupItem SpawnDrop(ItemType item, int count, Vector3 position, Vector3 impulse)
         {
-            if (IsMergeableSoil(item))
+            return SpawnDropInternal(item, count, position, impulse, null);
+        }
+        public static WorldPickupItem SpawnDropSynced(ItemType item, int count, Vector3 position, Vector3 impulse, string netId)
+        {
+            return SpawnDropInternal(item, count, position, impulse, netId);
+        }
+        private static WorldPickupItem SpawnDropInternal(ItemType item, int count, Vector3 position, Vector3 impulse, string forcedNetId)
+        {
+            if (string.IsNullOrEmpty(forcedNetId) && IsMergeableSoil(item))
             {
                 var near = Physics.OverlapSphere(position, 1.05f);
                 for (int i = 0; i < near.Length; i++)
@@ -185,6 +195,15 @@ namespace IndusBuilder.Inventory
             rb.AddForce(Vector3.ClampMagnitude(impulse, 3.2f), ForceMode.Impulse);
             var pickup = go.AddComponent<WorldPickupItem>();
             pickup.Initialize(item, count, false);
+            if (!string.IsNullOrEmpty(forcedNetId))
+            {
+                pickup.NetId = forcedNetId;
+            }
+            else if (!IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote && IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive)
+            {
+                pickup.NetId = System.Guid.NewGuid().ToString("N").Substring(0, 10);
+                IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastDropSpawn(pickup.NetId, item, count, position, impulse);
+            }
             return pickup;
         }
         public static void AlignPickupVisualAndCollider(GameObject go, ItemType item)

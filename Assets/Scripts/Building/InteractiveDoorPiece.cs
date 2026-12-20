@@ -63,6 +63,7 @@ namespace IndusBuilder.Building
             _isOpen = !_isOpen;
             _targetAngle = _isOpen ? 92f : 0f;
             if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(transform.position);
+            if (!IndusBuilder.Networking.CoopNetworkManager.ApplyingRemote && IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive) IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastDoorToggle(transform.position, _isOpen);
             return true;
         }
         public void SetOpenImmediate(bool open)

@@ -1,8 +1,10 @@
+using System.Collections.Generic;
 using UnityEngine;
 using IndusBuilder.Audio;
 using IndusBuilder.Building;
 using IndusBuilder.Core;
 using IndusBuilder.Inventory;
+using IndusBuilder.Networking;
 using IndusBuilder.VoxelWorld;
 using IndusBuilder.World;
 
@@ -15,6 +17,8 @@ namespace IndusBuilder.Player
         [SerializeField] private BuildingPlacementSystem _buildingSystem;
         [SerializeField] private Transform _waterSourcePoint;
         private readonly GameObject[] _spawnedModels = new GameObject[15];
+        private readonly Dictionary<ItemType, GameObject> _heldGenericModels = new Dictionary<ItemType, GameObject>();
+        private static Material _genericHeldFallbackMat;
         private Transform _bucketFillVisual;
         private Light _torchLight;
         private ParticleSystem _torchParticles;
@@ -85,9 +89,16 @@ namespace IndusBuilder.Player
                 _ => -1
             };
         }
+        public GameObject GetToolPrefab(ItemType item)
+        {
+            int idx = ResolveToolIndex(item);
+            if (idx >= 0 && _toolPrefabs != null && idx < _toolPrefabs.Length) return _toolPrefabs[idx];
+            return null;
+        }
         private void RebuildHandModels()
         {
             if (_handAnchor == null) return;
+            _heldGenericModels.Clear();
             for (int c = _handAnchor.childCount - 1; c >= 0; c--)
             {
                 var ch = _handAnchor.GetChild(c).gameObject;
@@ -268,14 +279,28 @@ namespace IndusBuilder.Player
         {
             bool changed = item != _currentItem;
             _currentItem = item;
+            if (_handAnim != null)
+            {
+                _handAnim.EnsureArmsBuilt();
+                if (_handAnchor != _handAnim.ToolMount)
+                {
+                    _handAnchor = _handAnim.ToolMount;
+                    RebuildHandModels();
+                }
+            }
             int toolIdx = ResolveToolIndex(item);
             if (toolIdx >= 0) _currentTool = (PlayerToolType)toolIdx;
+            GameObject activeGeneric = null;
+            if (toolIdx < 0 && item != ItemType.None && _handAnchor != null)
+            {
+                activeGeneric = GetOrCreateGenericHeldModel(item);
+            }
             if (_handAnchor != null)
             {
                 for (int c = 0; c < _handAnchor.childCount; c++)
                 {
                     var childGo = _handAnchor.GetChild(c).gameObject;
-                    bool keep = toolIdx >= 0 && _spawnedModels[toolIdx] == childGo;
+                    bool keep = toolIdx >= 0 ? _spawnedModels[toolIdx] == childGo : (activeGeneric != null && activeGeneric == childGo);
                     childGo.SetActive(keep);
                 }
             }
@@ -283,14 +308,140 @@ namespace IndusBuilder.Player
             {
                 if (_spawnedModels[i] != null) _spawnedModels[i].SetActive(i == toolIdx);
             }
+            foreach (var kv in _heldGenericModels)
+            {
+                if (kv.Value != null) kv.Value.SetActive(activeGeneric != null && kv.Value == activeGeneric);
+            }
             if (_handAnim != null)
             {
-                _handAnim.SetHeldTool(toolIdx >= 0);
-                if (changed && toolIdx >= 0 && Application.isPlaying)
+                _handAnim.SetHeldTool(item != ItemType.None);
+                if (changed && item != ItemType.None && Application.isPlaying)
                 {
                     _handAnim.TriggerAction(HandActionType.Equip);
                 }
             }
+        }
+        private GameObject GetOrCreateGenericHeldModel(ItemType item)
+        {
+            if (_heldGenericModels.TryGetValue(item, out var existing) && existing != null) return existing;
+            if (_handAnchor == null) return null;
+            if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
+            GameObject prefab = ItemRegistry.GetDropPrefab(item);
+            if (prefab == null && _buildingSystem != null) prefab = _buildingSystem.GetPrefab(item);
+            var holder = new GameObject($"Held_{item}");
+            holder.transform.SetParent(_handAnchor, false);
+            GameObject vis;
+            if (prefab != null)
+            {
+                vis = Instantiate(prefab, holder.transform);
+                vis.transform.localPosition = Vector3.zero;
+                vis.transform.localRotation = Quaternion.identity;
+                vis.transform.localScale = Vector3.one;
+            }
+            else
+            {
+                bool boxShape = ItemRegistry.IsPlaceableBuildItem(item) || item == ItemType.ClayBrick || item == ItemType.ClayWallBlock || item == ItemType.WoodBeam || item == ItemType.Stick || item == ItemType.BambooWood;
+                vis = GameObject.CreatePrimitive(boxShape ? PrimitiveType.Cube : PrimitiveType.Sphere);
+                vis.transform.SetParent(holder.transform, false);
+                vis.transform.localScale = boxShape ? new Vector3(0.18f, 0.14f, 0.22f) : Vector3.one * 0.16f;
+                var mr = vis.GetComponent<Renderer>();
+                if (mr != null)
+                {
+                    if (_genericHeldFallbackMat == null)
+                    {
+                        var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                        _genericHeldFallbackMat = new Material(sh);
+                        _genericHeldFallbackMat.color = new Color(0.62f, 0.44f, 0.26f, 1f);
+                    }
+                    var mat = new Material(_genericHeldFallbackMat);
+                    mat.color = GetItemTintColor(item);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", mat.color);
+                    mr.sharedMaterial = mat;
+                }
+            }
+            foreach (var col in vis.GetComponentsInChildren<Collider>(true))
+            {
+                if (Application.isPlaying) Destroy(col);
+                else DestroyImmediate(col);
+            }
+            foreach (var rb in vis.GetComponentsInChildren<Rigidbody>(true))
+            {
+                if (Application.isPlaying) Destroy(rb);
+                else DestroyImmediate(rb);
+            }
+            foreach (var r in vis.GetComponentsInChildren<Renderer>(true))
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            bool elongated = item == ItemType.Stick || item == ItemType.BambooWood || item == ItemType.TimberLog || item == ItemType.WoodBeam;
+            Bounds b = ComputeLocalMeshBounds(holder.transform);
+            float maxDim = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+            float targetSize = elongated ? 0.36f : (ItemRegistry.IsPlaceableBuildItem(item) ? 0.26f : 0.20f);
+            if (maxDim > 0.001f)
+            {
+                float s = Mathf.Clamp(targetSize / maxDim, 0.05f, 3.0f);
+                vis.transform.localScale *= s;
+                b = ComputeLocalMeshBounds(holder.transform);
+            }
+            vis.transform.localPosition -= b.center;
+            holder.transform.localPosition = elongated ? new Vector3(0.015f, 0.025f, 0.045f) : new Vector3(0.012f, 0.015f, 0.035f);
+            holder.transform.localRotation = elongated ? Quaternion.Euler(28f, -18f, 6f) : Quaternion.Euler(8f, -20f, 4f);
+            holder.SetActive(false);
+            _heldGenericModels[item] = holder;
+            return holder;
+        }
+        public static Bounds ComputeLocalMeshBounds(Transform root)
+        {
+            var mfs = root.GetComponentsInChildren<MeshFilter>(true);
+            Bounds b = new Bounds(Vector3.zero, Vector3.one * 0.16f);
+            bool init = false;
+            Matrix4x4 w2l = root.worldToLocalMatrix;
+            for (int i = 0; i < mfs.Length; i++)
+            {
+                if (mfs[i] == null || mfs[i].sharedMesh == null) continue;
+                var mb = mfs[i].sharedMesh.bounds;
+                Matrix4x4 m = w2l * mfs[i].transform.localToWorldMatrix;
+                for (int sx = -1; sx <= 1; sx += 2)
+                {
+                    for (int sy = -1; sy <= 1; sy += 2)
+                    {
+                        for (int sz = -1; sz <= 1; sz += 2)
+                        {
+                            Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3(sx, sy, sz));
+                            Vector3 p = m.MultiplyPoint3x4(corner);
+                            if (!init)
+                            {
+                                b = new Bounds(p, Vector3.zero);
+                                init = true;
+                            }
+                            else b.Encapsulate(p);
+                        }
+                    }
+                }
+            }
+            return b;
+        }
+        public static Color GetItemTintColor(ItemType item)
+        {
+            return item switch
+            {
+                ItemType.RawClay => new Color(0.62f, 0.32f, 0.18f, 1f),
+                ItemType.PlasterMix => new Color(0.58f, 0.39f, 0.24f, 1f),
+                ItemType.LimePlaster => new Color(0.90f, 0.89f, 0.85f, 1f),
+                ItemType.Dirt => new Color(0.32f, 0.23f, 0.15f, 1f),
+                ItemType.Sand => new Color(0.80f, 0.70f, 0.48f, 1f),
+                ItemType.Stone => new Color(0.46f, 0.47f, 0.48f, 1f),
+                ItemType.IronOre => new Color(0.56f, 0.33f, 0.22f, 1f),
+                ItemType.IronIngot => new Color(0.62f, 0.66f, 0.70f, 1f),
+                ItemType.SulfurOre => new Color(0.82f, 0.72f, 0.22f, 1f),
+                ItemType.Charcoal => new Color(0.14f, 0.14f, 0.15f, 1f),
+                ItemType.PalmLeaf => new Color(0.34f, 0.52f, 0.20f, 1f),
+                ItemType.RawMeat => new Color(0.72f, 0.24f, 0.22f, 1f),
+                ItemType.CookedMeat => new Color(0.44f, 0.24f, 0.14f, 1f),
+                ItemType.RawFish => new Color(0.56f, 0.64f, 0.70f, 1f),
+                ItemType.TropicalBerry => new Color(0.66f, 0.16f, 0.24f, 1f),
+                _ => new Color(0.60f, 0.45f, 0.28f, 1f)
+            };
         }
         private void Update()
         {
@@ -359,6 +510,7 @@ namespace IndusBuilder.Player
             player.Inventory.RemoveItem(ItemType.ResinTorch, 1);
             _torchLit = false;
             if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
+            if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastPlaceStandingTorch(hit.point, go.transform.eulerAngles.y);
             return true;
         }
         public bool RequestClayPlace(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
@@ -391,6 +543,7 @@ namespace IndusBuilder.Player
                     {
                         player.Inventory.RemoveItem(clayItem, 1);
                         if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hitFace.Centroid);
+                        if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastFrameFace(hitFace.Centroid, 1);
                         return true;
                     }
                     return false;
@@ -404,6 +557,7 @@ namespace IndusBuilder.Player
                 {
                     player.Inventory.RemoveItem(clayItem, 1);
                     if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
+                    if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastPieceMod(frame.transform.position, 1);
                     return true;
                 }
                 return false;
@@ -435,6 +589,7 @@ namespace IndusBuilder.Player
             {
                 player.Inventory.RemoveItem(clayItem, 1);
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(placePos);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastVoxelOp(placePos, 0.40f, 0.95f, VoxelOpMode.AddClay, VoxelMaterialType.RawClay);
                 return true;
             }
             return false;
@@ -497,6 +652,7 @@ namespace IndusBuilder.Player
             {
                 player.Inventory.RemoveItem(ItemType.Dirt, 1);
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(placePos);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastVoxelOp(placePos, 0.44f, 0.95f, VoxelOpMode.AddClay, VoxelMaterialType.Topsoil);
                 return true;
             }
             return false;
@@ -534,6 +690,12 @@ namespace IndusBuilder.Player
                 _limeSmearCharge--;
                 ConsumeToolDurability(player, 1.2f);
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive)
+                {
+                    if (hitFace != null && hitFace.IsFullClay) CoopNetworkManager.Instance.BroadcastFrameFace(hitFace.Centroid, 4);
+                    else if (frame != null) CoopNetworkManager.Instance.BroadcastPieceMod(frame.transform.position, 3);
+                    else if (piece != null) CoopNetworkManager.Instance.BroadcastPieceMod(piece.transform.position, 3);
+                }
                 return true;
             }
             return false;
@@ -570,6 +732,12 @@ namespace IndusBuilder.Player
             {
                 _limeSmearCharge--;
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive)
+                {
+                    if (hitFace != null && hitFace.IsFullClay) CoopNetworkManager.Instance.BroadcastFrameFace(hitFace.Centroid, 4);
+                    else if (frame != null) CoopNetworkManager.Instance.BroadcastPieceMod(frame.transform.position, 3);
+                    else if (piece != null) CoopNetworkManager.Instance.BroadcastPieceMod(piece.transform.position, 3);
+                }
                 return true;
             }
             return false;
@@ -616,6 +784,13 @@ namespace IndusBuilder.Player
                 if (player.ActiveItem == ItemType.PlasterTrowel) ConsumeToolDurability(player, 1.2f);
                 else if (player.ActiveItem == ItemType.ClayBasket) ConsumeToolDurability(player, 1.0f);
                 if (player.Tutorial != null) player.Tutorial.NotifyPlastered(4);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive)
+                {
+                    if (hitFace != null && hitFace.IsFullClay) CoopNetworkManager.Instance.BroadcastFrameFace(hitFace.Centroid, 3);
+                    else if (frame != null && frame.IsFull) CoopNetworkManager.Instance.BroadcastPieceMod(frame.transform.position, 2);
+                    else if (piece != null) CoopNetworkManager.Instance.BroadcastPieceMod(piece.transform.position, 2);
+                    else CoopNetworkManager.Instance.BroadcastVoxelOp(hit.point, 0.52f, 0.95f, VoxelOpMode.Plaster, VoxelMaterialType.PlasteredClay);
+                }
                 return true;
             }
             return false;
@@ -626,6 +801,7 @@ namespace IndusBuilder.Player
             if (_handAnim.IsActionBusy) return false;
             HandActionType action = ResolvePrimaryAction(player, aimOrigin, aimDir);
             if (action == HandActionType.None) return false;
+            if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastSwing(action);
             return _handAnim.TriggerAction(action, () => PerformPrimaryImpact(player, aimOrigin, aimDir));
         }
         private HandActionType ResolvePrimaryAction(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
@@ -633,6 +809,11 @@ namespace IndusBuilder.Player
             float reach = player.ActiveItem == ItemType.IronSpear ? 5.4f : (player.ActiveItem == ItemType.BambooSpear ? 4.9f : 4.6f);
             if (Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, reach))
             {
+                var remotePlayer = hit.collider.GetComponentInParent<RemotePlayerAvatar>();
+                if (remotePlayer != null)
+                {
+                    return ItemRegistry.IsSpearItem(player.ActiveItem) ? HandActionType.SpearThrust : (ItemRegistry.IsAxeItem(player.ActiveItem) ? HandActionType.AxeChop : HandActionType.BareHandGather);
+                }
                 var tree = hit.collider.GetComponentInParent<HarvestableTree>();
                 if (tree != null)
                 {
@@ -718,6 +899,7 @@ namespace IndusBuilder.Player
             {
                 player.Inventory.RemoveItem(ItemType.PalmLeaf, 2);
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(face.Centroid);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastFrameFace(face.Centroid, 2);
                 return true;
             }
             return false;
@@ -804,6 +986,7 @@ namespace IndusBuilder.Player
                     {
                         ConsumeToolDurability(player, 2.5f);
                         if (player.Tutorial != null) player.Tutorial.NotifyFired(4);
+                        if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastPieceMod(buildPiece.transform.position, 4);
                     }
                     return changed;
                 }
@@ -820,6 +1003,29 @@ namespace IndusBuilder.Player
                 float dmg = isIron ? 64f : (isFlint ? 42f : 26f);
                 tree.TakeChopDamage(dmg, hit.point, aimDir);
                 ConsumeToolDurability(player, isIron ? 1.4f : (isFlint ? 1.8f : 2.4f));
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastTreeHit(tree.transform.position, dmg, hit.point, aimDir);
+                return true;
+            }
+            var remoteP = hit.collider.GetComponentInParent<RemotePlayerAvatar>();
+            if (remoteP != null)
+            {
+                float dmg = player.ActiveItem switch
+                {
+                    ItemType.IronSpear => 34f,
+                    ItemType.BambooSpear => 22f,
+                    ItemType.IronAxe => 28f,
+                    ItemType.FlintAxe => 20f,
+                    ItemType.StoneAxe => 16f,
+                    ItemType.IronPickaxe => 18f,
+                    ItemType.StonePickaxe => 13f,
+                    ItemType.BambooShovel => 11f,
+                    ItemType.ResinTorch => _torchLit ? 14f : 8f,
+                    _ => 7f
+                };
+                remoteP.PlayHitReaction();
+                if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayChop(hit.point);
+                if (ItemRegistry.IsSpearItem(player.ActiveItem) || ItemRegistry.IsAxeItem(player.ActiveItem) || ItemRegistry.IsPickaxeItem(player.ActiveItem)) ConsumeToolDurability(player, 1.2f);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastPlayerHit(remoteP.PeerId, dmg, aimOrigin, player.ActiveItem);
                 return true;
             }
             var animal = hit.collider.GetComponentInParent<WildlifeAgent>();
@@ -834,7 +1040,15 @@ namespace IndusBuilder.Player
                     ItemType.StoneAxe => 22f,
                     _ => 9f
                 };
-                animal.TakeHit(dmg, aimDir);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.Instance != null && CoopNetworkManager.Instance.Role == CoopRole.Client)
+                {
+                    CoopNetworkManager.Instance.BroadcastAnimalHit(animal.NetId, dmg, aimDir);
+                    animal.PlayClientHitRecoil();
+                }
+                else
+                {
+                    animal.TakeHit(dmg, aimDir);
+                }
                 if (ItemRegistry.IsSpearItem(player.ActiveItem) || ItemRegistry.IsAxeItem(player.ActiveItem)) ConsumeToolDurability(player, 1.5f);
                 return true;
             }
@@ -845,6 +1059,7 @@ namespace IndusBuilder.Player
                 {
                     return false;
                 }
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastNodeHit(node.transform.position, player.ActiveItem, hit.point, aimDir);
                 if (node.IsRockOrOre) ConsumeToolDurability(player, ItemRegistry.IsPickaxeItem(player.ActiveItem) ? 1.6f : 2.2f);
                 else if (ItemRegistry.IsSpearItem(player.ActiveItem)) ConsumeToolDurability(player, 1.0f);
                 return true;
@@ -885,11 +1100,21 @@ namespace IndusBuilder.Player
                         ConsumeToolDurability(player, isIronPick ? 1.1f : 1.5f);
                         if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
                         StructuralSupportChecker.CheckAround(player.VoxelWorld, hit.point, 2.2f);
-                        if (IndusBuilder.Networking.CoopNetworkManager.Instance != null)
+                        if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive)
                         {
-                            float brR = isIronPick ? 0.50f : (isShovel ? 0.52f : (isPick ? 0.44f : 0.36f));
-                            float brS = isIronPick ? 1.90f : (isShovel ? 1.75f : (isPick ? 1.70f : 1.30f));
-                            IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastVoxelOp(hit.point - hit.normal * 0.14f, brR, brS, VoxelOpMode.Dig, VoxelMaterialType.Air);
+                            if (player.DigMode == ShovelDigMode.FlatCut)
+                            {
+                                Vector3 brH = isIronPick ? new Vector3(0.44f, 0.28f, 0.44f) : (isShovel ? new Vector3(0.46f, 0.28f, 0.46f) : (isPick ? new Vector3(0.38f, 0.26f, 0.38f) : new Vector3(0.30f, 0.20f, 0.30f)));
+                                float brY = _buildingSystem != null ? _buildingSystem.GetDigYaw(aimDir) : Mathf.Round(Mathf.Atan2(aimDir.x, aimDir.z) * Mathf.Rad2Deg / 15f) * 15f;
+                                float brS = isIronPick ? 1.90f : (isShovel ? 1.85f : (isPick ? 1.75f : 1.35f));
+                                CoopNetworkManager.Instance.BroadcastVoxelFlatBox(hit.point - Vector3.up * 0.18f, brH, brY, brS);
+                            }
+                            else
+                            {
+                                float brR = isIronPick ? 0.50f : (isShovel ? 0.52f : (isPick ? 0.44f : 0.36f));
+                                float brS = isIronPick ? 1.90f : (isShovel ? 1.75f : (isPick ? 1.70f : 1.30f));
+                                CoopNetworkManager.Instance.BroadcastVoxelOp(hit.point - hit.normal * (isShovel || isIronPick ? 0.16f : 0.12f), brR, brS, VoxelOpMode.Dig, VoxelMaterialType.Air);
+                            }
                         }
                     }
                     SpawnExcavatedDrops(res, hit.point + hit.normal * 0.25f, aimOrigin);
@@ -917,6 +1142,7 @@ namespace IndusBuilder.Player
                     {
                         ConsumeToolDurability(player, 2.0f);
                         if (player.Tutorial != null) player.Tutorial.NotifyFired(4);
+                        if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastFrameFace(face.Centroid, 5);
                         return true;
                     }
                     var frame = hit.collider.GetComponentInParent<StickFramePiece>();
@@ -924,6 +1150,7 @@ namespace IndusBuilder.Player
                     {
                         ConsumeToolDurability(player, 2.0f);
                         if (player.Tutorial != null) player.Tutorial.NotifyFired(4);
+                        if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastPieceMod(frame.transform.position, 4);
                         return true;
                     }
                     var res = player.VoxelWorld.ApplyOp(new VoxelOp(hit.point, 0.74f, 1.0f, VoxelOpMode.Fire, VoxelMaterialType.FiredClay));
@@ -931,6 +1158,7 @@ namespace IndusBuilder.Player
                     {
                         ConsumeToolDurability(player, 2.0f);
                         if (player.Tutorial != null) player.Tutorial.NotifyFired(res.FiredVoxels);
+                        if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastVoxelOp(hit.point, 0.74f, 1.0f, VoxelOpMode.Fire, VoxelMaterialType.FiredClay);
                     }
                     return res.FiredVoxels > 0;
                 }
@@ -1111,17 +1339,27 @@ namespace IndusBuilder.Player
             var station = hit.collider.GetComponentInParent<CampStationPiece>();
             if (station != null)
             {
+                Vector3 sPos = station.transform.position;
                 station.Dismantle(player);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastDismantle(sPos);
                 return true;
             }
             var door = hit.collider.GetComponentInParent<InteractiveDoorPiece>();
             if (door != null)
             {
+                Vector3 dPos = door.transform.position;
                 door.Dismantle(player);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastDismantle(dPos);
                 return true;
             }
             var mold = hit.collider.GetComponentInParent<ClayMoldStation>();
-            if (mold != null) return mold.TryPickupEmpty(player);
+            if (mold != null)
+            {
+                Vector3 mPos = mold.transform.position;
+                bool ok = mold.TryPickupEmpty(player);
+                if (ok && !CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastDismantle(mPos);
+                return ok;
+            }
             var hitFace = hit.collider.GetComponentInParent<FrameFacePanel>();
             if (hitFace != null && hitFace.IsFilled)
             {
@@ -1129,6 +1367,7 @@ namespace IndusBuilder.Player
                 {
                     if (retItem != ItemType.None && retCount > 0) player.Inventory.AddItem(retItem, retCount);
                     if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
+                    if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastFrameFace(hitFace.Centroid, 6);
                     return true;
                 }
             }
@@ -1141,6 +1380,7 @@ namespace IndusBuilder.Player
                 if (src != ItemType.None) player.Inventory.AddItem(src, 1);
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
                 ClayBuildPiece.RecalculateNearby(bPos, 2.4f);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastFrameRemove(bPos);
                 return true;
             }
             var frame = hit.collider.GetComponentInParent<StickFramePiece>();
@@ -1151,6 +1391,7 @@ namespace IndusBuilder.Player
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
                 Destroy(frame.gameObject);
                 ClayBuildPiece.RecalculateNearby(fPos, 2.4f);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastDismantle(fPos);
                 return true;
             }
             var piece = hit.collider.GetComponentInParent<ClayBuildPiece>();
@@ -1161,6 +1402,7 @@ namespace IndusBuilder.Player
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
                 Destroy(piece.gameObject);
                 ClayBuildPiece.RecalculateNearby(pPos, 2.4f);
+                if (!CoopNetworkManager.ApplyingRemote && CoopNetworkManager.IsOnlineActive) CoopNetworkManager.Instance.BroadcastDismantle(pPos);
                 return true;
             }
             return false;

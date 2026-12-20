@@ -261,6 +261,11 @@ namespace IndusBuilder.UI
         [SerializeField] private Button _quickSaveMenuBtn;
         [SerializeField] private TextMeshProUGUI _quickSaveMenuBtnText;
         private float _quickSaveFeedbackTimer;
+        private float _copyCodeFeedbackTimer;
+        private float _onlineAutoRefreshTimer;
+        private int _lastLobbyVersion = -1;
+        private CoopNetworkManager _subscribedNet;
+        private TextMeshProUGUI _copyCodeBtnText;
         private int _draftLobbyPrivacy;
         private int _draftLobbyMaxPlayers = 4;
         private readonly List<LobbyListingInfo> _cachedListings = new List<LobbyListingInfo>();
@@ -518,11 +523,7 @@ namespace IndusBuilder.UI
                 _player.OnMenuModeChanged += ApplyMode;
                 ApplyMode(_player.ActiveMenu);
             }
-            if (CoopNetworkManager.Instance != null)
-            {
-                CoopNetworkManager.Instance.OnLobbyStateChanged -= RefreshOnlineUi;
-                CoopNetworkManager.Instance.OnLobbyStateChanged += RefreshOnlineUi;
-            }
+            EnsureNetworkSubscription();
             if (_seedInput != null && string.IsNullOrWhiteSpace(_seedInput.text))
             {
                 int seed = _voxelWorld != null ? _voxelWorld.WorldSeed : VoxelWorldManager.ActiveWorldSeed;
@@ -533,13 +534,49 @@ namespace IndusBuilder.UI
             RefreshLoadSaveUi();
             RefreshOnlineUi();
         }
+        private void Start()
+        {
+            EnsureNetworkSubscription();
+        }
+        private void EnsureNetworkSubscription()
+        {
+            var net = CoopNetworkManager.Instance;
+            if (net == _subscribedNet) return;
+            if (_subscribedNet != null)
+            {
+                _subscribedNet.OnLobbyStateChanged -= RefreshOnlineUi;
+                _subscribedNet.OnAutoEnteredLobby -= HandleAutoEnteredLobby;
+            }
+            _subscribedNet = net;
+            if (_subscribedNet != null)
+            {
+                _subscribedNet.OnLobbyStateChanged -= RefreshOnlineUi;
+                _subscribedNet.OnLobbyStateChanged += RefreshOnlineUi;
+                _subscribedNet.OnAutoEnteredLobby -= HandleAutoEnteredLobby;
+                _subscribedNet.OnAutoEnteredLobby += HandleAutoEnteredLobby;
+                _lastLobbyVersion = -1;
+            }
+        }
+        private void HandleAutoEnteredLobby()
+        {
+            if (_player != null && _player.ActiveMenu != UiMenuMode.StartMenu) _player.SetMenuMode(UiMenuMode.StartMenu);
+            _activeSection = MenuSection.Online;
+            RefreshOnlineUi();
+            RefreshSectionVisuals();
+        }
         private void OnDisable()
         {
             if (_player != null) _player.OnMenuModeChanged -= ApplyMode;
-            if (CoopNetworkManager.Instance != null) CoopNetworkManager.Instance.OnLobbyStateChanged -= RefreshOnlineUi;
+            if (_subscribedNet != null)
+            {
+                _subscribedNet.OnLobbyStateChanged -= RefreshOnlineUi;
+                _subscribedNet.OnAutoEnteredLobby -= HandleAutoEnteredLobby;
+                _subscribedNet = null;
+            }
         }
         private void Update()
         {
+            EnsureNetworkSubscription();
             if (_quickSaveFeedbackTimer > 0f)
             {
                 _quickSaveFeedbackTimer -= Time.unscaledDeltaTime;
@@ -548,11 +585,37 @@ namespace IndusBuilder.UI
                     _quickSaveMenuBtnText.text = "Сохранить";
                 }
             }
+            if (_copyCodeFeedbackTimer > 0f)
+            {
+                _copyCodeFeedbackTimer -= Time.unscaledDeltaTime;
+                if (_copyCodeFeedbackTimer <= 0f && _copyCodeBtnText != null)
+                {
+                    _copyCodeBtnText.text = "Копировать";
+                }
+            }
+            var net = CoopNetworkManager.Instance;
+            if (net != null)
+            {
+                if (net.LobbyStateVersion != _lastLobbyVersion)
+                {
+                    _lastLobbyVersion = net.LobbyStateVersion;
+                    RefreshOnlineUi();
+                }
+                if (_activeSection == MenuSection.Online && !net.InLobby)
+                {
+                    _onlineAutoRefreshTimer -= Time.unscaledDeltaTime;
+                    if (_onlineAutoRefreshTimer <= 0f)
+                    {
+                        _onlineAutoRefreshTimer = 3.0f;
+                        net.RefreshLobbies();
+                    }
+                }
+            }
             if (_player == null) return;
             if (_player.ActiveMenu != _lastMode) ApplyMode(_player.ActiveMenu);
-            if (_coopStatusText != null && IndusBuilder.Networking.CoopNetworkManager.Instance != null)
+            if (_coopStatusText != null && net != null)
             {
-                _coopStatusText.text = IndusBuilder.Networking.CoopNetworkManager.Instance.StatusText;
+                _coopStatusText.text = net.StatusText;
             }
         }
         private void BindAllControls()
@@ -751,11 +814,14 @@ namespace IndusBuilder.UI
                     RefreshOnlineUi();
                 }
             });
+            if (_copyCodeBtn != null && _copyCodeBtnText == null) _copyCodeBtnText = _copyCodeBtn.GetComponentInChildren<TextMeshProUGUI>(true);
             Rebind(_copyCodeBtn, () =>
             {
                 if (CoopNetworkManager.Instance != null && !string.IsNullOrEmpty(CoopNetworkManager.Instance.LobbyCode))
                 {
                     GUIUtility.systemCopyBuffer = CoopNetworkManager.Instance.LobbyCode;
+                    if (_copyCodeBtnText != null) _copyCodeBtnText.text = "Скопировано";
+                    _copyCodeFeedbackTimer = 1.5f;
                 }
             });
             Rebind(_inviteFriendsBtn, () =>

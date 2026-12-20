@@ -95,6 +95,11 @@ namespace IndusBuilder.World
         private float _senseTimer;
         private Transform _targetPlayer;
         private PlayerInventory _targetInv;
+        public int NetId;
+        public bool IsNetMirror;
+        private Vector3 _netTargetPos;
+        private float _netTargetYaw;
+        private bool _netHasSnap;
         public FaunaKind Kind => _kind;
         public WildlifeState CurrentState => _state;
         public float Health => _health;
@@ -247,6 +252,20 @@ namespace IndusBuilder.World
                 return;
             }
             if (_hitRecoilTimer > 0f) _hitRecoilTimer = Mathf.Max(0f, _hitRecoilTimer - dt);
+            if (IsNetMirror)
+            {
+                if (_netHasSnap)
+                {
+                    Vector3 prevPos = transform.position;
+                    transform.position = Vector3.Lerp(transform.position, _netTargetPos, dt * 10f);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, _netTargetYaw, 0f), dt * 10f);
+                    float spd = (transform.position - prevPos).magnitude / Mathf.Max(0.001f, dt);
+                    if (_kind == FaunaKind.Fish) AnimateFish(dt, spd);
+                    else if (_kind == FaunaKind.Rabbit) AnimateRabbit(dt, spd);
+                    else AnimateQuadruped(dt, spd);
+                }
+                return;
+            }
             if (_attackCooldown > 0f) _attackCooldown = Mathf.Max(0f, _attackCooldown - dt);
             if (_attackLungeTimer > 0f) _attackLungeTimer = Mathf.Max(0f, _attackLungeTimer - dt);
             _idlePhase += dt;
@@ -750,6 +769,25 @@ namespace IndusBuilder.World
             float paddle = Mathf.Sin(_gaitPhase * 0.7f) * 18f;
             if (_pecFinL != null) _pecFinL.localRotation = _pecLRestRot * Quaternion.Euler(0f, paddle, 0f);
             if (_pecFinR != null) _pecFinR.localRotation = _pecRRestRot * Quaternion.Euler(0f, -paddle, 0f);
+        }
+        public void ApplyNetSnapshot(Vector3 pos, float yaw, float hp, WildlifeState state)
+        {
+            IsNetMirror = true;
+            _netTargetPos = pos;
+            _netTargetYaw = yaw;
+            _health = hp;
+            _state = state;
+            if (!_netHasSnap)
+            {
+                _netHasSnap = true;
+                transform.position = pos;
+                transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+        }
+        public void PlayClientHitRecoil()
+        {
+            _hitRecoilTimer = 0.25f;
+            if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayChop(transform.position);
         }
         public bool TakeHit(float damage, Vector3 attackerDir)
         {

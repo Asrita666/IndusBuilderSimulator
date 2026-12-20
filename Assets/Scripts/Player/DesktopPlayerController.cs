@@ -500,6 +500,14 @@ namespace IndusBuilder.Player
             }
             if (Physics.Raycast(_playerCamera.transform.position, _playerCamera.transform.forward, out RaycastHit hit, 4.6f))
             {
+                var remoteP = hit.collider.GetComponentInParent<IndusBuilder.Networking.RemotePlayerAvatar>();
+                if (remoteP != null)
+                {
+                    _rig.HoverLabel = $"{remoteP.DisplayName} ({Mathf.CeilToInt(remoteP.RemoteHealth)}%)";
+                    _rig.HoverTone = CrosshairTone.Interact;
+                    _rig.ContextHint = _rig.HoverLabel;
+                    return;
+                }
                 var pickup = hit.collider.GetComponentInParent<WorldPickupItem>();
                 if (pickup != null)
                 {

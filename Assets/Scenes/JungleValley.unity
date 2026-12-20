@@ -3309,6 +3309,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &27861559
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -10416,6 +10417,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &73320582
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -11279,6 +11281,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &77094423
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -12496,6 +12499,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &92752938
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -21916,6 +21920,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &182400723
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -37928,6 +37933,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &331277404
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -43574,6 +43580,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &376502687
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -50930,6 +50937,7 @@ MonoBehaviour:
   _item: 12
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &458378418
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -52928,6 +52936,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &470782056
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -56816,6 +56825,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 01a72a1abc4dec64db3a9f597cd72d0c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::IndusBuilder.Networking.CoopNetworkManager
+  _survivorPrefab: {fileID: 8771091787928289351, guid: 0892fc992f49f4d46ae999fec510bf87, type: 3}
   LocalPlayerName: "\u0421\u0442\u0440\u043E\u0438\u0442\u0435\u043B\u044C"
 --- !u!4 &497283337
 Transform:
@@ -58469,6 +58479,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &507188452
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -69973,6 +69984,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &612629311
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -82408,6 +82420,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &724126865
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -86913,6 +86926,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &765116556
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -89270,6 +89284,7 @@ MonoBehaviour:
   _item: 12
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &791646737
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -101542,6 +101557,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &892570067
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -102760,6 +102776,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &903606794
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -104341,6 +104358,7 @@ MonoBehaviour:
   _item: 12
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &921608651
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -114362,6 +114380,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1002560727
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -117512,6 +117531,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1038041590
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -120687,6 +120707,7 @@ MonoBehaviour:
   _item: 12
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1070638225
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -127791,6 +127812,7 @@ MonoBehaviour:
   _item: 12
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1148683030
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -134296,6 +134318,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1204279167
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -139703,6 +139726,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1258567572
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -141890,6 +141914,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1279116591
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -142155,6 +142180,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1281916210
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -142602,6 +142628,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1289658586
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -142970,6 +142997,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1295681609
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -147694,6 +147722,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1334820495
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -149144,6 +149173,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1344955239
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -164415,6 +164445,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1461393347
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -165768,6 +165799,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1476319940
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -165924,6 +165956,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1477806348
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -173833,6 +173866,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1563648664
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -173989,6 +174023,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1564838094
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -177032,6 +177067,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1587675899
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -188448,6 +188484,7 @@ MonoBehaviour:
   _item: 12
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1694691463
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -198030,6 +198067,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1779291365
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -202132,6 +202170,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1811626088
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -207137,6 +207176,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1847527376
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -210334,6 +210374,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1871454315
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -220824,6 +220865,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1974209302
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -221763,6 +221805,7 @@ MonoBehaviour:
   _item: 20
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &1989185122
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -222554,6 +222597,7 @@ MonoBehaviour:
   _item: 19
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &2002553571
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -235478,6 +235522,7 @@ MonoBehaviour:
   _item: 13
   _count: 1
   _isSettled: 1
+  NetId: 
 --- !u!54 &2120370841
 Rigidbody:
   m_ObjectHideFlags: 0
