@@ -3,7 +3,7 @@ import bmesh
 import math
 import os
 import random
-from mathutils import Vector, Matrix
+from mathutils import Vector, Matrix, Euler
 CHAR_PATH = r"C:\IndusBuilderSimulator\Assets\Art\Character\survivor_character.glb"
 TEX_DIR = r"C:\IndusBuilderSimulator\Assets\Art\Character\Textures"
 ICON_DIR = r"C:\IndusBuilderSimulator\Assets\Art\Icons"
@@ -41,18 +41,66 @@ def make_woven_texture(name, c1, c2, freq_x=18.0, freq_y=18.0, size=256):
     img.file_format = 'PNG'
     img.save()
     return path
+def make_fur_texture(name, c1, c2, size=256):
+    os.makedirs(TEX_DIR, exist_ok=True)
+    path = os.path.join(TEX_DIR, name + ".png")
+    img = bpy.data.images.new(name, width=size, height=size, alpha=False)
+    rng = random.Random((hash(name) ^ 0x1357) & 0xFFFF)
+    pixels = [0.0] * (size * size * 4)
+    for y in range(size):
+        fy = y / float(size)
+        for x in range(size):
+            fx = x / float(size)
+            streak = 0.5 + 0.5 * math.sin((fx * 42.0 + math.sin(fy * 12.0) * 1.4) * math.pi)
+            tuft = 0.5 + 0.5 * math.cos(fy * 26.0 * math.pi + fx * 8.0)
+            g = rng.uniform(-0.07, 0.07)
+            t = max(0.0, min(1.0, streak * 0.55 + tuft * 0.35 + 0.05 + g))
+            idx = (y * size + x) * 4
+            pixels[idx] = max(0.0, min(1.0, c1[0] + (c2[0] - c1[0]) * t))
+            pixels[idx + 1] = max(0.0, min(1.0, c1[1] + (c2[1] - c1[1]) * t))
+            pixels[idx + 2] = max(0.0, min(1.0, c1[2] + (c2[2] - c1[2]) * t))
+            pixels[idx + 3] = 1.0
+    img.pixels.foreach_set(pixels)
+    img.filepath_raw = path
+    img.file_format = 'PNG'
+    img.save()
+    return path
+def make_iron_texture(name, c1, c2, size=256):
+    os.makedirs(TEX_DIR, exist_ok=True)
+    path = os.path.join(TEX_DIR, name + ".png")
+    img = bpy.data.images.new(name, width=size, height=size, alpha=False)
+    rng = random.Random((hash(name) ^ 0x99AB) & 0xFFFF)
+    pixels = [0.0] * (size * size * 4)
+    for y in range(size):
+        fy = y / float(size)
+        for x in range(size):
+            fx = x / float(size)
+            brush = 0.5 + 0.5 * math.sin(fy * 64.0 * math.pi + math.sin(fx * 9.0) * 0.6)
+            hammer = 0.5 + 0.5 * math.sin(fx * 14.0 * math.pi) * math.cos(fy * 14.0 * math.pi)
+            g = rng.uniform(-0.04, 0.04)
+            t = max(0.0, min(1.0, brush * 0.42 + hammer * 0.38 + 0.1 + g))
+            idx = (y * size + x) * 4
+            pixels[idx] = max(0.0, min(1.0, c1[0] + (c2[0] - c1[0]) * t))
+            pixels[idx + 1] = max(0.0, min(1.0, c1[1] + (c2[1] - c1[1]) * t))
+            pixels[idx + 2] = max(0.0, min(1.0, c1[2] + (c2[2] - c1[2]) * t))
+            pixels[idx + 3] = 1.0
+    img.pixels.foreach_set(pixels)
+    img.filepath_raw = path
+    img.file_format = 'PNG'
+    img.save()
+    return path
 def make_skin_texture(name, size=256):
     os.makedirs(TEX_DIR, exist_ok=True)
     path = os.path.join(TEX_DIR, name + ".png")
     img = bpy.data.images.new(name, width=size, height=size, alpha=False)
     rng = random.Random(42)
     pixels = [0.0] * (size * size * 4)
-    base = (0.60, 0.39, 0.27)
+    base = (0.86, 0.78, 0.72)
     for y in range(size):
         fy = y / float(size)
         for x in range(size):
             g = rng.uniform(-0.012, 0.012)
-            tone = 0.96 + 0.06 * math.sin(fy * math.pi)
+            tone = 0.96 + 0.04 * math.sin(fy * math.pi)
             idx = (y * size + x) * 4
             pixels[idx] = max(0.0, min(1.0, base[0] * tone + g))
             pixels[idx + 1] = max(0.0, min(1.0, base[1] * tone + g * 0.7))
@@ -63,7 +111,7 @@ def make_skin_texture(name, size=256):
     img.file_format = 'PNG'
     img.save()
     return path
-def make_tex_mat(name, img_path, rough=0.68):
+def make_tex_mat(name, img_path, rough=0.68, metallic=0.0):
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -71,6 +119,8 @@ def make_tex_mat(name, img_path, rough=0.68):
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     bsdf.inputs["Roughness"].default_value = rough
+    if "Metallic" in bsdf.inputs:
+        bsdf.inputs["Metallic"].default_value = metallic
     tex = nt.nodes.new("ShaderNodeTexImage")
     img = bpy.data.images.load(img_path, check_existing=True)
     img.pack()
@@ -78,12 +128,14 @@ def make_tex_mat(name, img_path, rough=0.68):
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
-def make_color_mat(name, rgba, rough=0.62):
+def make_color_mat(name, rgba, rough=0.62, metallic=0.0):
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Roughness"].default_value = rough
+    if "Metallic" in bsdf.inputs:
+        bsdf.inputs["Metallic"].default_value = metallic
     return mat
 def apply_box_uvs(obj, scale=2.0):
     me = obj.data
@@ -107,12 +159,34 @@ def set_smooth(obj):
     for p in obj.data.polygons:
         p.use_smooth = True
 def add_sculpt_part(bm, center, radii, rot_euler=(0.0, 0.0, 0.0), subdiv=3):
-    rot = Matrix.Identity(4)
-    if rot_euler != (0.0, 0.0, 0.0):
-        from mathutils import Euler
-        rot = Euler(rot_euler, 'XYZ').to_matrix().to_4x4()
+    rot = Euler(rot_euler, 'XYZ').to_matrix().to_4x4() if rot_euler != (0.0, 0.0, 0.0) else Matrix.Identity(4)
     m = Matrix.Translation(center) @ rot @ Matrix.Diagonal((radii[0], radii[1], radii[2], 1.0))
     bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=1.0, matrix=m)
+def finalize_bm_obj(name, bm, mat, uv_scale=3.0, smooth=True):
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(obj)
+    if smooth:
+        set_smooth(obj)
+    apply_box_uvs(obj, uv_scale)
+    set_mat(obj, mat)
+    return obj
+def join_objects(name, objs, mat, uv_scale=3.0):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    res = objs[0]
+    res.name = name
+    res.data.name = name
+    set_smooth(res)
+    apply_box_uvs(res, uv_scale)
+    set_mat(res, mat)
+    return res
 def build_sculpted_body(skin_mat):
     verts = [
         (0.0, 0.005, 0.90),
@@ -151,33 +225,11 @@ def build_sculpted_body(skin_mat):
         (3, 22), (22, 23), (23, 24), (24, 25), (25, 26),
     ]
     radii = [
-        (0.138, 0.102),
-        (0.128, 0.096),
-        (0.148, 0.106),
-        (0.170, 0.112),
-        (0.064, 0.064),
-        (0.088, 0.090),
-        (0.076, 0.078),
-        (0.055, 0.058),
-        (0.058, 0.062),
-        (0.038, 0.044),
-        (0.050, 0.032),
-        (0.066, 0.064),
-        (0.050, 0.050),
-        (0.042, 0.042),
-        (0.036, 0.035),
-        (0.034, 0.044),
-        (0.088, 0.090),
-        (0.076, 0.078),
-        (0.055, 0.058),
-        (0.058, 0.062),
-        (0.038, 0.044),
-        (0.050, 0.032),
-        (0.066, 0.064),
-        (0.050, 0.050),
-        (0.042, 0.042),
-        (0.036, 0.035),
-        (0.034, 0.044),
+        (0.138, 0.102), (0.128, 0.096), (0.148, 0.106), (0.170, 0.112), (0.064, 0.064),
+        (0.088, 0.090), (0.076, 0.078), (0.055, 0.058), (0.058, 0.062), (0.038, 0.044), (0.050, 0.032),
+        (0.066, 0.064), (0.050, 0.050), (0.042, 0.042), (0.036, 0.035), (0.034, 0.044),
+        (0.088, 0.090), (0.076, 0.078), (0.055, 0.058), (0.058, 0.062), (0.038, 0.044), (0.050, 0.032),
+        (0.066, 0.064), (0.050, 0.050), (0.042, 0.042), (0.036, 0.035), (0.034, 0.044),
     ]
     me = bpy.data.meshes.new("Survivor_Body")
     me.from_pydata(verts, edges, [])
@@ -210,11 +262,7 @@ def build_sculpted_body(skin_mat):
         add_sculpt_part(bm_h, (side * 0.312, -0.038, 0.785), (0.026, 0.034, 0.052), (0.0, side * 0.12, 0.0), 2)
         add_sculpt_part(bm_h, (side * 0.300, -0.066, 0.805), (0.016, 0.020, 0.028), (-0.4, 0.0, 0.0), 2)
         add_sculpt_part(bm_h, (side * 0.108, -0.125, 0.030), (0.054, 0.062, 0.028), (0.0, 0.0, 0.0), 2)
-    me_h = bpy.data.meshes.new("HeadDetail")
-    bm_h.to_mesh(me_h)
-    bm_h.free()
-    head_obj = bpy.data.objects.new("HeadDetail", me_h)
-    bpy.context.collection.objects.link(head_obj)
+    head_obj = finalize_bm_obj("HeadDetail", bm_h, skin_mat, 1.8)
     bpy.ops.object.select_all(action='DESELECT')
     body.select_set(True)
     head_obj.select_set(True)
@@ -301,33 +349,60 @@ def build_eyes_and_brows(eye_mat, sclera_mat, hair_mat):
         bmesh.ops.create_icosphere(bm_i, subdivisions=2, radius=1.0, matrix=m_i)
         m_b = Matrix.Translation((side * 0.037, -0.098, 1.644)) @ Matrix.Diagonal((0.021, 0.006, 0.0045, 1.0))
         bmesh.ops.create_icosphere(bm_b, subdivisions=2, radius=1.0, matrix=m_b)
-    objs = []
-    for nm, bm, mt in (("Survivor_Sclera", bm_w, sclera_mat), ("Survivor_Eyes", bm_i, eye_mat), ("Survivor_Brows", bm_b, hair_mat)):
-        me = bpy.data.meshes.new(nm)
-        bm.to_mesh(me)
-        bm.free()
-        o = bpy.data.objects.new(nm, me)
-        bpy.context.collection.objects.link(o)
-        set_smooth(o)
-        set_mat(o, mt)
-        objs.append(o)
-    return objs
-def build_hair(body_obj, hair_mat):
-    def hair_filter(c):
+    return [
+        finalize_bm_obj("Survivor_Sclera", bm_w, sclera_mat, 1.0),
+        finalize_bm_obj("Survivor_Eyes", bm_i, eye_mat, 1.0),
+        finalize_bm_obj("Survivor_Brows", bm_b, hair_mat, 1.0),
+    ]
+def build_hair_variants(body_obj, hair_mat):
+    def short_filter(c):
         return (c.z > 1.662) or (c.z > 1.568 and c.y > 0.012) or (c.z > 1.635 and abs(c.x) > 0.072 and c.y > -0.025)
-    hair = duplicate_body_shell(body_obj, "Survivor_Hair", hair_filter, 0.004, 0.015, hair_mat, 6)
-    return hair
+    h_short = duplicate_body_shell(body_obj, "Survivor_Hair_Short", short_filter, 0.004, 0.015, hair_mat, 6)
+    bm_long = bmesh.new()
+    add_sculpt_part(bm_long, (0.0, 0.032, 1.668), (0.108, 0.118, 0.095), (0.0, 0.0, 0.0), 3)
+    add_sculpt_part(bm_long, (0.0, 0.078, 1.545), (0.104, 0.068, 0.145), (0.16, 0.0, 0.0), 3)
+    add_sculpt_part(bm_long, (0.0, 0.096, 1.445), (0.112, 0.056, 0.088), (0.10, 0.0, 0.0), 2)
+    for side in (-1.0, 1.0):
+        add_sculpt_part(bm_long, (side * 0.096, 0.020, 1.540), (0.034, 0.068, 0.128), (0.08, side * 0.12, 0.0), 2)
+    h_long = finalize_bm_obj("Survivor_Hair_Long", bm_long, hair_mat, 2.0)
+    bm_mohawk = bmesh.new()
+    for i in range(6):
+        t = i / 5.0
+        ang = -0.35 + t * 1.55
+        py = -0.028 + math.sin(ang) * 0.122
+        pz = 1.648 + math.cos(ang) * 0.118
+        add_sculpt_part(bm_mohawk, (0.0, py, pz), (0.026, 0.036, 0.052 + 0.014 * math.sin(t * math.pi)), (ang, 0.0, 0.0), 2)
+    h_mohawk = finalize_bm_obj("Survivor_Hair_Mohawk", bm_mohawk, hair_mat, 2.0)
+    h_bun_base = duplicate_body_shell(body_obj, "BunBase", short_filter, 0.004, 0.014, hair_mat, 6)
+    bm_bun = bmesh.new()
+    add_sculpt_part(bm_bun, (0.0, 0.132, 1.662), (0.048, 0.046, 0.048), (0.0, 0.0, 0.0), 2)
+    add_sculpt_part(bm_bun, (0.0, 0.114, 1.660), (0.034, 0.020, 0.034), (0.0, 0.0, 0.0), 2)
+    bun_knob = finalize_bm_obj("BunKnob", bm_bun, hair_mat, 2.0)
+    h_bun = join_objects("Survivor_Hair_Bun", [h_bun_base, bun_knob], hair_mat, 2.0)
+    return {"hair_short": h_short, "hair_long": h_long, "hair_mohawk": h_mohawk, "hair_bun": h_bun}
+def build_beard_variants(hair_mat):
+    bm_stubble = bmesh.new()
+    add_sculpt_part(bm_stubble, (0.0, -0.056, 1.522), (0.068, 0.054, 0.036), (0.12, 0.0, 0.0), 2)
+    add_sculpt_part(bm_stubble, (0.0, -0.088, 1.558), (0.036, 0.018, 0.010), (0.0, 0.0, 0.0), 2)
+    for side in (-1.0, 1.0):
+        add_sculpt_part(bm_stubble, (side * 0.066, -0.032, 1.556), (0.022, 0.038, 0.044), (0.0, 0.0, side * 0.18), 2)
+    b_stubble = finalize_bm_obj("Survivor_Beard_Stubble", bm_stubble, hair_mat, 2.0)
+    bm_full = bmesh.new()
+    add_sculpt_part(bm_full, (0.0, -0.064, 1.498), (0.072, 0.064, 0.068), (0.10, 0.0, 0.0), 3)
+    add_sculpt_part(bm_full, (0.0, -0.092, 1.452), (0.052, 0.042, 0.048), (0.18, 0.0, 0.0), 2)
+    add_sculpt_part(bm_full, (0.0, -0.098, 1.564), (0.044, 0.020, 0.014), (0.0, 0.0, 0.0), 2)
+    for side in (-1.0, 1.0):
+        add_sculpt_part(bm_full, (side * 0.068, -0.034, 1.552), (0.026, 0.044, 0.054), (0.0, 0.0, side * 0.15), 2)
+    b_full = finalize_bm_obj("Survivor_Beard_Full", bm_full, hair_mat, 2.0)
+    bm_must = bmesh.new()
+    for side in (-1.0, 1.0):
+        add_sculpt_part(bm_must, (side * 0.024, -0.102, 1.564), (0.028, 0.016, 0.011), (0.0, side * 0.24, side * -0.18), 2)
+    b_must = finalize_bm_obj("Survivor_Beard_Mustache", bm_must, hair_mat, 2.0)
+    return {"beard_stubble": b_stubble, "beard_full": b_full, "beard_mustache": b_must}
 def build_leaf_hat(hat_mat):
     bm = bmesh.new()
     segs = 32
-    rings = [
-        (0.00, 1.852),
-        (0.080, 1.828),
-        (0.155, 1.782),
-        (0.225, 1.738),
-        (0.285, 1.704),
-        (0.320, 1.690),
-    ]
+    rings = [(0.00, 1.852), (0.080, 1.828), (0.155, 1.782), (0.225, 1.738), (0.285, 1.704), (0.320, 1.690)]
     rv = []
     for ir, (rad, z) in enumerate(rings):
         ring = []
@@ -340,11 +415,7 @@ def build_leaf_hat(hat_mat):
         for s in range(segs):
             ns = (s + 1) % segs
             bm.faces.new((rv[ir][s], rv[ir][ns], rv[ir + 1][ns], rv[ir + 1][s]))
-    me = bpy.data.meshes.new("Cloth_Head_LeafHat")
-    bm.to_mesh(me)
-    bm.free()
-    obj = bpy.data.objects.new("Cloth_Head_LeafHat", me)
-    bpy.context.collection.objects.link(obj)
+    obj = finalize_bm_obj("Cloth_Head_LeafHat", bm, hat_mat, 3.0)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True)
@@ -360,6 +431,100 @@ def build_leaf_hat(hat_mat):
     apply_box_uvs(obj, 3.0)
     set_mat(obj, hat_mat)
     return obj
+def build_desert_turban(mat):
+    bm = bmesh.new()
+    for i in range(4):
+        z = 1.678 + i * 0.032
+        rad_x = 0.132 - i * 0.008
+        rad_y = 0.146 - i * 0.008
+        tilt = (0.14 if i % 2 == 0 else -0.10)
+        add_sculpt_part(bm, (0.0, 0.008, z), (rad_x, rad_y, 0.034), (tilt, 0.0, 0.0), 3)
+    add_sculpt_part(bm, (0.0, 0.092, 1.565), (0.102, 0.038, 0.115), (0.20, 0.0, 0.0), 2)
+    add_sculpt_part(bm, (0.0, 0.088, 1.445), (0.128, 0.042, 0.068), (0.18, 0.0, 0.0), 2)
+    add_sculpt_part(bm, (0.0, -0.025, 1.498), (0.096, 0.098, 0.034), (0.08, 0.0, 0.0), 2)
+    return finalize_bm_obj("Cloth_Head_DesertTurban", bm, mat, 3.5)
+def build_fur_hood(mat):
+    bm = bmesh.new()
+    add_sculpt_part(bm, (0.0, 0.024, 1.648), (0.128, 0.144, 0.138), (0.06, 0.0, 0.0), 3)
+    add_sculpt_part(bm, (0.0, -0.056, 1.645), (0.112, 0.048, 0.108), (0.0, 0.0, 0.0), 2)
+    add_sculpt_part(bm, (0.0, 0.032, 1.462), (0.172, 0.136, 0.064), (0.0, 0.0, 0.0), 3)
+    for side in (-1.0, 1.0):
+        add_sculpt_part(bm, (side * 0.108, -0.046, 1.588), (0.034, 0.054, 0.092), (0.0, 0.0, 0.0), 2)
+    return finalize_bm_obj("Cloth_Head_FurHood", bm, mat, 3.0)
+def build_iron_helm(mat):
+    bm = bmesh.new()
+    add_sculpt_part(bm, (0.0, 0.008, 1.672), (0.118, 0.134, 0.112), (0.0, 0.0, 0.0), 3)
+    m_rim = Matrix.Translation((0.0, 0.008, 1.642)) @ Matrix.Diagonal((0.124, 0.140, 0.020, 1.0))
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=24, radius1=1.0, radius2=0.96, depth=2.0, matrix=m_rim)
+    m_nose = Matrix.Translation((0.0, -0.124, 1.608)) @ Matrix.Diagonal((0.011, 0.014, 0.046, 1.0))
+    bmesh.ops.create_cube(bm, size=2.0, matrix=m_nose)
+    for side in (-1.0, 1.0):
+        m_cheek = Matrix.Translation((side * 0.108, -0.010, 1.585)) @ Matrix.Diagonal((0.016, 0.044, 0.054, 1.0))
+        bmesh.ops.create_cube(bm, size=2.0, matrix=m_cheek)
+    m_crest = Matrix.Translation((0.0, 0.008, 1.762)) @ Matrix.Diagonal((0.014, 0.108, 0.026, 1.0))
+    bmesh.ops.create_cube(bm, size=2.0, matrix=m_crest)
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.004, segments=1, affect='EDGES', clamp_overlap=True)
+    return finalize_bm_obj("Cloth_Head_IronHelm", bm, mat, 3.0)
+def build_hide_coat(body_obj, mat):
+    base = duplicate_body_shell(body_obj, "HideCoatBase", lambda c: 0.88 < c.z < 1.45 and abs(c.x) < 0.25, 0.020, 0.022, mat, 7)
+    bm_trim = bmesh.new()
+    add_sculpt_part(bm_trim, (0.0, 0.008, 1.452), (0.148, 0.118, 0.042), (0.0, 0.0, 0.0), 3)
+    add_sculpt_part(bm_trim, (0.0, 0.006, 0.905), (0.168, 0.132, 0.040), (0.0, 0.0, 0.0), 3)
+    for side in (-1.0, 1.0):
+        add_sculpt_part(bm_trim, (side * 0.195, 0.006, 1.375), (0.088, 0.084, 0.064), (0.0, side * 0.25, 0.0), 2)
+    trim = finalize_bm_obj("HideCoatTrim", bm_trim, mat, 2.5)
+    return join_objects("Cloth_Torso_HideCoat", [base, trim], mat, 2.6)
+def build_bamboo_armor(mat):
+    bm = bmesh.new()
+    for z in (1.02, 1.11, 1.20, 1.29, 1.37):
+        w = 0.156 if z < 1.18 else 0.174
+        d = 0.116 if z < 1.18 else 0.126
+        m_band = Matrix.Translation((0.0, 0.004, z)) @ Matrix.Diagonal((w, d, 0.036, 1.0))
+        bmesh.ops.create_cube(bm, size=2.0, matrix=m_band)
+    for side in (-1.0, 1.0):
+        m_sh = Matrix.Translation((side * 0.188, 0.006, 1.378)) @ Euler((0.0, side * 0.30, 0.0)).to_matrix().to_4x4() @ Matrix.Diagonal((0.072, 0.086, 0.028, 1.0))
+        bmesh.ops.create_cube(bm, size=2.0, matrix=m_sh)
+        m_str = Matrix.Translation((side * 0.105, 0.004, 1.430)) @ Matrix.Diagonal((0.026, 0.110, 0.018, 1.0))
+        bmesh.ops.create_cube(bm, size=2.0, matrix=m_str)
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.012, segments=2, affect='EDGES', clamp_overlap=True)
+    return finalize_bm_obj("Cloth_Torso_BambooArmor", bm, mat, 3.2)
+def build_iron_cuirass(mat):
+    bm = bmesh.new()
+    add_sculpt_part(bm, (0.0, -0.026, 1.245), (0.168, 0.118, 0.215), (0.0, 0.0, 0.0), 3)
+    add_sculpt_part(bm, (0.0, 0.030, 1.245), (0.164, 0.112, 0.210), (0.0, 0.0, 0.0), 3)
+    for z in (1.03, 1.14, 1.38):
+        m_b = Matrix.Translation((0.0, 0.004, z)) @ Matrix.Diagonal((0.168, 0.128, 0.022, 1.0))
+        bmesh.ops.create_cube(bm, size=2.0, matrix=m_b)
+    for side in (-1.0, 1.0):
+        add_sculpt_part(bm, (side * 0.196, 0.006, 1.372), (0.086, 0.094, 0.068), (0.0, side * 0.32, 0.0), 2)
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.008, segments=1, affect='EDGES', clamp_overlap=True)
+    return finalize_bm_obj("Cloth_Torso_IronCuirass", bm, mat, 2.5)
+def build_hide_pants(body_obj, mat):
+    return duplicate_body_shell(body_obj, "Cloth_Legs_HidePants", lambda c: 0.12 < c.z < 0.99 and abs(c.x) < 0.22, 0.020, 0.016, mat, 7)
+def build_iron_greaves(body_obj, mat):
+    base = duplicate_body_shell(body_obj, "GreavesBase", lambda c: 0.12 < c.z < 0.99 and abs(c.x) < 0.22, 0.016, 0.013, mat, 6)
+    bm = bmesh.new()
+    for side in (-1.0, 1.0):
+        add_sculpt_part(bm, (side * 0.112, -0.024, 0.68), (0.092, 0.078, 0.145), (0.0, 0.0, 0.0), 2)
+        add_sculpt_part(bm, (side * 0.108, -0.036, 0.46), (0.068, 0.056, 0.062), (0.0, 0.0, 0.0), 2)
+        add_sculpt_part(bm, (side * 0.108, -0.026, 0.28), (0.066, 0.064, 0.132), (0.0, 0.0, 0.0), 2)
+    plates = finalize_bm_obj("GreavesPlates", bm, mat, 3.0)
+    return join_objects("Cloth_Legs_IronGreaves", [base, plates], mat, 2.8)
+def build_fur_boots(body_obj, mat):
+    base = duplicate_body_shell(body_obj, "FurBootsBase", lambda c: c.z < 0.24, 0.014, 0.018, mat, 5)
+    bm = bmesh.new()
+    for side in (-1.0, 1.0):
+        add_sculpt_part(bm, (side * 0.108, 0.010, 0.242), (0.072, 0.078, 0.036), (0.0, 0.0, 0.0), 2)
+    cuff = finalize_bm_obj("FurBootsCuff", bm, mat, 2.5)
+    return join_objects("Cloth_Feet_FurBoots", [base, cuff], mat, 2.6)
+def build_iron_boots(body_obj, mat):
+    base = duplicate_body_shell(body_obj, "IronBootsBase", lambda c: c.z < 0.21, 0.012, 0.016, mat, 4)
+    bm = bmesh.new()
+    for side in (-1.0, 1.0):
+        add_sculpt_part(bm, (side * 0.108, -0.095, 0.048), (0.062, 0.088, 0.038), (0.0, 0.0, 0.0), 2)
+        add_sculpt_part(bm, (side * 0.108, 0.008, 0.210), (0.064, 0.072, 0.026), (0.0, 0.0, 0.0), 2)
+    caps = finalize_bm_obj("IronBootsCaps", bm, mat, 3.0)
+    return join_objects("Cloth_Feet_IronBoots", [base, caps], mat, 3.0)
 def build_backpack(pack_mat):
     bm = bmesh.new()
     m_main = Matrix.Translation((0.0, 0.175, 1.20)) @ Matrix.Diagonal((0.155, 0.105, 0.21, 1.0))
@@ -378,60 +543,96 @@ def build_backpack(pack_mat):
             Vector((side * 0.130, 0.115, 1.04)),
         ]
         for i in range(len(pts) - 1):
-            p0 = pts[i]
-            p1 = pts[i + 1]
+            p0, p1 = pts[i], pts[i + 1]
             mid = (p0 + p1) * 0.5
             d = p1 - p0
             rot = d.to_track_quat('Z', 'X').to_matrix().to_4x4()
             m_seg = Matrix.Translation(mid) @ rot @ Matrix.Diagonal((0.020, 0.008, d.length * 0.54, 1.0))
             bmesh.ops.create_cube(bm, size=2.0, matrix=m_seg)
-    me = bpy.data.meshes.new("Cloth_Back_BambooPack")
-    bm.to_mesh(me)
-    bm.free()
-    obj = bpy.data.objects.new("Cloth_Back_BambooPack", me)
-    bpy.context.collection.objects.link(obj)
-    set_smooth(obj)
-    apply_box_uvs(obj, 3.0)
-    set_mat(obj, pack_mat)
-    return obj
+    return finalize_bm_obj("Cloth_Back_BambooPack", bm, pack_mat, 3.0)
+def build_hide_pack(pack_mat):
+    bm = bmesh.new()
+    m_main = Matrix.Translation((0.0, 0.195, 1.20)) @ Matrix.Diagonal((0.195, 0.128, 0.245, 1.0))
+    bmesh.ops.create_cube(bm, size=2.0, matrix=m_main)
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.055, segments=3, affect='EDGES', clamp_overlap=True)
+    m_roll = Matrix.Translation((0.0, 0.185, 1.475)) @ Euler((0.0, math.pi * 0.5, 0.0)).to_matrix().to_4x4() @ Matrix.Diagonal((0.068, 0.068, 0.215, 1.0))
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=20, radius1=1.0, radius2=1.0, depth=2.0, matrix=m_roll)
+    for side in (-1.0, 1.0):
+        m_pkt = Matrix.Translation((side * 0.215, 0.195, 1.15)) @ Matrix.Diagonal((0.042, 0.088, 0.120, 1.0))
+        bmesh.ops.create_cube(bm, size=2.0, matrix=m_pkt)
+        pts = [
+            Vector((side * 0.122, 0.155, 1.40)),
+            Vector((side * 0.124, 0.040, 1.452)),
+            Vector((side * 0.120, -0.082, 1.400)),
+            Vector((side * 0.124, -0.132, 1.24)),
+            Vector((side * 0.128, -0.112, 1.07)),
+            Vector((side * 0.136, 0.120, 1.04)),
+        ]
+        for i in range(len(pts) - 1):
+            p0, p1 = pts[i], pts[i + 1]
+            mid = (p0 + p1) * 0.5
+            d = p1 - p0
+            rot = d.to_track_quat('Z', 'X').to_matrix().to_4x4()
+            m_seg = Matrix.Translation(mid) @ rot @ Matrix.Diagonal((0.024, 0.010, d.length * 0.55, 1.0))
+            bmesh.ops.create_cube(bm, size=2.0, matrix=m_seg)
+    return finalize_bm_obj("Cloth_Back_HidePack", bm, pack_mat, 2.8)
 def build_character_objects():
     skin_tex = make_skin_texture("skin_albedo")
-    loin_tex = make_woven_texture("loin_albedo", (0.20, 0.15, 0.10), (0.31, 0.24, 0.16), 24.0, 24.0)
+    loin_tex = make_woven_texture("loin_albedo", (0.76, 0.72, 0.66), (0.94, 0.90, 0.84), 24.0, 24.0)
     hat_tex = make_woven_texture("hat_albedo", (0.17, 0.25, 0.08), (0.35, 0.38, 0.14), 16.0, 28.0)
     vest_tex = make_woven_texture("vest_albedo", (0.28, 0.20, 0.11), (0.44, 0.32, 0.18), 22.0, 14.0)
     wraps_tex = make_woven_texture("wraps_albedo", (0.23, 0.19, 0.14), (0.36, 0.30, 0.22), 18.0, 26.0)
     sandal_tex = make_woven_texture("sandal_albedo", (0.18, 0.11, 0.06), (0.31, 0.20, 0.11), 20.0, 20.0)
     pack_tex = make_woven_texture("pack_albedo", (0.33, 0.26, 0.12), (0.50, 0.40, 0.19), 26.0, 10.0)
+    turban_tex = make_woven_texture("turban_albedo", (0.68, 0.59, 0.44), (0.88, 0.81, 0.67), 22.0, 22.0)
+    fur_tex = make_fur_texture("fur_albedo", (0.16, 0.11, 0.08), (0.34, 0.25, 0.18))
+    bamboo_armor_tex = make_woven_texture("bamboo_armor_albedo", (0.29, 0.25, 0.11), (0.48, 0.41, 0.19), 8.0, 32.0)
+    iron_tex = make_iron_texture("iron_armor_albedo", (0.20, 0.22, 0.25), (0.44, 0.47, 0.52))
+    hide_pack_tex = make_fur_texture("hide_pack_albedo", (0.22, 0.13, 0.08), (0.38, 0.24, 0.14))
     skin_mat = make_tex_mat("SkinMat", skin_tex, 0.62)
-    hair_mat = make_color_mat("HairMat", (0.045, 0.032, 0.024, 1.0), 0.80)
-    eye_mat = make_color_mat("EyeMat", (0.05, 0.03, 0.02, 1.0), 0.14)
-    sclera_mat = make_color_mat("ScleraMat", (0.86, 0.84, 0.80, 1.0), 0.25)
+    hair_mat = make_color_mat("HairMat", (0.88, 0.88, 0.88, 1.0), 0.80)
+    eye_mat = make_color_mat("EyeMat", (0.88, 0.88, 0.88, 1.0), 0.16)
+    sclera_mat = make_color_mat("ScleraMat", (0.88, 0.86, 0.82, 1.0), 0.25)
     loin_mat = make_tex_mat("BaseLoinMat", loin_tex, 0.86)
     hat_mat = make_tex_mat("LeafHatMat", hat_tex, 0.72)
     vest_mat = make_tex_mat("FiberVestMat", vest_tex, 0.82)
     wraps_mat = make_tex_mat("ClothWrapsMat", wraps_tex, 0.86)
     sandal_mat = make_tex_mat("SandalsMat", sandal_tex, 0.74)
     pack_mat = make_tex_mat("BambooPackMat", pack_tex, 0.64)
+    turban_mat = make_tex_mat("DesertTurbanMat", turban_tex, 0.82)
+    fur_mat = make_tex_mat("FurCoatMat", fur_tex, 0.88)
+    bamboo_armor_mat = make_tex_mat("BambooArmorMat", bamboo_armor_tex, 0.58)
+    iron_mat = make_tex_mat("IronArmorMat", iron_tex, 0.36, 0.78)
+    hide_pack_mat = make_tex_mat("HidePackMat", hide_pack_tex, 0.74)
     body = build_sculpted_body(skin_mat)
     eyes = build_eyes_and_brows(eye_mat, sclera_mat, hair_mat)
-    hair = build_hair(body, hair_mat)
+    hairs = build_hair_variants(body, hair_mat)
+    beards = build_beard_variants(hair_mat)
     loin = duplicate_body_shell(body, "Survivor_BaseLoincloth", lambda c: 0.74 < c.z < 0.99 and abs(c.x) < 0.195, 0.008, 0.011, loin_mat, 8)
-    hat = build_leaf_hat(hat_mat)
-    vest = duplicate_body_shell(body, "Cloth_Torso_FiberVest", lambda c: 0.98 < c.z < 1.43 and abs(c.x) < 0.190, 0.013, 0.014, vest_mat, 8)
-    wraps = duplicate_body_shell(body, "Cloth_Legs_ClothWraps", lambda c: 0.44 < c.z < 0.99 and abs(c.x) < 0.21, 0.017, 0.012, wraps_mat, 8)
-    sandals = duplicate_body_shell(body, "Cloth_Feet_Sandals", lambda c: c.z < 0.095, 0.008, 0.012, sandal_mat, 5)
-    pack = build_backpack(pack_mat)
-    return {
+    res = {
         "body": body,
         "eyes": eyes,
-        "hair": hair,
         "loin": loin,
-        "hat": hat,
-        "vest": vest,
-        "wraps": wraps,
-        "sandals": sandals,
-        "pack": pack,
+        "hat": build_leaf_hat(hat_mat),
+        "desert_turban": build_desert_turban(turban_mat),
+        "fur_hood": build_fur_hood(fur_mat),
+        "iron_helm": build_iron_helm(iron_mat),
+        "vest": duplicate_body_shell(body, "Cloth_Torso_FiberVest", lambda c: 0.98 < c.z < 1.43 and abs(c.x) < 0.190, 0.013, 0.014, vest_mat, 8),
+        "hide_coat": build_hide_coat(body, fur_mat),
+        "bamboo_armor": build_bamboo_armor(bamboo_armor_mat),
+        "iron_cuirass": build_iron_cuirass(iron_mat),
+        "wraps": duplicate_body_shell(body, "Cloth_Legs_ClothWraps", lambda c: 0.44 < c.z < 0.99 and abs(c.x) < 0.21, 0.017, 0.012, wraps_mat, 8),
+        "hide_pants": build_hide_pants(body, fur_mat),
+        "iron_greaves": build_iron_greaves(body, iron_mat),
+        "sandals": duplicate_body_shell(body, "Cloth_Feet_Sandals", lambda c: c.z < 0.095, 0.008, 0.012, sandal_mat, 5),
+        "fur_boots": build_fur_boots(body, fur_mat),
+        "iron_boots": build_iron_boots(body, iron_mat),
+        "pack": build_backpack(pack_mat),
+        "hide_pack": build_hide_pack(hide_pack_mat),
     }
+    res.update(hairs)
+    res.update(beards)
+    return res
 def export_character_glb():
     clear_scene()
     build_character_objects()
@@ -440,23 +641,59 @@ def export_character_glb():
 def render_clothing_icons():
     os.makedirs(ICON_DIR, exist_ok=True)
     cloth_keys = [
-        ("hat", "icon_hat.png"),
-        ("vest", "icon_vest.png"),
-        ("wraps", "icon_wraps.png"),
-        ("sandals", "icon_sandals.png"),
-        ("pack", "icon_pack.png"),
+        ("desert_turban", "icon_desert_turban.png"),
+        ("fur_hood", "icon_fur_hood.png"),
+        ("iron_helm", "icon_iron_helm.png"),
+        ("hide_coat", "icon_hide_coat.png"),
+        ("bamboo_armor", "icon_bamboo_armor.png"),
+        ("iron_cuirass", "icon_iron_cuirass.png"),
+        ("hide_pants", "icon_hide_pants.png"),
+        ("iron_greaves", "icon_iron_greaves.png"),
+        ("fur_boots", "icon_fur_boots.png"),
+        ("iron_boots", "icon_iron_boots.png"),
+        ("hide_pack", "icon_hide_pack.png"),
     ]
+    clear_scene()
+    objs = build_character_objects()
+    for k, o in objs.items():
+        if isinstance(o, list):
+            for sub in o:
+                sub.hide_render = True
+        else:
+            o.hide_render = True
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = 16
+    scene.cycles.use_denoising = True
+    scene.render.resolution_x = 128
+    scene.render.resolution_y = 128
+    scene.render.film_transparent = True
+    scene.render.image_settings.file_format = 'PNG'
+    scene.render.image_settings.color_mode = 'RGBA'
+    cam_d = bpy.data.cameras.new("ICam")
+    cam_d.type = 'ORTHO'
+    cam_o = bpy.data.objects.new("ICam", cam_d)
+    bpy.context.collection.objects.link(cam_o)
+    scene.camera = cam_o
+    world = bpy.data.worlds.new("IW")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.78, 0.80, 0.82, 1.0)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.95
+    scene.world = world
+    key_l = bpy.data.lights.new("Key", type='SUN')
+    key_l.energy = 3.2
+    key_o = bpy.data.objects.new("Key", key_l)
+    bpy.context.collection.objects.link(key_o)
+    key_o.rotation_euler = (math.radians(38), math.radians(-20), math.radians(24))
+    fill_l = bpy.data.lights.new("Fill", type='SUN')
+    fill_l.energy = 1.4
+    fill_o = bpy.data.objects.new("Fill", fill_l)
+    bpy.context.collection.objects.link(fill_o)
+    fill_o.rotation_euler = (math.radians(52), math.radians(150), 0.0)
     for key, iname in cloth_keys:
-        clear_scene()
-        objs = build_character_objects()
         keep = objs[key]
-        for k, o in objs.items():
-            if isinstance(o, list):
-                for sub in o:
-                    if sub != keep:
-                        bpy.data.objects.remove(sub, do_unlink=True)
-            elif o != keep:
-                bpy.data.objects.remove(o, do_unlink=True)
+        keep.hide_render = False
         bpy.context.view_layer.update()
         min_v = [1e9, 1e9, 1e9]
         max_v = [-1e9, -1e9, -1e9]
@@ -466,105 +703,17 @@ def render_clothing_icons():
                 min_v[idx] = min(min_v[idx], wc[idx])
                 max_v[idx] = max(max_v[idx], wc[idx])
         cx, cy, cz = (min_v[0] + max_v[0]) * 0.5, (min_v[1] + max_v[1]) * 0.5, (min_v[2] + max_v[2]) * 0.5
-        span = max(max_v[0] - min_v[0], max_v[1] - min_v[1], max_v[2] - min_v[2], 0.12)
-        scene = bpy.context.scene
-        scene.render.engine = 'CYCLES'
-        scene.cycles.device = 'CPU'
-        scene.cycles.samples = 16
-        scene.cycles.use_denoising = True
-        scene.render.resolution_x = 128
-        scene.render.resolution_y = 128
-        scene.render.film_transparent = True
-        scene.render.image_settings.file_format = 'PNG'
-        scene.render.image_settings.color_mode = 'RGBA'
-        cam_d = bpy.data.cameras.new("ICam")
-        cam_d.type = 'ORTHO'
-        cam_d.ortho_scale = span * 1.32
-        cam_o = bpy.data.objects.new("ICam", cam_d)
-        bpy.context.collection.objects.link(cam_o)
-        cam_o.location = (cx + span * 1.1, cy - span * 2.0, cz + span * 0.9)
+        span = max(max_v[0] - min_v[0], max_v[1] - min_v[1], max_v[2] - min_v[2], 0.14)
+        cam_d.ortho_scale = span * 1.28
+        back_mult = 2.0 if key == "hide_pack" else -2.0
+        cam_o.location = (cx + span * 1.0, cy + span * back_mult, cz + span * 0.72)
         cam_o.rotation_euler = (Vector((cx, cy, cz)) - cam_o.location).to_track_quat('-Z', 'Y').to_euler()
-        scene.camera = cam_o
-        world = bpy.data.worlds.new("IW")
-        world.use_nodes = True
-        world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.78, 0.80, 0.82, 1.0)
-        world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.85
-        scene.world = world
-        key_l = bpy.data.lights.new("Key", type='SUN')
-        key_l.energy = 3.0
-        key_o = bpy.data.objects.new("Key", key_l)
-        bpy.context.collection.objects.link(key_o)
-        key_o.rotation_euler = (math.radians(38), math.radians(-20), math.radians(24))
         scene.render.filepath = os.path.join(ICON_DIR, iname)
         bpy.ops.render.render(write_still=True)
-def render_preview():
-    clear_scene()
-    os.makedirs(os.path.dirname(PREVIEW_PNG), exist_ok=True)
-    left = build_character_objects()
-    for k in ("hat", "vest", "wraps", "sandals", "pack"):
-        bpy.data.objects.remove(left[k], do_unlink=True)
-    for k, o in left.items():
-        if k in ("hat", "vest", "wraps", "sandals", "pack"):
-            continue
-        if isinstance(o, list):
-            for sub in o:
-                sub.location.x -= 0.72
-        else:
-            o.location.x -= 0.72
-    right = build_character_objects()
-    for k, o in right.items():
-        if isinstance(o, list):
-            for sub in o:
-                sub.location.x += 0.72
-        else:
-            o.location.x += 0.72
-            o.rotation_euler.z = math.radians(-24.0)
-    floor_m = make_color_mat("Floor", (0.14, 0.14, 0.13, 1.0), 0.9)
-    bm_f = bmesh.new()
-    bmesh.ops.create_grid(bm_f, x_segments=1, y_segments=1, size=4.0)
-    me_f = bpy.data.meshes.new("Floor")
-    bm_f.to_mesh(me_f)
-    bm_f.free()
-    f_obj = bpy.data.objects.new("Floor", me_f)
-    bpy.context.collection.objects.link(f_obj)
-    set_mat(f_obj, floor_m)
-    scene = bpy.context.scene
-    scene.render.engine = 'CYCLES'
-    scene.cycles.device = 'CPU'
-    scene.cycles.samples = 20
-    scene.cycles.use_denoising = True
-    scene.render.resolution_x = 1280
-    scene.render.resolution_y = 720
-    cam_d = bpy.data.cameras.new("PCam")
-    cam_d.lens = 45
-    cam_o = bpy.data.objects.new("PCam", cam_d)
-    bpy.context.collection.objects.link(cam_o)
-    cam_o.location = (0.0, -4.65, 1.02)
-    cam_o.rotation_euler = (Vector((0.0, 0.0, 0.94)) - cam_o.location).to_track_quat('-Z', 'Y').to_euler()
-    scene.camera = cam_o
-    world = bpy.data.worlds.new("PW")
-    world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.18, 0.20, 0.22, 1.0)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.75
-    scene.world = world
-    sun_d = bpy.data.lights.new("Sun", type='SUN')
-    sun_d.energy = 3.0
-    sun_o = bpy.data.objects.new("Sun", sun_d)
-    bpy.context.collection.objects.link(sun_o)
-    sun_o.rotation_euler = (math.radians(48), math.radians(-22), math.radians(24))
-    rim_d = bpy.data.lights.new("Rim", type='AREA')
-    rim_d.energy = 150.0
-    rim_d.size = 2.0
-    rim_o = bpy.data.objects.new("Rim", rim_d)
-    bpy.context.collection.objects.link(rim_o)
-    rim_o.location = (0.0, 2.5, 2.2)
-    rim_o.rotation_euler = (Vector((0.0, 0.0, 1.0)) - rim_o.location).to_track_quat('-Z', 'Y').to_euler()
-    scene.render.filepath = PREVIEW_PNG
-    bpy.ops.render.render(write_still=True)
+        keep.hide_render = True
 def main():
     export_character_glb()
     render_clothing_icons()
-    render_preview()
     print("CHARACTER_SCULPTED_V2_COMPLETE")
 if __name__ == "__main__":
     main()

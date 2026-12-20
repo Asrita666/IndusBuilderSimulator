@@ -74,6 +74,7 @@ namespace IndusBuilder.Inventory
         public bool HasRespawnPoint => _hasRespawnPoint;
         public Vector3 RespawnPoint => _respawnPoint;
         public bool HasBackpackEquipped => !_equipment[(int)EquipSlotType.Back].IsEmpty && _equipment[(int)EquipSlotType.Back].Item == ItemType.ClothBambooPack;
+        public bool HasHidePackEquipped => !_equipment[(int)EquipSlotType.Back].IsEmpty && _equipment[(int)EquipSlotType.Back].Item == ItemType.ClothHidePack;
         public float JugWater
         {
             get => _jugWater;
@@ -232,7 +233,8 @@ namespace IndusBuilder.Inventory
             if (type == ItemType.None || count <= 0) return count;
             var def = ItemRegistry.Get(type);
             int maxStack = def != null ? def.MaxStack : 32;
-            if (HasBackpackEquipped && maxStack > 1) maxStack = Mathf.CeilToInt(maxStack * 1.5f);
+            if (HasHidePackEquipped && maxStack > 1) maxStack *= 2;
+            else if (HasBackpackEquipped && maxStack > 1) maxStack = Mathf.CeilToInt(maxStack * 1.5f);
             int remaining = count;
             remaining = FillExisting(_hotbar, type, remaining, maxStack);
             remaining = FillExisting(_main, type, remaining, maxStack);

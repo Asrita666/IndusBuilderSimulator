@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using IndusBuilder.Character;
 using IndusBuilder.Inventory;
 
 namespace IndusBuilder.Player
@@ -33,6 +34,10 @@ namespace IndusBuilder.Player
         private Transform _toolMountR;
         private GameObject _sleeveL;
         private GameObject _sleeveR;
+        private Renderer _armLRend;
+        private Renderer _armRRend;
+        private Renderer _sleeveLRend;
+        private Renderer _sleeveRRend;
         private Vector3 _basePosL;
         private Quaternion _baseRotL;
         private Vector3 _basePosR;
@@ -91,10 +96,15 @@ namespace IndusBuilder.Player
         {
             EnsureArmsBuilt();
             if (_inventory != null) _inventory.OnChanged += SyncSleeves;
+            var app = CharacterAppearanceManager.EnsureExists();
+            app.OnAppearanceChanged -= SyncAppearance;
+            app.OnAppearanceChanged += SyncAppearance;
+            SyncAppearance();
         }
         private void OnDestroy()
         {
             if (_inventory != null) _inventory.OnChanged -= SyncSleeves;
+            if (CharacterAppearanceManager.Instance != null) CharacterAppearanceManager.Instance.OnAppearanceChanged -= SyncAppearance;
         }
         public void EnsureArmsBuilt()
         {
@@ -131,6 +141,7 @@ namespace IndusBuilder.Player
             _armsRoot = go.transform;
             BindHierarchy();
             SyncSleeves();
+            SyncAppearance();
         }
         private void BindHierarchy()
         {
@@ -142,8 +153,10 @@ namespace IndusBuilder.Player
                 if (n == "ArmRoot_L") _armL = all[i];
                 else if (n == "ArmRoot_R") _armR = all[i];
                 else if (n == "ToolMount_R") _toolMountR = all[i];
-                else if (n == "Sleeve_L") _sleeveL = all[i].gameObject;
-                else if (n == "Sleeve_R") _sleeveR = all[i].gameObject;
+                else if (n == "FP_Arm_L") _armLRend = all[i].GetComponent<Renderer>();
+                else if (n == "FP_Arm_R") _armRRend = all[i].GetComponent<Renderer>();
+                else if (n == "Sleeve_L") { _sleeveL = all[i].gameObject; _sleeveLRend = all[i].GetComponent<Renderer>(); }
+                else if (n == "Sleeve_R") { _sleeveR = all[i].gameObject; _sleeveRRend = all[i].GetComponent<Renderer>(); }
             }
             if (_armL != null)
             {
@@ -162,9 +175,36 @@ namespace IndusBuilder.Player
         }
         private void SyncSleeves()
         {
-            bool hasVest = _inventory != null && !_inventory.GetEquip((int)EquipSlotType.Torso).IsEmpty;
+            var torso = _inventory != null ? _inventory.GetEquip((int)EquipSlotType.Torso) : default;
+            bool hasVest = !torso.IsEmpty;
             if (_sleeveL != null) _sleeveL.SetActive(hasVest);
             if (_sleeveR != null) _sleeveR.SetActive(hasVest);
+            if (hasVest)
+            {
+                Color c = torso.Item switch
+                {
+                    ItemType.ClothHideCoat => new Color(0.26f, 0.19f, 0.13f, 1f),
+                    ItemType.ClothBambooArmor => new Color(0.42f, 0.38f, 0.19f, 1f),
+                    ItemType.ClothIronCuirass => new Color(0.32f, 0.35f, 0.39f, 1f),
+                    _ => new Color(0.56f, 0.44f, 0.28f, 1f)
+                };
+                TintRenderer(_sleeveLRend, c);
+                TintRenderer(_sleeveRRend, c);
+            }
+        }
+        private void SyncAppearance()
+        {
+            var app = CharacterAppearanceManager.EnsureExists();
+            TintRenderer(_armLRend, app.SkinColor);
+            TintRenderer(_armRRend, app.SkinColor);
+        }
+        private static void TintRenderer(Renderer r, Color col)
+        {
+            if (r == null) return;
+            Material m = Application.isPlaying ? r.material : r.sharedMaterial;
+            if (m == null) return;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
+            m.color = col;
         }
         public void SetArmsVisible(bool visible)
         {

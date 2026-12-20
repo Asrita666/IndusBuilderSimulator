@@ -76,7 +76,17 @@ namespace IndusBuilder.Inventory
         SulfurPowder = 67,
         IronAxe = 68,
         IronPickaxe = 69,
-        IronSpear = 70
+        IronSpear = 70,
+        ClothDesertTurban = 71,
+        ClothFurHood = 72,
+        ClothIronHelm = 73,
+        ClothBambooArmor = 74,
+        ClothIronCuirass = 75,
+        ClothHidePants = 76,
+        ClothIronGreaves = 77,
+        ClothFurBoots = 78,
+        ClothIronBoots = 79,
+        ClothHidePack = 80
     }
     public enum EquipSlotType
     {
@@ -190,7 +200,17 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Серный порох", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.SulfurPowder, OutputCount = 2, Req1 = ItemType.SulfurOre, Req1Count = 2, Req2 = ItemType.Charcoal, Req2Count = 1 },
             new CraftRecipe { Title = "Железный топор", Category = "Инструменты", CraftTime = 5.0f, OutputItem = ItemType.IronAxe, OutputCount = 1, Req1 = ItemType.IronIngot, Req1Count = 3, Req2 = ItemType.TimberLog, Req2Count = 1, RequiresWorkbench = true },
             new CraftRecipe { Title = "Железная кирка", Category = "Инструменты", CraftTime = 5.0f, OutputItem = ItemType.IronPickaxe, OutputCount = 1, Req1 = ItemType.IronIngot, Req1Count = 3, Req2 = ItemType.TimberLog, Req2Count = 1, RequiresWorkbench = true },
-            new CraftRecipe { Title = "Железное копьё", Category = "Инструменты", CraftTime = 4.5f, OutputItem = ItemType.IronSpear, OutputCount = 1, Req1 = ItemType.IronIngot, Req1Count = 2, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true }
+            new CraftRecipe { Title = "Железное копьё", Category = "Инструменты", CraftTime = 4.5f, OutputItem = ItemType.IronSpear, OutputCount = 1, Req1 = ItemType.IronIngot, Req1Count = 2, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Тюрбан пустынника", Category = "Одежда", CraftTime = 2.5f, OutputItem = ItemType.ClothDesertTurban, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 3, Req2 = ItemType.Straw, Req2Count = 2 },
+            new CraftRecipe { Title = "Меховой капюшон", Category = "Одежда", CraftTime = 3.5f, OutputItem = ItemType.ClothFurHood, OutputCount = 1, Req1 = ItemType.AnimalHide, Req1Count = 2, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Железный шлем", Category = "Одежда", CraftTime = 4.5f, OutputItem = ItemType.ClothIronHelm, OutputCount = 1, Req1 = ItemType.IronIngot, Req1Count = 2, Req2 = ItemType.AnimalHide, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Бамбуковый нагрудник", Category = "Одежда", CraftTime = 4.0f, OutputItem = ItemType.ClothBambooArmor, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 6, Req2 = ItemType.Rope, Req2Count = 2, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Железная кираса", Category = "Одежда", CraftTime = 5.5f, OutputItem = ItemType.ClothIronCuirass, OutputCount = 1, Req1 = ItemType.IronIngot, Req1Count = 4, Req2 = ItemType.AnimalHide, Req2Count = 2, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Меховые штаны", Category = "Одежда", CraftTime = 4.0f, OutputItem = ItemType.ClothHidePants, OutputCount = 1, Req1 = ItemType.AnimalHide, Req1Count = 2, Req2 = ItemType.Rope, Req2Count = 2, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Железные поножи", Category = "Одежда", CraftTime = 5.0f, OutputItem = ItemType.ClothIronGreaves, OutputCount = 1, Req1 = ItemType.IronIngot, Req1Count = 3, Req2 = ItemType.AnimalHide, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Меховые сапоги", Category = "Одежда", CraftTime = 3.5f, OutputItem = ItemType.ClothFurBoots, OutputCount = 1, Req1 = ItemType.AnimalHide, Req1Count = 2, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Кованые сапоги", Category = "Одежда", CraftTime = 4.5f, OutputItem = ItemType.ClothIronBoots, OutputCount = 1, Req1 = ItemType.IronIngot, Req1Count = 2, Req2 = ItemType.AnimalHide, Req2Count = 1, RequiresWorkbench = true },
+            new CraftRecipe { Title = "Кожаный ранец", Category = "Одежда", CraftTime = 5.0f, OutputItem = ItemType.ClothHidePack, OutputCount = 1, Req1 = ItemType.AnimalHide, Req1Count = 3, Req2 = ItemType.Rope, Req2Count = 3, RequiresWorkbench = true }
         };
         static ItemRegistry()
         {
@@ -264,6 +284,16 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.IronAxe, "Железный топор", "Инструмент тир-3. Мгновенно валит любые деревья и разделывает стволы.", 1, EquipSlotType.None, 0f, 0f, true, 240f);
             AddDef(ItemType.IronPickaxe, "Железная кирка", "Инструмент тир-3. Быстро добывает железную, серную и каменную руду.", 1, EquipSlotType.None, 0f, 0f, true, 240f);
             AddDef(ItemType.IronSpear, "Железное копьё", "Копьё с кованым наконечником. Высокий урон по кабанам и волкам.", 1, EquipSlotType.None, 0f, 0f, true, 180f);
+            AddDef(ItemType.ClothDesertTurban, "Тюрбан пустынника", "Светлая ткань с накидкой на шею: охлаждает голову в пустыне (-4°C).", 1, EquipSlotType.Head, 6f, -4f, false);
+            AddDef(ItemType.ClothFurHood, "Меховой капюшон", "Плотный меховой капюшон для суровой тайги и ночных морозов.", 1, EquipSlotType.Head, 9f, 12f, false);
+            AddDef(ItemType.ClothIronHelm, "Железный шлем", "Кованый шлем с наносником. Высокая защита головы от ударов.", 1, EquipSlotType.Head, 18f, 2f, false);
+            AddDef(ItemType.ClothBambooArmor, "Бамбуковый нагрудник", "Пластинчатый доспех из связанного бамбука. Лёгкая и надёжная защита.", 1, EquipSlotType.Torso, 18f, 4f, false);
+            AddDef(ItemType.ClothIronCuirass, "Железная кираса", "Тяжёлый кованый нагрудник с наплечниками. Максимальная защита торса.", 1, EquipSlotType.Torso, 28f, 6f, false);
+            AddDef(ItemType.ClothHidePants, "Меховые штаны", "Тёплые штаны из шкур для длительных вылазок в тайгу.", 1, EquipSlotType.Legs, 10f, 14f, false);
+            AddDef(ItemType.ClothIronGreaves, "Железные поножи", "Штаны, усиленные железными набедренниками и щитками голени.", 1, EquipSlotType.Legs, 16f, 3f, false);
+            AddDef(ItemType.ClothFurBoots, "Меховые сапоги", "Высокие утеплённые сапоги с меховой опушкой.", 1, EquipSlotType.Feet, 7f, 10f, false);
+            AddDef(ItemType.ClothIronBoots, "Кованые сапоги", "Укреплённые сапоги с железными носками и защитой голеностопа.", 1, EquipSlotType.Feet, 12f, 4f, false);
+            AddDef(ItemType.ClothHidePack, "Кожаный ранец", "Вместительный походный ранец со скаткой: удваивает размер всех стопок.", 1, EquipSlotType.Back, 6f, 6f, false);
         }
         public static bool IsEdibleItem(ItemType type)
         {

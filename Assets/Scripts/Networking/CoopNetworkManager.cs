@@ -89,6 +89,8 @@ namespace IndusBuilder.Networking
             }
             Instance = this;
             LocalPeerId = Guid.NewGuid().ToString("N").Substring(0, 8);
+            var app = IndusBuilder.Character.CharacterAppearanceManager.EnsureExists();
+            if (!string.IsNullOrWhiteSpace(app.PlayerName)) LocalPlayerName = app.PlayerName.Trim();
             EnsureSteamTransport();
         }
         private void EnsureSteamTransport()

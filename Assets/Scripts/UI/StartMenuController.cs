@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using IndusBuilder.Character;
 using IndusBuilder.Core;
 using IndusBuilder.Networking;
 using IndusBuilder.Player;
@@ -17,7 +18,8 @@ namespace IndusBuilder.UI
         LoadSave = 2,
         Online = 3,
         Settings = 4,
-        Controls = 5
+        Controls = 5,
+        Character = 6
     }
     [System.Serializable]
     public struct SaveSlotRowUi
@@ -87,6 +89,7 @@ namespace IndusBuilder.UI
         [SerializeField] private Button _openNewGameBtn;
         [SerializeField] private Button _openLoadSaveBtn;
         [SerializeField] private Button _openOnlineBtn;
+        [SerializeField] private Button _openCharacterBtn;
         [SerializeField] private Button _openSettingsBtn;
         [SerializeField] private Button _openControlsBtn;
         [SerializeField] private Button _returnCampBtn;
@@ -97,8 +100,32 @@ namespace IndusBuilder.UI
         [SerializeField] private GameObject _newGamePanel;
         [SerializeField] private GameObject _loadSavePanel;
         [SerializeField] private GameObject _onlinePanel;
+        [SerializeField] private GameObject _characterPanel;
         [SerializeField] private GameObject _settingsPanel;
         [SerializeField] private GameObject _controlsPanel;
+        [SerializeField] private CharacterPreviewRig _previewRig;
+        [SerializeField] private RawImage _charPreviewImg;
+        [SerializeField] private TMP_InputField _charNameInput;
+        [SerializeField] private Button[] _charSkinBtns;
+        [SerializeField] private Image[] _charSkinBorders;
+        [SerializeField] private Button _charHairPrevBtn;
+        [SerializeField] private Button _charHairNextBtn;
+        [SerializeField] private TextMeshProUGUI _charHairVal;
+        [SerializeField] private Button _charBeardPrevBtn;
+        [SerializeField] private Button _charBeardNextBtn;
+        [SerializeField] private TextMeshProUGUI _charBeardVal;
+        [SerializeField] private Button[] _charHairColBtns;
+        [SerializeField] private Image[] _charHairColBorders;
+        [SerializeField] private Button[] _charEyeColBtns;
+        [SerializeField] private Image[] _charEyeColBorders;
+        [SerializeField] private Button[] _charLoinColBtns;
+        [SerializeField] private Image[] _charLoinColBorders;
+        [SerializeField] private Slider _charHeightSlider;
+        [SerializeField] private TextMeshProUGUI _charHeightVal;
+        [SerializeField] private Slider _charBuildSlider;
+        [SerializeField] private TextMeshProUGUI _charBuildVal;
+        [SerializeField] private Button _charRandomBtn;
+        [SerializeField] private Button _charResetBtn;
         [SerializeField] private TMP_InputField _seedInput;
         [SerializeField] private Button _randomSeedBtn;
         [SerializeField] private Button _presetValleyBtn;
@@ -296,6 +323,34 @@ namespace IndusBuilder.UI
         {
             _quickSaveMenuBtn = btn;
             _quickSaveMenuBtnText = lbl;
+        }
+        public void ConfigureCharacterEditor(Button navBtn, GameObject panel, CharacterPreviewRig previewRig, RawImage previewImg, TMP_InputField nameInput, Button[] skinBtns, Image[] skinBorders, Button hairPrev, Button hairNext, TextMeshProUGUI hairVal, Button beardPrev, Button beardNext, TextMeshProUGUI beardVal, Button[] hairColBtns, Image[] hairColBorders, Button[] eyeColBtns, Image[] eyeColBorders, Button[] loinColBtns, Image[] loinColBorders, Slider heightSlider, TextMeshProUGUI heightVal, Slider buildSlider, TextMeshProUGUI buildVal, Button randBtn, Button resetBtn)
+        {
+            _openCharacterBtn = navBtn;
+            _characterPanel = panel;
+            _previewRig = previewRig;
+            _charPreviewImg = previewImg;
+            _charNameInput = nameInput;
+            _charSkinBtns = skinBtns;
+            _charSkinBorders = skinBorders;
+            _charHairPrevBtn = hairPrev;
+            _charHairNextBtn = hairNext;
+            _charHairVal = hairVal;
+            _charBeardPrevBtn = beardPrev;
+            _charBeardNextBtn = beardNext;
+            _charBeardVal = beardVal;
+            _charHairColBtns = hairColBtns;
+            _charHairColBorders = hairColBorders;
+            _charEyeColBtns = eyeColBtns;
+            _charEyeColBorders = eyeColBorders;
+            _charLoinColBtns = loinColBtns;
+            _charLoinColBorders = loinColBorders;
+            _charHeightSlider = heightSlider;
+            _charHeightVal = heightVal;
+            _charBuildSlider = buildSlider;
+            _charBuildVal = buildVal;
+            _charRandomBtn = randBtn;
+            _charResetBtn = resetBtn;
         }
         private MenuSection _activeSection = MenuSection.None;
         private SettingsTab _activeSettingsTab = SettingsTab.Graphics;
@@ -507,7 +562,105 @@ namespace IndusBuilder.UI
             Rebind(_openNewGameBtn, () => OpenSection(MenuSection.NewGame));
             Rebind(_openLoadSaveBtn, () => OpenSection(MenuSection.LoadSave));
             Rebind(_openOnlineBtn, () => OpenSection(MenuSection.Online));
+            Rebind(_openCharacterBtn, () => OpenSection(MenuSection.Character));
             Rebind(_openSettingsBtn, () => OpenSection(MenuSection.Settings));
+            if (_charNameInput != null)
+            {
+                _charNameInput.onEndEdit.RemoveAllListeners();
+                _charNameInput.onEndEdit.AddListener(v =>
+                {
+                    var app = CharacterAppearanceManager.EnsureExists();
+                    app.PlayerName = string.IsNullOrWhiteSpace(v) ? "Строитель" : v.Trim();
+                    app.ApplyAll(true);
+                    RefreshCharacterEditorUi();
+                });
+            }
+            if (_charSkinBtns != null)
+            {
+                for (int i = 0; i < _charSkinBtns.Length; i++)
+                {
+                    int idx = i;
+                    Rebind(_charSkinBtns[i], () =>
+                    {
+                        var app = CharacterAppearanceManager.EnsureExists();
+                        app.SkinToneIndex = idx;
+                        app.ApplyAll(true);
+                        RefreshCharacterEditorUi();
+                    });
+                }
+            }
+            Rebind(_charHairPrevBtn, () => StepHairStyle(-1));
+            Rebind(_charHairNextBtn, () => StepHairStyle(1));
+            Rebind(_charBeardPrevBtn, () => StepBeardStyle(-1));
+            Rebind(_charBeardNextBtn, () => StepBeardStyle(1));
+            if (_charHairColBtns != null)
+            {
+                for (int i = 0; i < _charHairColBtns.Length; i++)
+                {
+                    int idx = i;
+                    Rebind(_charHairColBtns[i], () =>
+                    {
+                        var app = CharacterAppearanceManager.EnsureExists();
+                        app.HairColorIndex = idx;
+                        app.ApplyAll(true);
+                        RefreshCharacterEditorUi();
+                    });
+                }
+            }
+            if (_charEyeColBtns != null)
+            {
+                for (int i = 0; i < _charEyeColBtns.Length; i++)
+                {
+                    int idx = i;
+                    Rebind(_charEyeColBtns[i], () =>
+                    {
+                        var app = CharacterAppearanceManager.EnsureExists();
+                        app.EyeColorIndex = idx;
+                        app.ApplyAll(true);
+                        RefreshCharacterEditorUi();
+                    });
+                }
+            }
+            if (_charLoinColBtns != null)
+            {
+                for (int i = 0; i < _charLoinColBtns.Length; i++)
+                {
+                    int idx = i;
+                    Rebind(_charLoinColBtns[i], () =>
+                    {
+                        var app = CharacterAppearanceManager.EnsureExists();
+                        app.LoinclothColorIndex = idx;
+                        app.ApplyAll(true);
+                        RefreshCharacterEditorUi();
+                    });
+                }
+            }
+            RebindSlider(_charHeightSlider, val =>
+            {
+                if (_syncingUi) return;
+                var app = CharacterAppearanceManager.EnsureExists();
+                app.HeightScale = val;
+                app.ApplyAll(true);
+                RefreshCharacterEditorUi();
+            });
+            RebindSlider(_charBuildSlider, val =>
+            {
+                if (_syncingUi) return;
+                var app = CharacterAppearanceManager.EnsureExists();
+                app.BuildScale = val;
+                app.ApplyAll(true);
+                RefreshCharacterEditorUi();
+            });
+            Rebind(_charRandomBtn, () =>
+            {
+                CharacterAppearanceManager.EnsureExists().Randomize();
+                RefreshCharacterEditorUi();
+            });
+            Rebind(_charResetBtn, () =>
+            {
+                CharacterAppearanceManager.EnsureExists().ResetDefaults();
+                RefreshCharacterEditorUi();
+            });
             Rebind(_openControlsBtn, () => OpenSection(MenuSection.Controls));
             Rebind(_quitBtn, () => ShowConfirm(ConfirmKind.Quit));
             Rebind(_quickSaveBtn, () =>
@@ -803,6 +956,7 @@ namespace IndusBuilder.UI
                     StartCoroutine(DeferredRefreshLobbies());
                 }
             }
+            if (_activeSection == MenuSection.Character) RefreshCharacterEditorUi();
             RefreshSectionVisuals();
         }
         private System.Collections.IEnumerator DeferredRefreshLobbies()
@@ -826,10 +980,18 @@ namespace IndusBuilder.UI
             if (_newGamePanel != null) _newGamePanel.SetActive(_activeSection == MenuSection.NewGame);
             if (_loadSavePanel != null) _loadSavePanel.SetActive(_activeSection == MenuSection.LoadSave);
             if (_onlinePanel != null) _onlinePanel.SetActive(_activeSection == MenuSection.Online);
+            if (_characterPanel != null) _characterPanel.SetActive(_activeSection == MenuSection.Character);
             if (_settingsPanel != null) _settingsPanel.SetActive(_activeSection == MenuSection.Settings);
             if (_controlsPanel != null) _controlsPanel.SetActive(_activeSection == MenuSection.Controls);
             if (_confirmModal != null) _confirmModal.SetActive(_confirmKind != ConfirmKind.None);
-            MenuSection[] order = { MenuSection.NewGame, MenuSection.LoadSave, MenuSection.Online, MenuSection.Settings, MenuSection.Controls };
+            if (_previewRig != null)
+            {
+                bool showChar = _menuRoot != null && _menuRoot.activeSelf && _activeSection == MenuSection.Character;
+                bool showInv = _player != null && _player.ActiveMenu == UiMenuMode.Inventory;
+                _previewRig.SetPreviewActive(showChar || showInv);
+                if (showChar && _charPreviewImg != null) _charPreviewImg.texture = _previewRig.PreviewTexture;
+            }
+            MenuSection[] order = { MenuSection.NewGame, MenuSection.LoadSave, MenuSection.Online, MenuSection.Character, MenuSection.Settings, MenuSection.Controls };
             for (int i = 0; i < order.Length; i++)
             {
                 bool active = _activeSection == order[i];
@@ -1364,6 +1526,49 @@ namespace IndusBuilder.UI
             if (_prevAlphaSlider != null) _prevAlphaSlider.SetValueWithoutNotify(s.PreviewAlpha);
             if (_prevAlphaVal != null) _prevAlphaVal.text = $"{Mathf.RoundToInt(s.PreviewAlpha * 100f)}%";
             _syncingUi = false;
+        }
+        private void StepHairStyle(int delta)
+        {
+            var app = CharacterAppearanceManager.EnsureExists();
+            int n = CharacterAppearanceManager.HairStyleLabels.Length;
+            app.HairStyleIndex = (app.HairStyleIndex + delta + n) % n;
+            app.ApplyAll(true);
+            RefreshCharacterEditorUi();
+        }
+        private void StepBeardStyle(int delta)
+        {
+            var app = CharacterAppearanceManager.EnsureExists();
+            int n = CharacterAppearanceManager.BeardStyleLabels.Length;
+            app.BeardStyleIndex = (app.BeardStyleIndex + delta + n) % n;
+            app.ApplyAll(true);
+            RefreshCharacterEditorUi();
+        }
+        public void RefreshCharacterEditorUi()
+        {
+            var app = CharacterAppearanceManager.EnsureExists();
+            _syncingUi = true;
+            if (_charNameInput != null && _charNameInput.text != app.PlayerName) _charNameInput.SetTextWithoutNotify(app.PlayerName);
+            if (_charHairVal != null) _charHairVal.text = CharacterAppearanceManager.HairStyleLabels[Mathf.Clamp(app.HairStyleIndex, 0, CharacterAppearanceManager.HairStyleLabels.Length - 1)];
+            if (_charBeardVal != null) _charBeardVal.text = CharacterAppearanceManager.BeardStyleLabels[Mathf.Clamp(app.BeardStyleIndex, 0, CharacterAppearanceManager.BeardStyleLabels.Length - 1)];
+            if (_charHeightSlider != null) _charHeightSlider.SetValueWithoutNotify(app.HeightScale);
+            if (_charHeightVal != null) _charHeightVal.text = $"{Mathf.RoundToInt(app.HeightScale * 100f)}%";
+            if (_charBuildSlider != null) _charBuildSlider.SetValueWithoutNotify(app.BuildScale);
+            if (_charBuildVal != null) _charBuildVal.text = $"{Mathf.RoundToInt(app.BuildScale * 100f)}%";
+            HighlightSwatches(_charSkinBorders, app.SkinToneIndex);
+            HighlightSwatches(_charHairColBorders, app.HairColorIndex);
+            HighlightSwatches(_charEyeColBorders, app.EyeColorIndex);
+            HighlightSwatches(_charLoinColBorders, app.LoinclothColorIndex);
+            if (_previewRig != null && _charPreviewImg != null) _charPreviewImg.texture = _previewRig.PreviewTexture;
+            _syncingUi = false;
+        }
+        private static void HighlightSwatches(Image[] borders, int selectedIdx)
+        {
+            if (borders == null) return;
+            for (int i = 0; i < borders.Length; i++)
+            {
+                if (borders[i] == null) continue;
+                borders[i].color = i == selectedIdx ? new Color(0.95f, 0.90f, 0.78f, 1f) : new Color(0.28f, 0.30f, 0.32f, 0.65f);
+            }
         }
     }
 }
