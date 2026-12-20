@@ -1,4 +1,7 @@
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using IndusBuilder.VoxelWorld;
 
 namespace IndusBuilder.World
 {
@@ -13,6 +16,11 @@ namespace IndusBuilder.World
         [SerializeField] private float _fogStartDistance = 210f;
         [SerializeField] private float _fogEndDistance = 1080f;
         private bool _isPaused;
+        private Volume _globalVolume;
+        private WhiteBalance _wbOverride;
+        private ColorAdjustments _caOverride;
+        private float _curTemp = 8f;
+        private float _curSat = 14f;
         public float TimeOfDay => _timeOfDay;
         public void SetFogDistances(float startDist, float endDist)
         {
@@ -76,6 +84,49 @@ namespace IndusBuilder.World
             RenderSettings.fogStartDistance = _fogStartDistance;
             RenderSettings.fogEndDistance = _fogEndDistance;
             RenderSettings.fogColor = Color.Lerp(new Color(0.66f, 0.70f, 0.74f), new Color(0.73f, 0.81f, 0.87f), fogSun);
+            UpdateBiomeColorGrading(fogSun);
+        }
+        private void UpdateBiomeColorGrading(float sunFactor)
+        {
+            if (_globalVolume == null)
+            {
+                var vols = Object.FindObjectsByType<Volume>();
+                for (int i = 0; i < vols.Length; i++)
+                {
+                    if (vols[i] != null && vols[i].isGlobal && vols[i].sharedProfile != null)
+                    {
+                        _globalVolume = vols[i];
+                        vols[i].sharedProfile.TryGet(out _wbOverride);
+                        vols[i].sharedProfile.TryGet(out _caOverride);
+                        break;
+                    }
+                }
+            }
+            if (_wbOverride == null && _caOverride == null) return;
+            float targetTemp = 8f;
+            float targetSat = 15f;
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                var biome = VoxelWorldManager.GetBiomeAt(cam.transform.position.x, cam.transform.position.z);
+                if (biome == WorldBiomeType.Desert) { targetTemp = 20f; targetSat = 10f; }
+                else if (biome == WorldBiomeType.Taiga) { targetTemp = -16f; targetSat = 6f; }
+            }
+            float golden = Mathf.Clamp01(1f - sunFactor) * 18f;
+            targetTemp += golden;
+            float blend = Application.isPlaying ? Time.deltaTime * 1.4f : 1f;
+            _curTemp = Mathf.Lerp(_curTemp, targetTemp, blend);
+            _curSat = Mathf.Lerp(_curSat, targetSat, blend);
+            if (_wbOverride != null)
+            {
+                _wbOverride.temperature.overrideState = true;
+                _wbOverride.temperature.value = _curTemp;
+            }
+            if (_caOverride != null)
+            {
+                _caOverride.saturation.overrideState = true;
+                _caOverride.saturation.value = _curSat;
+            }
         }
     }
 }

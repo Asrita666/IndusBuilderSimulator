@@ -174,10 +174,7 @@ namespace IndusBuilder.Inventory
                 if (sc != null) Destroy(sc);
             }
             go.name = $"Pickup_{item}_{count}";
-            var col = go.GetComponent<BoxCollider>();
-            if (col == null) col = go.AddComponent<BoxCollider>();
-            col.size = new Vector3(0.28f, 0.16f, 0.28f);
-            col.center = new Vector3(0f, 0.08f, 0f);
+            AlignPickupVisualAndCollider(go, item);
             var rb = go.GetComponent<Rigidbody>();
             if (rb == null) rb = go.AddComponent<Rigidbody>();
             rb.mass = 0.8f;
@@ -189,6 +186,70 @@ namespace IndusBuilder.Inventory
             var pickup = go.AddComponent<WorldPickupItem>();
             pickup.Initialize(item, count, false);
             return pickup;
+        }
+        public static void AlignPickupVisualAndCollider(GameObject go, ItemType item)
+        {
+            if (go == null) return;
+            var mfs = go.GetComponentsInChildren<MeshFilter>(true);
+            Bounds localB = ComputeLocalBounds(go.transform, mfs);
+            bool layFlat = localB.size.y > Mathf.Max(localB.size.x, localB.size.z) * 1.30f
+                && item != ItemType.ClayJug && item != ItemType.ClayBasket && item != ItemType.ClayBucket && item != ItemType.ForestMushroom;
+            if (layFlat || localB.min.y < -0.02f || localB.min.y > 0.04f)
+            {
+                var pivot = new GameObject("PickupVisualPivot").transform;
+                pivot.SetParent(go.transform, false);
+                var directChildren = new System.Collections.Generic.List<Transform>();
+                for (int i = 0; i < go.transform.childCount; i++)
+                {
+                    var ch = go.transform.GetChild(i);
+                    if (ch != pivot) directChildren.Add(ch);
+                }
+                for (int i = 0; i < directChildren.Count; i++) directChildren[i].SetParent(pivot, true);
+                if (layFlat) pivot.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                localB = ComputeLocalBounds(go.transform, mfs);
+                pivot.localPosition = new Vector3(-localB.center.x, -localB.min.y, -localB.center.z);
+                localB = ComputeLocalBounds(go.transform, mfs);
+            }
+            var col = go.GetComponent<BoxCollider>();
+            if (col == null) col = go.AddComponent<BoxCollider>();
+            col.size = new Vector3(
+                Mathf.Clamp(localB.size.x, 0.18f, 1.45f),
+                Mathf.Clamp(localB.size.y, 0.10f, 0.65f),
+                Mathf.Clamp(localB.size.z, 0.18f, 1.45f));
+            col.center = new Vector3(localB.center.x, Mathf.Max(col.size.y * 0.5f, localB.center.y), localB.center.z);
+        }
+        private static Bounds ComputeLocalBounds(Transform root, MeshFilter[] filters)
+        {
+            Bounds b = new Bounds(Vector3.zero, new Vector3(0.24f, 0.16f, 0.24f));
+            bool init = false;
+            Matrix4x4 w2l = root.worldToLocalMatrix;
+            for (int i = 0; i < filters.Length; i++)
+            {
+                if (filters[i] == null || filters[i].sharedMesh == null) continue;
+                var mb = filters[i].sharedMesh.bounds;
+                Matrix4x4 m = w2l * filters[i].transform.localToWorldMatrix;
+                for (int sx = -1; sx <= 1; sx += 2)
+                {
+                    for (int sy = -1; sy <= 1; sy += 2)
+                    {
+                        for (int sz = -1; sz <= 1; sz += 2)
+                        {
+                            Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3(sx, sy, sz));
+                            Vector3 p = m.MultiplyPoint3x4(corner);
+                            if (!init)
+                            {
+                                b = new Bounds(p, Vector3.zero);
+                                init = true;
+                            }
+                            else
+                            {
+                                b.Encapsulate(p);
+                            }
+                        }
+                    }
+                }
+            }
+            return b;
         }
     }
 }

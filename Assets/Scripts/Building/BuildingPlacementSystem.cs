@@ -411,7 +411,7 @@ namespace IndusBuilder.Building
                 {
                     float yaw = GetDigYaw(aimDir);
                     _ghostPos = hit.point;
-                    _ghostRot = Quaternion.Euler(0f, yaw, 0f);
+                    _ghostRot = Quaternion.Euler(0f, yaw + GetModelYawOffset(item), 0f);
                     _hasValidPlacement = hit.normal.y > 0.35f;
                 }
             }
@@ -702,6 +702,17 @@ namespace IndusBuilder.Building
                 ItemType.BambooDoor => _bambooDoorPrefab,
                 ItemType.LeafBedroll => _leafBedrollPrefab,
                 _ => null
+            };
+        }
+        public static float GetModelYawOffset(ItemType item)
+        {
+            return item switch
+            {
+                ItemType.ClayKiln => 180f,
+                ItemType.StorageChest => 180f,
+                ItemType.Workbench => 180f,
+                ItemType.LeafBedroll => 180f,
+                _ => 0f
             };
         }
         public static BuildPieceKind ItemToBuildKind(ItemType item)

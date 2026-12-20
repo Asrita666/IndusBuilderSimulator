@@ -541,9 +541,7 @@ namespace IndusBuilder.World
                 if (Application.isPlaying) Destroy(c);
                 else DestroyImmediate(c);
             }
-            var col = go.AddComponent<BoxCollider>();
-            col.size = new Vector3(0.32f, 0.16f, 0.32f);
-            col.center = new Vector3(0f, 0.08f, 0f);
+            WorldPickupItem.AlignPickupVisualAndCollider(go, itemType);
             var rb = go.AddComponent<Rigidbody>();
             rb.mass = 0.7f;
             rb.linearDamping = 1.8f;

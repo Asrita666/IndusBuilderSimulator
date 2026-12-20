@@ -97,46 +97,70 @@ namespace IndusBuilder.Player
                     go.transform.localPosition = new Vector3(0.015f, -0.02f, 0.03f);
                     go.transform.localRotation = Quaternion.Euler(10f, 180f, 0f);
                     go.transform.localScale = i == (int)PlayerToolType.BambooTrough ? Vector3.one * 0.25f : Vector3.one * 0.62f;
-                    if (i == (int)PlayerToolType.StoneAxe || i == (int)PlayerToolType.FlintAxe)
+                    if (i == (int)PlayerToolType.StoneAxe)
                     {
                         go.transform.localPosition = new Vector3(0.024f, -0.15f, -0.015f);
-                        go.transform.localRotation = Quaternion.Euler(14f, -26f, 8f);
+                        go.transform.localRotation = Quaternion.Euler(14f, -18f, 6f);
+                        go.transform.localScale = Vector3.one * 0.72f;
+                    }
+                    else if (i == (int)PlayerToolType.FlintAxe)
+                    {
+                        go.transform.localPosition = new Vector3(0.024f, -0.08f, -0.015f);
+                        go.transform.localRotation = Quaternion.Euler(-14f, 162f, -6f);
                         go.transform.localScale = Vector3.one * 0.72f;
                     }
                     else if (i == (int)PlayerToolType.StonePickaxe)
                     {
-                        go.transform.localPosition = new Vector3(0.022f, -0.14f, -0.01f);
-                        go.transform.localRotation = Quaternion.Euler(14f, -18f, 6f);
+                        go.transform.localPosition = new Vector3(0.022f, -0.10f, -0.01f);
+                        go.transform.localRotation = Quaternion.Euler(-14f, 166f, -5f);
                         go.transform.localScale = Vector3.one * 0.74f;
                     }
                     else if (i == (int)PlayerToolType.PlasterTrowel)
                     {
                         go.transform.localPosition = new Vector3(0.018f, -0.03f, 0.03f);
-                        go.transform.localRotation = Quaternion.Euler(26f, -12f, 4f);
+                        go.transform.localRotation = Quaternion.Euler(-24f, 168f, -4f);
                         go.transform.localScale = Vector3.one * 0.85f;
                     }
                     else if (i == (int)PlayerToolType.BambooSpear)
                     {
                         go.transform.localPosition = new Vector3(0.016f, -0.01f, 0.045f);
-                        go.transform.localRotation = Quaternion.Euler(74f, -10f, 2f);
+                        go.transform.localRotation = Quaternion.Euler(78f, -6f, 2f);
                         go.transform.localScale = Vector3.one * 0.86f;
                     }
                     else if (i == (int)PlayerToolType.BambooShovel)
                     {
-                        go.transform.localPosition = new Vector3(0.020f, -0.015f, 0.015f);
-                        go.transform.localRotation = Quaternion.Euler(20f, -24f, 8f);
+                        go.transform.localPosition = new Vector3(0.020f, -0.02f, 0.02f);
+                        go.transform.localRotation = Quaternion.Euler(34f, -8f, 4f);
                         go.transform.localScale = Vector3.one * 0.84f;
                     }
                     else if (i == (int)PlayerToolType.DiggingStick)
                     {
-                        go.transform.localPosition = new Vector3(0.018f, -0.05f, 0.02f);
-                        go.transform.localRotation = Quaternion.Euler(28f, -10f, 4f);
+                        go.transform.localPosition = new Vector3(0.018f, 0.34f, 0.04f);
+                        go.transform.localRotation = Quaternion.Euler(148f, -10f, 4f);
                         go.transform.localScale = Vector3.one * 0.72f;
+                    }
+                    else if (i == (int)PlayerToolType.ResinTorch)
+                    {
+                        go.transform.localPosition = new Vector3(0.020f, -0.08f, 0.04f);
+                        go.transform.localRotation = Quaternion.Euler(16f, 0f, -4f);
+                        go.transform.localScale = Vector3.one * 0.68f;
+                    }
+                    else if (i == (int)PlayerToolType.ClayJug)
+                    {
+                        go.transform.localPosition = new Vector3(0.020f, -0.06f, 0.05f);
+                        go.transform.localRotation = Quaternion.Euler(8f, 90f, 0f);
+                        go.transform.localScale = Vector3.one * 0.68f;
+                    }
+                    else if (i == (int)PlayerToolType.ClayBasket)
+                    {
+                        go.transform.localPosition = new Vector3(0.010f, -0.08f, 0.06f);
+                        go.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
+                        go.transform.localScale = Vector3.one * 0.62f;
                     }
                     else if (i == (int)PlayerToolType.ClayBucket)
                     {
-                        go.transform.localPosition = new Vector3(0.015f, -0.01f, 0.02f);
-                        go.transform.localRotation = Quaternion.Euler(8f, 15f, -4f);
+                        go.transform.localPosition = new Vector3(0.015f, -0.02f, 0.03f);
+                        go.transform.localRotation = Quaternion.Euler(6f, 0f, -3f);
                         go.transform.localScale = Vector3.one * 0.92f;
                         foreach (var tr in go.GetComponentsInChildren<Transform>(true))
                         {

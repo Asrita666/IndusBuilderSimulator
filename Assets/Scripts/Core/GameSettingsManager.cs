@@ -277,12 +277,16 @@ namespace IndusBuilder.Core
                 vols[i].enabled = PostProcessing;
                 var prof = vols[i].sharedProfile;
                 if (prof == null) continue;
+                if (prof.TryGet<Tonemapping>(out var tm) && tm != null) tm.active = PostProcessing;
                 if (prof.TryGet<Bloom>(out var bl) && bl != null) bl.active = PostProcessing && BloomEnabled;
                 if (prof.TryGet<Vignette>(out var vg) && vg != null) vg.active = PostProcessing && VignetteEnabled;
+                if (prof.TryGet<WhiteBalance>(out var wb) && wb != null) wb.active = PostProcessing;
+                if (prof.TryGet<ShadowsMidtonesHighlights>(out var smh) && smh != null) smh.active = PostProcessing;
                 if (prof.TryGet<ColorAdjustments>(out var ca) && ca != null)
                 {
+                    ca.active = PostProcessing;
                     ca.postExposure.overrideState = true;
-                    ca.postExposure.value = ExposureBias;
+                    ca.postExposure.value = 0.10f + ExposureBias;
                 }
             }
             int vdIdx = Mathf.Clamp(ViewDistance - 3, 0, SkylineSectors.Length - 1);
@@ -299,7 +303,14 @@ namespace IndusBuilder.Core
             var cams = Object.FindObjectsByType<Camera>();
             for (int i = 0; i < cams.Length; i++)
             {
-                if (cams[i] != null && cams[i].farClipPlane >= 100f) cams[i].farClipPlane = 2400f;
+                if (cams[i] == null) continue;
+                if (cams[i].farClipPlane >= 100f) cams[i].farClipPlane = 2400f;
+                if (cams[i].targetTexture == null)
+                {
+                    cams[i].allowHDR = true;
+                    var uacd = cams[i].GetComponent<UniversalAdditionalCameraData>();
+                    if (uacd != null) uacd.renderPostProcessing = PostProcessing;
+                }
             }
             var grass = Object.FindAnyObjectByType<GrassFieldRenderer>();
             if (grass != null) grass.SetQuality(GrassQuality);
