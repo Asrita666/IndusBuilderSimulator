@@ -156,13 +156,15 @@ namespace IndusBuilder.Player
                     }
                     else if (i == (int)PlayerToolType.DiggingStick)
                     {
-                        go.transform.localPosition = new Vector3(0.018f, 0.34f, 0.04f);
-                        go.transform.localRotation = Quaternion.Euler(148f, -10f, 4f);
-                        go.transform.localScale = Vector3.one * 0.72f;
+                        Quaternion stickRot = Quaternion.Euler(-24f, -8f, 4f);
+                        float stickScale = 0.72f;
+                        go.transform.localRotation = stickRot;
+                        go.transform.localScale = Vector3.one * stickScale;
+                        go.transform.localPosition = -(stickRot * new Vector3(0f, 0.56f * stickScale, 0f)) + new Vector3(0.008f, -0.005f, 0.005f);
                     }
                     else if (i == (int)PlayerToolType.ResinTorch)
                     {
-                        go.transform.localPosition = new Vector3(0.020f, -0.08f, 0.04f);
+                        go.transform.localPosition = new Vector3(0.008f, -0.10f, 0.008f);
                         go.transform.localRotation = Quaternion.Euler(16f, 0f, -4f);
                         go.transform.localScale = Vector3.one * 0.68f;
                     }

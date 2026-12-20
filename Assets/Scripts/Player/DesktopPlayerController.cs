@@ -113,6 +113,11 @@ namespace IndusBuilder.Player
                 _playerCamera.transform.localRotation = Quaternion.identity;
             }
         }
+        private static bool IsTypingInInputField()
+        {
+            var es = UnityEngine.EventSystems.EventSystem.current;
+            return es != null && es.currentSelectedGameObject != null && es.currentSelectedGameObject.GetComponent<TMPro.TMP_InputField>() != null;
+        }
         private void Update()
         {
             var kb = Keyboard.current;
@@ -175,15 +180,21 @@ namespace IndusBuilder.Player
                 _rig.SetMenuMode(_rig.ActiveMenu == UiMenuMode.Crafting ? UiMenuMode.None : UiMenuMode.Crafting);
                 return;
             }
-            if (_rig != null && _rig.IsPaused) return;
-            if (Cursor.lockState != CursorLockMode.Locked && mouse.leftButton.wasPressedThisFrame)
+            UiMenuMode activeMenu = _rig != null ? _rig.ActiveMenu : UiMenuMode.None;
+            bool isStartMenu = activeMenu == UiMenuMode.StartMenu;
+            bool isDead = activeMenu == UiMenuMode.Dead;
+            bool isOfflinePause = isStartMenu && !IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive;
+            if (isDead || isOfflinePause) return;
+            bool menuOpen = activeMenu != UiMenuMode.None;
+            bool allowMoveInput = !isStartMenu && !IsTypingInInputField();
+            if (!menuOpen && Cursor.lockState != CursorLockMode.Locked && mouse.leftButton.wasPressedThisFrame)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
                 return;
             }
             Vector2 lookDelta = Vector2.zero;
-            if (Cursor.lockState == CursorLockMode.Locked)
+            if (!menuOpen && Cursor.lockState == CursorLockMode.Locked)
             {
                 lookDelta = mouse.delta.ReadValue();
                 transform.Rotate(Vector3.up, lookDelta.x * _mouseSensitivity);
@@ -191,7 +202,7 @@ namespace IndusBuilder.Player
                 _pitch = Mathf.Clamp(_pitch + lookDelta.y * _mouseSensitivity * ySign, -82f, 82f);
             }
             float dt = Time.deltaTime;
-            _isCrouching = kb.leftCtrlKey.isPressed || kb.cKey.isPressed;
+            _isCrouching = allowMoveInput && (kb.leftCtrlKey.isPressed || kb.cKey.isPressed);
             float targetHeight = _isCrouching ? 1.15f : 1.80f;
             float targetEye = _isCrouching ? 1.02f : _baseEyeY;
             if (Mathf.Abs(_cc.height - targetHeight) > 0.005f)
@@ -203,14 +214,17 @@ namespace IndusBuilder.Player
             if (_jumpCooldownTimer > 0f) _jumpCooldownTimer = Mathf.Max(0f, _jumpCooldownTimer - dt);
             if (_landingSlowTimer > 0f) _landingSlowTimer = Mathf.Max(0f, _landingSlowTimer - dt);
             Vector2 move = Vector2.zero;
-            if (kb.wKey.isPressed) move.y += 1f;
-            if (kb.sKey.isPressed) move.y -= 1f;
-            if (kb.dKey.isPressed) move.x += 1f;
-            if (kb.aKey.isPressed) move.x -= 1f;
-            if (move.sqrMagnitude > 1f) move.Normalize();
+            if (allowMoveInput)
+            {
+                if (kb.wKey.isPressed) move.y += 1f;
+                if (kb.sKey.isPressed) move.y -= 1f;
+                if (kb.dKey.isPressed) move.x += 1f;
+                if (kb.aKey.isPressed) move.x -= 1f;
+                if (move.sqrMagnitude > 1f) move.Normalize();
+            }
             bool inWater = _rig != null && _rig.PoolVolume != null && _rig.PoolVolume.IsPointInWater(transform.position);
             bool deepWater = VoxelWorldManager.IsUnderwater(transform.position.x, transform.position.z) && transform.position.y < VoxelWorldManager.WaterLevelY - 0.35f;
-            bool sprinting = kb.leftShiftKey.isPressed && !_isCrouching && move.y > 0.1f && !inWater;
+            bool sprinting = allowMoveInput && kb.leftShiftKey.isPressed && !_isCrouching && move.y > 0.1f && !inWater;
             float waterSlow = inWater ? 0.58f : 1f;
             float crouchSlow = _isCrouching ? 0.55f : 1f;
             float landSlow = _landingSlowTimer > 0f ? 0.68f : 1f;
@@ -251,7 +265,7 @@ namespace IndusBuilder.Player
                 _airTime = 0f;
                 _peakFallSpeed = 0f;
                 if (_verticalVelocity < 0f) _verticalVelocity = -2f;
-                if (kb.spaceKey.wasPressedThisFrame && _jumpCooldownTimer <= 0f)
+                if (allowMoveInput && kb.spaceKey.wasPressedThisFrame && _jumpCooldownTimer <= 0f)
                 {
                     _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity) * (inWater ? 0.72f : 1f);
                     _takeoffSpeed = Mathf.Min(_horizVel.magnitude, targetSpeed);
@@ -262,7 +276,7 @@ namespace IndusBuilder.Player
             {
                 _airTime += dt;
                 if (-_verticalVelocity > _peakFallSpeed) _peakFallSpeed = -_verticalVelocity;
-                if (deepWater && kb.spaceKey.isPressed)
+                if (allowMoveInput && deepWater && kb.spaceKey.isPressed)
                 {
                     _verticalVelocity = Mathf.Lerp(_verticalVelocity, 2.2f, dt * 6f);
                 }
@@ -302,8 +316,11 @@ namespace IndusBuilder.Player
                 _playerCamera.transform.localPosition = new Vector3(0f, _currentEyeY + bobY + _landDip, 0f);
                 _playerCamera.transform.localRotation = Quaternion.Euler(_pitch + kick.x, kick.y, kick.z);
             }
-            HandleToolInputs(kb, mouse);
-            UpdateHoverInfo();
+            if (!menuOpen)
+            {
+                HandleToolInputs(kb, mouse);
+                UpdateHoverInfo();
+            }
         }
         public void ForceLandingTest(float fallSpeed)
         {

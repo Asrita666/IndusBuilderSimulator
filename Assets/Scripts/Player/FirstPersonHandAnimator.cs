@@ -143,14 +143,14 @@ namespace IndusBuilder.Player
             }
             if (_armL != null)
             {
-                _basePosL = _armL.localPosition + new Vector3(0f, 0.08f, 0.03f);
+                _basePosL = _armL.localPosition + new Vector3(-0.02f, 0.04f, -0.04f);
                 _baseRotL = _armL.localRotation;
                 _leftVis = 0f;
                 _armL.gameObject.SetActive(false);
             }
             if (_armR != null)
             {
-                _basePosR = _armR.localPosition + new Vector3(0f, 0.11f, 0.03f);
+                _basePosR = _armR.localPosition + new Vector3(0.02f, 0.05f, -0.05f);
                 _baseRotR = _armR.localRotation;
                 _rightVis = 0f;
                 _armR.gameObject.SetActive(false);
@@ -335,8 +335,8 @@ namespace IndusBuilder.Player
                     break;
                 case HandActionType.DigShovel:
                 case HandActionType.DigStick:
-                    pR += windWeight * new Vector3(0.04f, 0.08f, -0.10f) + strikeWeight * new Vector3(-0.06f, -0.12f, 0.20f);
-                    rR += windWeight * new Vector3(-24f, 0f, 0f) + strikeWeight * new Vector3(34f, 0f, 0f);
+                    pR += windWeight * new Vector3(0.03f, 0.06f, -0.06f) + strikeWeight * new Vector3(-0.04f, -0.08f, 0.08f);
+                    rR += windWeight * new Vector3(-20f, 0f, 0f) + strikeWeight * new Vector3(26f, 0f, 0f);
                     pL += windWeight * new Vector3(0.06f, 0.04f, -0.04f) + strikeWeight * new Vector3(0.04f, -0.08f, 0.14f);
                     rL += strikeWeight * new Vector3(22f, 12f, 0f);
                     break;
