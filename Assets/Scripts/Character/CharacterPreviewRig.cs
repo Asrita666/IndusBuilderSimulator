@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using IndusBuilder.Inventory;
 
 namespace IndusBuilder.Character
@@ -17,12 +18,7 @@ namespace IndusBuilder.Character
             _modelPivot = modelPivot;
             _renderTexture = rt;
             _inventory = inventory;
-            if (_previewCamera != null)
-            {
-                _previewCamera.clearFlags = CameraClearFlags.SolidColor;
-                _previewCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
-                if (_renderTexture != null) _previewCamera.targetTexture = _renderTexture;
-            }
+            SetupPreviewCameraLightweight();
             CacheClothNodes();
             RefreshEquipment();
         }
@@ -33,13 +29,21 @@ namespace IndusBuilder.Character
                 _renderTexture = new RenderTexture(512, 768, 24, RenderTextureFormat.ARGB32);
                 _renderTexture.Create();
             }
-            if (_previewCamera != null)
-            {
-                _previewCamera.clearFlags = CameraClearFlags.SolidColor;
-                _previewCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
-                _previewCamera.targetTexture = _renderTexture;
-            }
+            SetupPreviewCameraLightweight();
             CacheClothNodes();
+        }
+        private void SetupPreviewCameraLightweight()
+        {
+            if (_previewCamera == null) return;
+            _previewCamera.clearFlags = CameraClearFlags.SolidColor;
+            _previewCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            if (_renderTexture != null) _previewCamera.targetTexture = _renderTexture;
+            var urpData = _previewCamera.GetComponent<UniversalAdditionalCameraData>();
+            if (urpData == null) urpData = _previewCamera.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            urpData.renderPostProcessing = false;
+            urpData.renderShadows = false;
+            urpData.antialiasing = AntialiasingMode.None;
+            _previewCamera.enabled = false;
         }
         private void OnEnable()
         {
@@ -90,9 +94,8 @@ namespace IndusBuilder.Character
         {
             if (_previewCamera != null)
             {
-                if (_renderTexture != null) _previewCamera.targetTexture = _renderTexture;
+                if (_renderTexture != null && _previewCamera.targetTexture != _renderTexture) _previewCamera.targetTexture = _renderTexture;
                 _previewCamera.enabled = active;
-                if (active) _previewCamera.Render();
             }
         }
         public void RotateCharacter(float deltaX)
@@ -100,7 +103,6 @@ namespace IndusBuilder.Character
             if (_modelPivot != null)
             {
                 _modelPivot.Rotate(Vector3.up, -deltaX * 0.55f, Space.World);
-                if (_previewCamera != null && _previewCamera.enabled) _previewCamera.Render();
             }
         }
         public bool IsClothActive(EquipSlotType slotType)

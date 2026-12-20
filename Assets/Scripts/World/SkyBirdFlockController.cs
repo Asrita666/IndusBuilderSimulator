@@ -116,7 +116,7 @@ namespace IndusBuilder.World
                 if (dir.sqrMagnitude > 0.0001f)
                 {
                     float bank = b.AngularSpeed > 0f ? -18f : 18f;
-                    b.Root.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up) * Quaternion.Euler(0f, 0f, bank);
+                    b.Root.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up) * Quaternion.Euler(0f, 180f, -bank);
                 }
                 if (b.FlapDuration > 0f)
                 {

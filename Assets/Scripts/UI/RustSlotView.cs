@@ -22,6 +22,12 @@ namespace IndusBuilder.UI
         private static Sprite _whiteBarSprite;
         private bool _selected;
         private bool _hovered;
+        private bool _initialized;
+        private ItemType _lastItem;
+        private int _lastCount;
+        private float _lastDurability = -1f;
+        private bool _lastSelected;
+        private string _lastHint;
         public static void SetProgressBarFill(Image fill, float ratio01)
         {
             if (fill == null) return;
@@ -94,6 +100,16 @@ namespace IndusBuilder.UI
         }
         public void SetData(ItemSlotData slot, bool selected, string fallbackHint = "")
         {
+            if (_initialized && _lastItem == slot.Item && _lastCount == slot.Count && Mathf.Abs(_lastDurability - slot.Durability) < 0.05f && _lastSelected == selected && _lastHint == fallbackHint)
+            {
+                return;
+            }
+            _initialized = true;
+            _lastItem = slot.Item;
+            _lastCount = slot.Count;
+            _lastDurability = slot.Durability;
+            _lastSelected = selected;
+            _lastHint = fallbackHint;
             _selected = selected;
             ApplyColors();
             if (slot.IsEmpty)

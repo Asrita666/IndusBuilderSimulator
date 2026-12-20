@@ -42,6 +42,7 @@ namespace IndusBuilder.Networking
     {
         public const int MaxPlayers = 4;
         public static CoopNetworkManager Instance { get; private set; }
+        public static bool IsOnlineActive => Instance != null && (Instance.InLobby || Instance.Role != CoopRole.Offline);
         public CoopRole Role { get; private set; } = CoopRole.Offline;
         public string LocalPeerId { get; private set; }
         public string LocalPlayerName = "Строитель";
@@ -603,7 +604,7 @@ namespace IndusBuilder.Networking
                 HandlePacket(pkt);
             }
             var rig = FindAnyObjectByType<PlayerRigSwitcher>();
-            if (rig != null && rig.HasStartedSession && rig.ActiveMenu != UiMenuMode.StartMenu)
+            if (rig != null && rig.HasStartedSession)
             {
                 _poseSendTimer -= Time.deltaTime;
                 if (_poseSendTimer <= 0f)

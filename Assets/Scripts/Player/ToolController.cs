@@ -373,7 +373,6 @@ namespace IndusBuilder.Player
             ItemType clayItem = player.Inventory.GetCount(ItemType.PlasterMix) > 0 ? ItemType.PlasterMix : ItemType.RawClay;
             if (player.Inventory.GetCount(clayItem) <= 0)
             {
-                if (player.Tutorial != null) player.Tutorial.ShowToast("Нет глины!", true);
                 return false;
             }
             if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
@@ -423,7 +422,6 @@ namespace IndusBuilder.Player
             }
             if (!isPatchingHole && !touchesStructure)
             {
-                if (player.Tutorial != null) player.Tutorial.ShowToast("Стены строятся от каркаса — глина для каркасов, форм и заделки щелей", true);
                 return false;
             }
             var res = player.VoxelWorld.ApplyOp(new VoxelOp(placePos, 0.40f, 0.95f, VoxelOpMode.AddClay, VoxelMaterialType.RawClay));
@@ -460,7 +458,6 @@ namespace IndusBuilder.Player
             {
                 if (player.Inventory.GetCount(ItemType.LimePlaster) <= 0)
                 {
-                    if (player.Tutorial != null) player.Tutorial.ShowToast("Нет белой извести", true);
                     return false;
                 }
                 player.Inventory.RemoveItem(ItemType.LimePlaster, 1);
@@ -498,7 +495,6 @@ namespace IndusBuilder.Player
             {
                 if (player.Inventory.GetCount(ItemType.LimePlaster) <= 0)
                 {
-                    if (player.Tutorial != null) player.Tutorial.ShowToast("Нет белой извести", true);
                     return false;
                 }
                 player.Inventory.RemoveItem(ItemType.LimePlaster, 1);
@@ -529,7 +525,6 @@ namespace IndusBuilder.Player
                 ItemType clayItem = player.Inventory.GetCount(ItemType.PlasterMix) > 0 ? ItemType.PlasterMix : ItemType.RawClay;
                 if (player.Inventory.GetCount(clayItem) <= 0)
                 {
-                    if (player.Tutorial != null) player.Tutorial.ShowToast("Нет глины для обмазки!", true);
                     return false;
                 }
                 player.Inventory.RemoveItem(clayItem, 1);
@@ -583,7 +578,6 @@ namespace IndusBuilder.Player
                 {
                     if (!ItemRegistry.IsAxeItem(player.ActiveItem))
                     {
-                        if (player.Tutorial != null) player.Tutorial.ShowToast("Нужен топор (крафт на [Q])", true);
                         return HandActionType.None;
                     }
                     return HandActionType.AxeChop;
@@ -600,7 +594,6 @@ namespace IndusBuilder.Player
                     {
                         if (!ItemRegistry.IsPickaxeItem(player.ActiveItem))
                         {
-                            if (player.Tutorial != null) player.Tutorial.ShowToast("Для добычи руды нужна кирка [Q]", true);
                             return HandActionType.None;
                         }
                         return HandActionType.RockMine;
@@ -609,7 +602,6 @@ namespace IndusBuilder.Player
                     {
                         if (!ItemRegistry.IsRockTool(player.ActiveItem))
                         {
-                            if (player.Tutorial != null) player.Tutorial.ShowToast("Нужна кирка или топор для камня [Q]", true);
                             return HandActionType.None;
                         }
                         return HandActionType.RockMine;
@@ -656,7 +648,6 @@ namespace IndusBuilder.Player
             if (player == null || player.Inventory == null) return false;
             if (player.Inventory.GetCount(ItemType.PalmLeaf) < 2)
             {
-                if (player.Tutorial != null) player.Tutorial.ShowToast("Нужно 2 пальмовых листа!", true);
                 return false;
             }
             if (FreeformFrameSystem.Instance == null) return false;
@@ -721,7 +712,6 @@ namespace IndusBuilder.Player
                 {
                     if (!_torchLit)
                     {
-                        if (player.Tutorial != null) player.Tutorial.ShowToast("Зажгите факел [F]", true);
                         return false;
                     }
                     mold.AccelerateDrying(2.5f);
@@ -741,7 +731,6 @@ namespace IndusBuilder.Player
                 {
                     if (player.PlasterClayAmount < 0.2f)
                     {
-                        if (player.Tutorial != null) player.Tutorial.ShowToast("Нужен глиняный раствор!", true);
                         return false;
                     }
                     bool changed = _buildingSystem != null && buildPiece.ApplyPlaster(_buildingSystem.PlasteredMaterial);
@@ -756,7 +745,6 @@ namespace IndusBuilder.Player
                 {
                     if (!_torchLit)
                     {
-                        if (player.Tutorial != null) player.Tutorial.ShowToast("Зажгите факел [F]", true);
                         return false;
                     }
                     bool changed = _buildingSystem != null && buildPiece.ApplyFire(_buildingSystem.FiredMaterial);
@@ -773,7 +761,6 @@ namespace IndusBuilder.Player
             {
                 if (!ItemRegistry.IsAxeItem(player.ActiveItem))
                 {
-                    if (player.Tutorial != null) player.Tutorial.ShowToast("Нужен топор (крафт на [Q])", true);
                     return false;
                 }
                 bool isIron = player.ActiveItem == ItemType.IronAxe;
@@ -802,9 +789,8 @@ namespace IndusBuilder.Player
             var node = hit.collider.GetComponentInParent<HarvestableResourceNode>();
             if (node != null)
             {
-                if (!node.TryHarvest(player.ActiveItem, hit.point, aimDir, out string failReason))
+                if (!node.TryHarvest(player.ActiveItem, hit.point, aimDir, out _))
                 {
-                    if (player.Tutorial != null && !string.IsNullOrEmpty(failReason)) player.Tutorial.ShowToast(failReason, true);
                     return false;
                 }
                 if (node.IsRockOrOre) ConsumeToolDurability(player, ItemRegistry.IsPickaxeItem(player.ActiveItem) ? 1.6f : 2.2f);
@@ -870,7 +856,6 @@ namespace IndusBuilder.Player
                 {
                     if (!_torchLit)
                     {
-                        if (player.Tutorial != null) player.Tutorial.ShowToast("Зажгите факел [F]", true);
                         return false;
                     }
                     var face = hit.collider.GetComponentInParent<FrameFacePanel>();
@@ -903,10 +888,6 @@ namespace IndusBuilder.Player
                     return false;
                 }
                 default:
-                    if (player.ActiveItem == ItemType.None && player.Tutorial != null)
-                    {
-                        player.Tutorial.ShowToast("Соберите ветки, камни и лианы [E], затем скрафтите инструмент [Q]", false);
-                    }
                     return false;
             }
         }

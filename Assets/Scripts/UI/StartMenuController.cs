@@ -231,6 +231,9 @@ namespace IndusBuilder.UI
         [SerializeField] private TextMeshProUGUI _roomReadyBtnText;
         [SerializeField] private Button _roomStartGameBtn;
         [SerializeField] private Button _roomLeaveBtn;
+        [SerializeField] private Button _quickSaveMenuBtn;
+        [SerializeField] private TextMeshProUGUI _quickSaveMenuBtnText;
+        private float _quickSaveFeedbackTimer;
         private int _draftLobbyPrivacy;
         private int _draftLobbyMaxPlayers = 4;
         private readonly List<LobbyListingInfo> _cachedListings = new List<LobbyListingInfo>();
@@ -288,6 +291,11 @@ namespace IndusBuilder.UI
         {
             _navBgs = bgs;
             _navAccents = accents;
+        }
+        public void ConfigureQuickSaveMenuButton(Button btn, TextMeshProUGUI lbl)
+        {
+            _quickSaveMenuBtn = btn;
+            _quickSaveMenuBtnText = lbl;
         }
         private MenuSection _activeSection = MenuSection.None;
         private SettingsTab _activeSettingsTab = SettingsTab.Graphics;
@@ -477,6 +485,14 @@ namespace IndusBuilder.UI
         }
         private void Update()
         {
+            if (_quickSaveFeedbackTimer > 0f)
+            {
+                _quickSaveFeedbackTimer -= Time.unscaledDeltaTime;
+                if (_quickSaveFeedbackTimer <= 0f && _quickSaveMenuBtnText != null)
+                {
+                    _quickSaveMenuBtnText.text = "Сохранить";
+                }
+            }
             if (_player == null) return;
             if (_player.ActiveMenu != _lastMode) ApplyMode(_player.ActiveMenu);
             if (_coopStatusText != null && IndusBuilder.Networking.CoopNetworkManager.Instance != null)
@@ -487,12 +503,12 @@ namespace IndusBuilder.UI
         private void BindAllControls()
         {
             Rebind(_continueBtn, OnContinueClicked);
+            Rebind(_quickSaveMenuBtn, OnQuickSaveMenuClicked);
             Rebind(_openNewGameBtn, () => OpenSection(MenuSection.NewGame));
             Rebind(_openLoadSaveBtn, () => OpenSection(MenuSection.LoadSave));
             Rebind(_openOnlineBtn, () => OpenSection(MenuSection.Online));
             Rebind(_openSettingsBtn, () => OpenSection(MenuSection.Settings));
             Rebind(_openControlsBtn, () => OpenSection(MenuSection.Controls));
-            Rebind(_returnCampBtn, () => ShowConfirm(ConfirmKind.ReturnCamp));
             Rebind(_quitBtn, () => ShowConfirm(ConfirmKind.Quit));
             Rebind(_quickSaveBtn, () =>
             {
@@ -732,7 +748,8 @@ namespace IndusBuilder.UI
             bool started = _player != null && _player.HasStartedSession;
             bool hasSave = WorldSaveManager.Instance != null && WorldSaveManager.Instance.HasAnySave();
             if (_continueBtnText != null) _continueBtnText.text = started ? "Продолжить" : (hasSave ? "Продолжить" : "Играть");
-            if (_returnCampBtn != null) _returnCampBtn.gameObject.SetActive(started);
+            if (_quickSaveMenuBtn != null) _quickSaveMenuBtn.gameObject.SetActive(started);
+            if (_returnCampBtn != null) _returnCampBtn.gameObject.SetActive(false);
             if (_newGameWarning != null) _newGameWarning.SetActive(started);
             if (_statusText != null)
             {
@@ -748,10 +765,6 @@ namespace IndusBuilder.UI
                 {
                     _seedInput.text = VoxelWorldManager.ActiveWorldSeed.ToString();
                 }
-                RefreshSettingsUi();
-                RefreshNewGameUi();
-                RefreshLoadSaveUi();
-                RefreshOnlineUi();
                 RefreshSectionVisuals();
             }
         }
@@ -1013,6 +1026,15 @@ namespace IndusBuilder.UI
                 }
                 if (_roomReadyBtnText != null) _roomReadyBtnText.text = net.LocalReady ? "Не готов" : "Готов";
                 if (_roomStartGameBtn != null) _roomStartGameBtn.gameObject.SetActive(net.IsLobbyHost);
+            }
+        }
+        public void OnQuickSaveMenuClicked()
+        {
+            if (WorldSaveManager.Instance != null && WorldSaveManager.Instance.SaveToSlot("quicksave", "Быстрое сохранение"))
+            {
+                if (_quickSaveMenuBtnText != null) _quickSaveMenuBtnText.text = "Сохранено";
+                _quickSaveFeedbackTimer = 1.6f;
+                if (_activeSection == MenuSection.LoadSave) RefreshLoadSaveUi();
             }
         }
         public void OnContinueClicked()

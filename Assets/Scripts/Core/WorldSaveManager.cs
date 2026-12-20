@@ -78,6 +78,16 @@ namespace IndusBuilder.Core
         public List<SavedSlotEntry> Slots = new List<SavedSlotEntry>();
         public List<SavedPieceEntry> Pieces = new List<SavedPieceEntry>();
     }
+    [Serializable]
+    public class SaveSlotMetadata
+    {
+        public string SaveName;
+        public string SavedAtIso;
+        public int Seed;
+        public int IslandSize;
+        public float TimeOfDay;
+        public int PiecesCount;
+    }
     public struct SaveSlotSummary
     {
         public string SlotId;
@@ -97,6 +107,8 @@ namespace IndusBuilder.Core
         public static string SavesDirectory => Path.Combine(Application.persistentDataPath, "Saves");
         public static string SavePath => Path.Combine(Application.persistentDataPath, "world_save_v1.json");
         public bool HasSaveFile => HasAnySave();
+        private List<SaveSlotSummary> _cachedSummaries;
+        private bool _summariesDirty = true;
         public static string GetSlotPath(string slotId)
         {
             if (string.IsNullOrEmpty(slotId)) slotId = "quicksave";
@@ -165,11 +177,13 @@ namespace IndusBuilder.Core
         }
         public List<SaveSlotSummary> GetSlotSummaries()
         {
+            if (!_summariesDirty && _cachedSummaries != null) return _cachedSummaries;
             var list = new List<SaveSlotSummary>();
             for (int i = 0; i < SlotIds.Length; i++)
             {
                 string sid = SlotIds[i];
                 string path = GetSlotPath(sid);
+                string metaPath = path + ".meta";
                 var sum = new SaveSlotSummary
                 {
                     SlotId = sid,
@@ -181,17 +195,38 @@ namespace IndusBuilder.Core
                 {
                     try
                     {
-                        var data = JsonUtility.FromJson<SavedWorldData>(File.ReadAllText(path));
-                        if (data != null)
+                        SaveSlotMetadata meta = null;
+                        if (File.Exists(metaPath))
                         {
-                            if (!string.IsNullOrEmpty(data.SaveName)) sum.Title = data.SaveName;
-                            sum.Seed = data.Seed;
-                            sum.IslandSize = data.IslandSize;
-                            sum.SavedAtIso = !string.IsNullOrEmpty(data.SavedAtIso)
-                                ? data.SavedAtIso
+                            meta = JsonUtility.FromJson<SaveSlotMetadata>(File.ReadAllText(metaPath));
+                        }
+                        else
+                        {
+                            var data = JsonUtility.FromJson<SavedWorldData>(File.ReadAllText(path));
+                            if (data != null)
+                            {
+                                meta = new SaveSlotMetadata
+                                {
+                                    SaveName = data.SaveName,
+                                    SavedAtIso = !string.IsNullOrEmpty(data.SavedAtIso) ? data.SavedAtIso : File.GetLastWriteTime(path).ToString("dd.MM.yyyy HH:mm"),
+                                    Seed = data.Seed,
+                                    IslandSize = data.IslandSize,
+                                    TimeOfDay = data.TimeOfDay,
+                                    PiecesCount = data.Pieces != null ? data.Pieces.Count : 0
+                                };
+                                File.WriteAllText(metaPath, JsonUtility.ToJson(meta));
+                            }
+                        }
+                        if (meta != null)
+                        {
+                            if (!string.IsNullOrEmpty(meta.SaveName)) sum.Title = meta.SaveName;
+                            sum.Seed = meta.Seed;
+                            sum.IslandSize = meta.IslandSize;
+                            sum.SavedAtIso = !string.IsNullOrEmpty(meta.SavedAtIso)
+                                ? meta.SavedAtIso
                                 : File.GetLastWriteTime(path).ToString("dd.MM.yyyy HH:mm");
-                            sum.TimeOfDay = data.TimeOfDay;
-                            sum.PiecesCount = data.Pieces != null ? data.Pieces.Count : 0;
+                            sum.TimeOfDay = meta.TimeOfDay;
+                            sum.PiecesCount = meta.PiecesCount;
                         }
                     }
                     catch
@@ -201,7 +236,9 @@ namespace IndusBuilder.Core
                 }
                 list.Add(sum);
             }
-            return list;
+            _cachedSummaries = list;
+            _summariesDirty = false;
+            return _cachedSummaries;
         }
         public bool DeleteSlot(string slotId)
         {
@@ -210,6 +247,8 @@ namespace IndusBuilder.Core
             try
             {
                 File.Delete(path);
+                if (File.Exists(path + ".meta")) File.Delete(path + ".meta");
+                _summariesDirty = true;
                 return true;
             }
             catch
@@ -323,6 +362,17 @@ namespace IndusBuilder.Core
                 string json = JsonUtility.ToJson(data);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllText(path, json);
+                var meta = new SaveSlotMetadata
+                {
+                    SaveName = displayName,
+                    SavedAtIso = data.SavedAtIso,
+                    Seed = data.Seed,
+                    IslandSize = data.IslandSize,
+                    TimeOfDay = data.TimeOfDay,
+                    PiecesCount = data.Pieces != null ? data.Pieces.Count : 0
+                };
+                File.WriteAllText(path + ".meta", JsonUtility.ToJson(meta));
+                _summariesDirty = true;
                 var tut = FindAnyObjectByType<TutorialManager>();
                 if (tut != null) tut.ShowToast($"Сохранено: {displayName}", false);
                 return true;

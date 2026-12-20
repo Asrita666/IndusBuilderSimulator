@@ -199,7 +199,7 @@ namespace IndusBuilder.Player
         {
             ActiveMenu = mode;
             if (_atmosphere == null) _atmosphere = Object.FindAnyObjectByType<DayNightAtmosphere>();
-            if (_atmosphere != null) _atmosphere.SetPaused(mode == UiMenuMode.StartMenu);
+            if (_atmosphere != null) _atmosphere.SetPaused(mode == UiMenuMode.StartMenu && !IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive);
             if (!IsVRMode)
             {
                 bool paused = mode != UiMenuMode.None;

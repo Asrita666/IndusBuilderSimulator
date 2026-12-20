@@ -99,7 +99,7 @@ namespace IndusBuilder.Inventory
         }
         private void Update()
         {
-            if (_rig != null && (_rig.ActiveMenu == IndusBuilder.Player.UiMenuMode.StartMenu || _rig.ActiveMenu == IndusBuilder.Player.UiMenuMode.Dead)) return;
+            if (_rig != null && (_rig.ActiveMenu == IndusBuilder.Player.UiMenuMode.Dead || (_rig.ActiveMenu == IndusBuilder.Player.UiMenuMode.StartMenu && !IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive))) return;
             if (_isDead) return;
             _sessionSurvivalSeconds += Time.deltaTime;
             _hunger = Mathf.Max(15f, _hunger - Time.deltaTime * 0.04f);

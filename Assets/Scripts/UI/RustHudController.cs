@@ -506,7 +506,8 @@ namespace IndusBuilder.UI
             if (_hotbarItemNameText != null && mode != UiMenuMode.None) _hotbarItemNameText.gameObject.SetActive(false);
             if ((isStart || isDead) && _controlsPanel != null) _controlsPanel.SetActive(false);
             if (_previewRig != null) _previewRig.SetPreviewActive(invOpen);
-            if (invOpen || craftOpen) RefreshAll();
+            if (invOpen) RefreshInventoryOnly();
+            else if (craftOpen) RefreshCraftingMenu();
         }
         private void PushPickupFeed(string msg)
         {
@@ -882,7 +883,7 @@ namespace IndusBuilder.UI
                 }
             }
         }
-        public void RefreshAll()
+        public void RefreshInventoryOnly()
         {
             if (_inventory == null) return;
             int activeHot = _inventory.SelectedHotbarIndex;
@@ -913,11 +914,27 @@ namespace IndusBuilder.UI
                     _invEquipSlots[i].SetData(_inventory.GetEquip(i), sel, eqHints[i]);
                 }
             }
-            if (_charArmorText != null) _charArmorText.text = Mathf.RoundToInt(_inventory.TotalArmor).ToString();
-            if (_charWarmthText != null) _charWarmthText.text = Mathf.RoundToInt(_inventory.TotalWarmth).ToString();
+            if (_charArmorText != null)
+            {
+                string armStr = Mathf.RoundToInt(_inventory.TotalArmor).ToString();
+                if (_charArmorText.text != armStr) _charArmorText.text = armStr;
+            }
+            if (_charWarmthText != null)
+            {
+                string wStr = Mathf.RoundToInt(_inventory.TotalWarmth).ToString();
+                if (_charWarmthText.text != wStr) _charWarmthText.text = wStr;
+            }
             RefreshInspector();
-            RefreshCraftingMenu();
             UpdateCraftQueueVisuals(_player != null && _player.IsPaused);
+        }
+        public void RefreshAll()
+        {
+            if (_inventory == null) return;
+            RefreshInventoryOnly();
+            if (_craftingOverlay != null && _craftingOverlay.activeInHierarchy)
+            {
+                RefreshCraftingMenu();
+            }
         }
         private ItemSlotData GetSlot(int container, int idx)
         {
@@ -1037,10 +1054,14 @@ namespace IndusBuilder.UI
                     else if (cat == "Стройка") cBuild++;
                     else if (cat == "Одежда") cCloth++;
                 }
-                if (_craftCatCountTexts[0] != null) _craftCatCountTexts[0].text = cAll.ToString();
-                if (_craftCatCountTexts[1] != null) _craftCatCountTexts[1].text = cTool.ToString();
-                if (_craftCatCountTexts[2] != null) _craftCatCountTexts[2].text = cBuild.ToString();
-                if (_craftCatCountTexts[3] != null) _craftCatCountTexts[3].text = cCloth.ToString();
+                string s0 = cAll.ToString();
+                string s1 = cTool.ToString();
+                string s2 = cBuild.ToString();
+                string s3 = cCloth.ToString();
+                if (_craftCatCountTexts[0] != null && _craftCatCountTexts[0].text != s0) _craftCatCountTexts[0].text = s0;
+                if (_craftCatCountTexts[1] != null && _craftCatCountTexts[1].text != s1) _craftCatCountTexts[1].text = s1;
+                if (_craftCatCountTexts[2] != null && _craftCatCountTexts[2].text != s2) _craftCatCountTexts[2].text = s2;
+                if (_craftCatCountTexts[3] != null && _craftCatCountTexts[3].text != s3) _craftCatCountTexts[3].text = s3;
             }
             string filter = CategoryFilter[Mathf.Clamp(_selectedCategory, 0, CategoryFilter.Length - 1)];
             int visibleCount = 0;
@@ -1077,7 +1098,8 @@ namespace IndusBuilder.UI
                     }
                     if (_craftRecipeLabels != null && i < _craftRecipeLabels.Length && _craftRecipeLabels[i] != null)
                     {
-                        _craftRecipeLabels[i].text = $"{r.Title}\n<size=11><color=#8E8A82>{r.CraftTime:F1} с · ×{r.OutputCount}</color></size>";
+                        string nextLbl = $"{r.Title}\n<size=11><color=#8E8A82>{r.CraftTime:F1} с · ×{r.OutputCount}</color></size>";
+                        if (_craftRecipeLabels[i].text != nextLbl) _craftRecipeLabels[i].text = nextLbl;
                         _craftRecipeLabels[i].color = canCraft ? new Color(0.94f, 0.93f, 0.89f, 1f) : new Color(0.71f, 0.69f, 0.65f, 1f);
                     }
                 }
