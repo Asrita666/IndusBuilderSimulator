@@ -44,6 +44,11 @@ namespace IndusBuilder.Player
         private bool _tabHeldForGrid;
         private float _tabHoldTimer;
         private bool _placedDuringTabHold;
+        private float _dmgShakeTimer;
+        private float _dmgShakeDuration;
+        private float _dmgShakeAmp;
+        private float _dmgShakeRollSign;
+        private PlayerInventory _boundInv;
         public Camera PlayerCamera => _playerCamera;
         public Transform HandAnchor => _handAnchor;
         public FirstPersonHandAnimator HandAnimator => _handAnim;
@@ -81,13 +86,62 @@ namespace IndusBuilder.Player
         {
             if (_handAnim != null && _tools != null) _tools.BindHandAnimator(_handAnim);
             else if (_tools != null && _handAnchor != null) _tools.BindHandAnchor(_handAnchor);
+            BindInventoryDamage();
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }
+        private void Start()
+        {
+            BindInventoryDamage();
+        }
         private void OnDisable()
         {
+            if (_boundInv != null)
+            {
+                _boundInv.OnDamageTaken -= HandleDamageTaken;
+                _boundInv = null;
+            }
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+        }
+        private void BindInventoryDamage()
+        {
+            if (_rig == null) _rig = GetComponentInParent<PlayerRigSwitcher>();
+            PlayerInventory inv = _rig != null ? _rig.Inventory : GetComponentInParent<PlayerInventory>();
+            if (inv == _boundInv) return;
+            if (_boundInv != null) _boundInv.OnDamageTaken -= HandleDamageTaken;
+            _boundInv = inv;
+            if (_boundInv != null) _boundInv.OnDamageTaken += HandleDamageTaken;
+        }
+        private void HandleDamageTaken(DamageSource source, float dmg, Vector3? attackerWorldPos)
+        {
+            if (source == DamageSource.Enemy)
+            {
+                float rollSign = 0f;
+                if (attackerWorldPos.HasValue)
+                {
+                    Transform basis = _playerCamera != null ? _playerCamera.transform : transform;
+                    Vector3 toAtk = attackerWorldPos.Value - basis.position;
+                    toAtk.y = 0f;
+                    if (toAtk.sqrMagnitude > 0.001f)
+                    {
+                        float side = Vector3.Dot(basis.right, toAtk.normalized);
+                        rollSign = side >= 0f ? 1f : -1f;
+                    }
+                }
+                TriggerDamageShake(Mathf.Clamp(dmg / 14f, 0.75f, 1.8f), rollSign);
+            }
+            else if (source == DamageSource.Hunger || source == DamageSource.Thirst || source == DamageSource.Cold || source == DamageSource.Heat)
+            {
+                TriggerDamageShake(0.28f, 0f);
+            }
+        }
+        public void TriggerDamageShake(float intensity = 1f, float rollSign = 0f)
+        {
+            _dmgShakeDuration = intensity > 0.5f ? 0.30f : 0.22f;
+            _dmgShakeTimer = _dmgShakeDuration;
+            _dmgShakeAmp = Mathf.Clamp(intensity, 0.15f, 2.0f);
+            _dmgShakeRollSign = rollSign;
         }
         public void ApplyControlSettings(float mouseSens, bool invertY, float headBobScale, float fov)
         {
@@ -313,8 +367,19 @@ namespace IndusBuilder.Player
             {
                 float bobY = (_cc.isGrounded && hSpeed > 0.3f) ? Mathf.Sin(_headBobPhase) * (sprinting ? 0.048f : 0.026f) * _headBobScale : 0f;
                 Vector3 kick = _handAnim != null ? _handAnim.CameraKickEuler : Vector3.zero;
+                Vector3 shake = Vector3.zero;
+                if (_dmgShakeTimer > 0f)
+                {
+                    _dmgShakeTimer = Mathf.Max(0f, _dmgShakeTimer - dt);
+                    float u = _dmgShakeDuration > 0.001f ? _dmgShakeTimer / _dmgShakeDuration : 0f;
+                    float falloff = u * u;
+                    float t = Time.unscaledTime * 42f;
+                    shake.x = (Mathf.Sin(t) * 2.2f + (_dmgShakeAmp > 0.5f ? -1.4f : 0f)) * _dmgShakeAmp * falloff;
+                    shake.y = Mathf.Cos(t * 0.87f) * 1.4f * _dmgShakeAmp * falloff;
+                    shake.z = (_dmgShakeRollSign != 0f ? _dmgShakeRollSign * 3.4f : Mathf.Sin(t * 1.13f) * 1.1f) * _dmgShakeAmp * falloff;
+                }
                 _playerCamera.transform.localPosition = new Vector3(0f, _currentEyeY + bobY + _landDip, 0f);
-                _playerCamera.transform.localRotation = Quaternion.Euler(_pitch + kick.x, kick.y, kick.z);
+                _playerCamera.transform.localRotation = Quaternion.Euler(_pitch + kick.x + shake.x, kick.y + shake.y, kick.z + shake.z);
             }
             if (!menuOpen)
             {

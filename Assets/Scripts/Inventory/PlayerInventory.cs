@@ -5,6 +5,15 @@ using IndusBuilder.Audio;
 
 namespace IndusBuilder.Inventory
 {
+    public enum DamageSource
+    {
+        Generic = 0,
+        Enemy = 1,
+        Hunger = 2,
+        Thirst = 3,
+        Cold = 4,
+        Heat = 5
+    }
     public struct CraftQueueEntry
     {
         public int RecipeIndex;
@@ -32,6 +41,9 @@ namespace IndusBuilder.Inventory
         private bool _hasRespawnPoint;
         private Vector3 _respawnPoint;
         private float _tempCheckTimer;
+        private float _hungerDmgTimer;
+        private float _thirstDmgTimer;
+        private float _tempDmgTimer;
         private bool _isDead;
         private string _deathCause = string.Empty;
         private float _sessionSurvivalSeconds;
@@ -39,6 +51,7 @@ namespace IndusBuilder.Inventory
         public event Action OnChanged;
         public event Action<string> OnPickupFeed;
         public event Action<string> OnPlayerDied;
+        public event Action<DamageSource, float, Vector3?> OnDamageTaken;
         public bool IsDead => _isDead;
         public string LastDeathCause => _deathCause;
         public float SurvivalSeconds => _sessionSurvivalSeconds;
@@ -51,6 +64,13 @@ namespace IndusBuilder.Inventory
         public float BodyTemperature => _bodyTemp;
         public float AmbientTemperature => _ambientTemp;
         public bool IsFreezing => _bodyTemp < 35.0f;
+        public bool IsOverheating => _bodyTemp > 38.2f;
+        public bool IsStarving => _hunger <= 0.1f;
+        public bool IsDehydrated => _thirst <= 0.1f;
+        public bool IsHungryWarning => _hunger < 20f;
+        public bool IsThirstyWarning => _thirst < 20f;
+        public bool IsColdWarning => _bodyTemp < 35.8f;
+        public bool IsHotWarning => _bodyTemp > 37.5f;
         public bool HasRespawnPoint => _hasRespawnPoint;
         public Vector3 RespawnPoint => _respawnPoint;
         public float JugWater
@@ -102,8 +122,36 @@ namespace IndusBuilder.Inventory
             if (_rig != null && (_rig.ActiveMenu == IndusBuilder.Player.UiMenuMode.Dead || (_rig.ActiveMenu == IndusBuilder.Player.UiMenuMode.StartMenu && !IndusBuilder.Networking.CoopNetworkManager.IsOnlineActive))) return;
             if (_isDead) return;
             _sessionSurvivalSeconds += Time.deltaTime;
-            _hunger = Mathf.Max(15f, _hunger - Time.deltaTime * 0.04f);
-            _thirst = Mathf.Max(15f, _thirst - Time.deltaTime * 0.055f);
+            _hunger = Mathf.Max(0f, _hunger - Time.deltaTime * 0.04f);
+            _thirst = Mathf.Max(0f, _thirst - Time.deltaTime * (IsOverheating ? 0.11f : 0.055f));
+            if (_hunger <= 0.01f)
+            {
+                _hungerDmgTimer += Time.deltaTime;
+                if (_hungerDmgTimer >= 2.4f)
+                {
+                    _hungerDmgTimer = 0f;
+                    TakeDamage(3.0f, null, DamageSource.Hunger);
+                    if (_isDead) return;
+                }
+            }
+            else
+            {
+                _hungerDmgTimer = 0f;
+            }
+            if (_thirst <= 0.01f)
+            {
+                _thirstDmgTimer += Time.deltaTime;
+                if (_thirstDmgTimer >= 2.2f)
+                {
+                    _thirstDmgTimer = 0f;
+                    TakeDamage(3.8f, null, DamageSource.Thirst);
+                    if (_isDead) return;
+                }
+            }
+            else
+            {
+                _thirstDmgTimer = 0f;
+            }
             UpdateBodyTemperature(Time.deltaTime);
             if (_craftQueue.Count > 0)
             {
@@ -464,6 +512,9 @@ namespace IndusBuilder.Inventory
             _jugWater = 0f;
             _bodyTemp = 36.6f;
             _ambientTemp = 22f;
+            _hungerDmgTimer = 0f;
+            _thirstDmgTimer = 0f;
+            _tempDmgTimer = 0f;
             _hasRespawnPoint = false;
             _isDead = false;
             _deathCause = string.Empty;
@@ -486,6 +537,17 @@ namespace IndusBuilder.Inventory
         public void ForceSetBodyTempForTest(float temp)
         {
             _bodyTemp = Mathf.Clamp(temp, 30f, 38.5f);
+            OnChanged?.Invoke();
+        }
+        public void ForceSetVitalsForTest(float hp, float hunger, float thirst, float bodyTemp)
+        {
+            _health = Mathf.Clamp(hp, 1f, 100f);
+            _hunger = Mathf.Clamp(hunger, 0f, 100f);
+            _thirst = Mathf.Clamp(thirst, 0f, 100f);
+            _bodyTemp = Mathf.Clamp(bodyTemp, 30f, 41f);
+            _hungerDmgTimer = 0f;
+            _thirstDmgTimer = 0f;
+            _tempDmgTimer = 0f;
             OnChanged?.Invoke();
         }
         public bool ConsumeEdible(ItemType type)
@@ -529,17 +591,38 @@ namespace IndusBuilder.Inventory
             }
             float targetBody = _ambientTemp < 12f
                 ? Mathf.Lerp(36.6f, 32.0f, Mathf.Clamp01((12f - _ambientTemp) / 26f))
-                : 36.6f;
-            float rate = targetBody < _bodyTemp ? 0.12f : 0.48f;
+                : (_ambientTemp > 32f
+                    ? Mathf.Lerp(36.6f, 39.8f, Mathf.Clamp01((_ambientTemp - 32f) / 14f))
+                    : 36.6f);
+            float rate = Mathf.Abs(targetBody - 36.6f) > 0.05f ? 0.12f : 0.48f;
             _bodyTemp = Mathf.MoveTowards(_bodyTemp, targetBody, rate * dt);
             if (_bodyTemp < 35.0f)
             {
-                _health = Mathf.Max(0f, _health - dt * Mathf.Lerp(0.8f, 2.8f, Mathf.Clamp01((35.0f - _bodyTemp) / 3.0f)));
-                if (_health <= 0f) TriggerDeath("Переохлаждение");
+                _tempDmgTimer += dt;
+                if (_tempDmgTimer >= 2.0f)
+                {
+                    _tempDmgTimer = 0f;
+                    float dmg = Mathf.Lerp(2.2f, 5.5f, Mathf.Clamp01((35.0f - _bodyTemp) / 3.0f));
+                    TakeDamage(dmg, null, DamageSource.Cold);
+                }
             }
-            else if (_hunger > 45f && _thirst > 45f && _health < 100f)
+            else if (_bodyTemp > 38.2f)
             {
-                _health = Mathf.Min(100f, _health + dt * 0.35f);
+                _tempDmgTimer += dt;
+                if (_tempDmgTimer >= 2.0f)
+                {
+                    _tempDmgTimer = 0f;
+                    float dmg = Mathf.Lerp(2.0f, 5.0f, Mathf.Clamp01((_bodyTemp - 38.2f) / 1.6f));
+                    TakeDamage(dmg, null, DamageSource.Heat);
+                }
+            }
+            else
+            {
+                _tempDmgTimer = 0f;
+                if (_hunger > 45f && _thirst > 45f && _health < 100f)
+                {
+                    _health = Mathf.Min(100f, _health + dt * 0.35f);
+                }
             }
         }
         public void TriggerDeath(string cause)
@@ -565,6 +648,9 @@ namespace IndusBuilder.Inventory
             _hunger = 75f;
             _thirst = 75f;
             _bodyTemp = 36.6f;
+            _hungerDmgTimer = 0f;
+            _thirstDmgTimer = 0f;
+            _tempDmgTimer = 0f;
             var dpc = GetComponentInChildren<IndusBuilder.Player.DesktopPlayerController>();
             if (dpc != null)
             {
@@ -589,16 +675,41 @@ namespace IndusBuilder.Inventory
             _health = Mathf.Clamp(_health + healthAdd, 0f, 100f);
             OnChanged?.Invoke();
         }
-        public void TakeDamage(float dmg, string sourceToast = null)
+        public void TakeDamage(float dmg, string sourceToast = null, DamageSource source = DamageSource.Generic, Vector3? attackerWorldPos = null)
         {
             if (dmg <= 0f || _isDead) return;
-            float mitigation = Mathf.Clamp(TotalArmor * 0.015f, 0f, 0.55f);
-            float applied = dmg * (1f - mitigation);
+            float applied = dmg;
+            if (source == DamageSource.Enemy || source == DamageSource.Generic)
+            {
+                float mitigation = Mathf.Clamp(TotalArmor * 0.015f, 0f, 0.55f);
+                applied = dmg * (1f - mitigation);
+            }
             _health = Mathf.Max(0f, _health - applied);
             if (!string.IsNullOrEmpty(sourceToast)) OnPickupFeed?.Invoke(sourceToast);
-            if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayChop(transform.position);
-            if (_health <= 0f) TriggerDeath(string.IsNullOrEmpty(sourceToast) ? "Смертельный удар" : sourceToast);
-            else OnChanged?.Invoke();
+            if (JungleAudioManager.Instance != null)
+            {
+                if (source == DamageSource.Cold) JungleAudioManager.Instance.PlayColdShiver();
+                else if (source == DamageSource.Heat || source == DamageSource.Thirst) JungleAudioManager.Instance.PlayHeatGasp();
+                else if (source == DamageSource.Hunger) JungleAudioManager.Instance.PlayHeartbeatPulse();
+                else JungleAudioManager.Instance.PlayDamageHit();
+            }
+            OnDamageTaken?.Invoke(source, applied, attackerWorldPos);
+            if (_health <= 0f)
+            {
+                string cause = source switch
+                {
+                    DamageSource.Hunger => "Голод",
+                    DamageSource.Thirst => "Жажда",
+                    DamageSource.Cold => "Переохлаждение",
+                    DamageSource.Heat => "Тепловой удар",
+                    _ => string.IsNullOrEmpty(sourceToast) ? "Смертельный удар" : sourceToast
+                };
+                TriggerDeath(cause);
+            }
+            else
+            {
+                OnChanged?.Invoke();
+            }
         }
     }
 }

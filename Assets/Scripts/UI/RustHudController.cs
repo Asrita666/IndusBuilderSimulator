@@ -155,6 +155,36 @@ namespace IndusBuilder.UI
         private ItemType _lastActiveHotbarItem = ItemType.None;
         private float _hotbarNameTimer;
         private DayNightAtmosphere _atmosphere;
+        private sealed class StatusBadgeUi
+        {
+            public GameObject Root;
+            public Image Bg;
+            public Image Accent;
+            public TextMeshProUGUI Label;
+        }
+        private Image _damageVignetteImg;
+        private RectTransform _damageDirRect;
+        private Image _damageDirImg;
+        private GameObject _statusBadgesRoot;
+        private StatusBadgeUi _badgeEnemy;
+        private StatusBadgeUi _badgeCold;
+        private StatusBadgeUi _badgeHeat;
+        private StatusBadgeUi _badgeHunger;
+        private StatusBadgeUi _badgeThirst;
+        private Sprite _radialVignetteSprite;
+        private float _dmgVigTimer;
+        private float _dmgVigDuration;
+        private float _dmgVigPeakAlpha;
+        private Color _dmgVigColor = new Color(0.80f, 0.13f, 0.12f, 1f);
+        private float _damageDirTimer;
+        private Vector3 _lastAttackerPos;
+        private float _enemyBadgeTimer;
+        private float _lastEnemyDmg;
+        private float _hpFlashTimer;
+        private Color _healthBaseColor = new Color(0.82f, 0.25f, 0.22f, 1f);
+        private Color _hungerBaseColor = new Color(0.86f, 0.56f, 0.18f, 1f);
+        private Color _thirstBaseColor = new Color(0.24f, 0.58f, 0.80f, 1f);
+        private bool _barBaseColorsCached;
         public void ConfigureHudOverhaul(
             GameObject compassRoot, RectTransform compassStrip, TextMeshProUGUI compassDeg,
             TextMeshProUGUI envClock, TextMeshProUGUI envBiome, TextMeshProUGUI envTemp, Image envTempIcon,
@@ -363,11 +393,16 @@ namespace IndusBuilder.UI
             EnsureUiInputModule();
             BindButtons();
         }
+        private void Start()
+        {
+            EnsureDamageFeedbackUi();
+        }
         private void OnEnable()
         {
             EnsureUiInputModule();
             BindButtons();
             BindEvents();
+            EnsureDamageFeedbackUi();
             RefreshAll();
         }
         private void OnDisable()
@@ -376,6 +411,20 @@ namespace IndusBuilder.UI
             {
                 _inventory.OnChanged -= RefreshAll;
                 _inventory.OnPickupFeed -= PushPickupFeed;
+                _inventory.OnDamageTaken -= HandleDamageTaken;
+            }
+            if (_player != null)
+            {
+                _player.OnMenuModeChanged -= HandleMenuModeChanged;
+            }
+        }
+        private void OnDestroy()
+        {
+            if (_inventory != null)
+            {
+                _inventory.OnChanged -= RefreshAll;
+                _inventory.OnPickupFeed -= PushPickupFeed;
+                _inventory.OnDamageTaken -= HandleDamageTaken;
             }
             if (_player != null)
             {
@@ -452,6 +501,8 @@ namespace IndusBuilder.UI
                 _inventory.OnChanged += RefreshAll;
                 _inventory.OnPickupFeed -= PushPickupFeed;
                 _inventory.OnPickupFeed += PushPickupFeed;
+                _inventory.OnDamageTaken -= HandleDamageTaken;
+                _inventory.OnDamageTaken += HandleDamageTaken;
             }
             if (_player != null)
             {
@@ -558,6 +609,7 @@ namespace IndusBuilder.UI
                 _characterPreviewImage.texture = _previewRig.PreviewTexture;
             }
             UpdateBars();
+            UpdateDamageFeedback(mode);
             UpdateCompassAndEnv(anyMenu);
             UpdatePickupFeedCards(anyMenu);
             UpdateHotbarItemToast(anyMenu);
@@ -797,11 +849,78 @@ namespace IndusBuilder.UI
             }
             if (_frostVignetteImg != null)
             {
-                float cold01 = Mathf.Clamp01((36.0f - _inventory.BodyTemperature) / 3.5f);
+                bool hideVig = _player != null && (_player.ActiveMenu == UiMenuMode.StartMenu || _player.ActiveMenu == UiMenuMode.Dead);
+                float cold01 = Mathf.Clamp01((35.8f - _inventory.BodyTemperature) / 3.2f);
                 var fc = _frostVignetteImg.color;
-                fc.a = cold01 * 0.28f;
+                fc.a = hideVig ? 0f : (cold01 * (_inventory.IsFreezing ? 0.56f + Mathf.Sin(Time.unscaledTime * 4.5f) * 0.08f : 0.30f));
                 _frostVignetteImg.color = fc;
-                _frostVignetteImg.gameObject.SetActive(cold01 > 0.02f);
+                _frostVignetteImg.gameObject.SetActive(!hideVig && cold01 > 0.02f);
+            }
+            if (!_barBaseColorsCached)
+            {
+                if (_healthFill != null) _healthBaseColor = _healthFill.color;
+                if (_hungerFill != null) _hungerBaseColor = _hungerFill.color;
+                if (_thirstFill != null) _thirstBaseColor = _thirstFill.color;
+                _barBaseColorsCached = true;
+            }
+            float pulseFast = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7.5f);
+            float pulseSlow = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4.2f);
+            if (_hpFlashTimer > 0f)
+            {
+                _hpFlashTimer = Mathf.Max(0f, _hpFlashTimer - Time.unscaledDeltaTime);
+                float f = _hpFlashTimer / 0.35f;
+                if (_healthFill != null) _healthFill.color = Color.Lerp(_healthBaseColor, Color.white, f * 0.78f);
+                if (_healthVal != null) _healthVal.color = Color.Lerp(Color.white, new Color(1f, 0.45f, 0.42f, 1f), f);
+            }
+            else if (_inventory.Health < 30f)
+            {
+                if (_healthFill != null) _healthFill.color = Color.Lerp(_healthBaseColor, new Color(1f, 0.18f, 0.16f, 1f), pulseFast * 0.75f);
+                if (_healthVal != null) _healthVal.color = Color.Lerp(new Color(0.95f, 0.93f, 0.90f, 1f), new Color(1f, 0.38f, 0.35f, 1f), pulseFast);
+            }
+            else
+            {
+                if (_healthFill != null) _healthFill.color = _healthBaseColor;
+                if (_healthVal != null) _healthVal.color = new Color(0.95f, 0.93f, 0.90f, 1f);
+            }
+            if (_inventory.IsStarving)
+            {
+                if (_hungerFill != null) _hungerFill.color = Color.Lerp(_hungerBaseColor, new Color(0.96f, 0.25f, 0.16f, 1f), pulseFast * 0.85f);
+                if (_hungerVal != null) _hungerVal.color = Color.Lerp(new Color(0.95f, 0.93f, 0.90f, 1f), new Color(1f, 0.48f, 0.28f, 1f), pulseFast);
+            }
+            else if (_inventory.IsHungryWarning)
+            {
+                if (_hungerFill != null) _hungerFill.color = Color.Lerp(_hungerBaseColor, new Color(0.98f, 0.44f, 0.16f, 1f), pulseSlow * 0.65f);
+                if (_hungerVal != null) _hungerVal.color = new Color(0.98f, 0.74f, 0.42f, 1f);
+            }
+            else
+            {
+                if (_hungerFill != null) _hungerFill.color = _hungerBaseColor;
+                if (_hungerVal != null) _hungerVal.color = new Color(0.95f, 0.93f, 0.90f, 1f);
+            }
+            if (_inventory.IsDehydrated)
+            {
+                if (_thirstFill != null) _thirstFill.color = Color.Lerp(_thirstBaseColor, new Color(0.90f, 0.26f, 0.36f, 1f), pulseFast * 0.85f);
+                if (_thirstVal != null) _thirstVal.color = Color.Lerp(new Color(0.95f, 0.93f, 0.90f, 1f), new Color(0.56f, 0.84f, 1f, 1f), pulseFast);
+            }
+            else if (_inventory.IsThirstyWarning)
+            {
+                if (_thirstFill != null) _thirstFill.color = Color.Lerp(_thirstBaseColor, new Color(0.36f, 0.76f, 0.98f, 1f), pulseSlow * 0.65f);
+                if (_thirstVal != null) _thirstVal.color = new Color(0.62f, 0.86f, 0.98f, 1f);
+            }
+            else
+            {
+                if (_thirstFill != null) _thirstFill.color = _thirstBaseColor;
+                if (_thirstVal != null) _thirstVal.color = new Color(0.95f, 0.93f, 0.90f, 1f);
+            }
+            if (_warmthVal != null)
+            {
+                if (_inventory.IsFreezing) _warmthVal.color = Color.Lerp(new Color(0.68f, 0.90f, 1f, 1f), new Color(0.32f, 0.74f, 1f, 1f), pulseFast);
+                else if (_inventory.IsOverheating) _warmthVal.color = Color.Lerp(new Color(1f, 0.74f, 0.42f, 1f), new Color(1f, 0.32f, 0.20f, 1f), pulseFast);
+                else _warmthVal.color = new Color(0.95f, 0.93f, 0.90f, 1f);
+            }
+            if (_warmthFill != null && _inventory.IsOverheating)
+            {
+                _warmthFill.color = Color.Lerp(new Color(0.92f, 0.40f, 0.20f, 1f), new Color(1f, 0.22f, 0.14f, 1f), pulseFast * 0.75f);
             }
         }
         private void UpdateCraftQueueVisuals(bool anyMenu)
@@ -1301,6 +1420,312 @@ namespace IndusBuilder.UI
         public void OnReturnToCampClicked()
         {
             if (_player != null) _player.ReturnToCamp();
+        }
+        private void HandleDamageTaken(DamageSource source, float dmg, Vector3? attackerWorldPos)
+        {
+            _hpFlashTimer = 0.35f;
+            if (source == DamageSource.Enemy)
+            {
+                _dmgVigColor = new Color(0.80f, 0.13f, 0.12f, 1f);
+                _dmgVigPeakAlpha = 0.58f;
+                _dmgVigDuration = 0.70f;
+                _dmgVigTimer = _dmgVigDuration;
+                _lastEnemyDmg = dmg;
+                _enemyBadgeTimer = 1.8f;
+                if (attackerWorldPos.HasValue)
+                {
+                    _lastAttackerPos = attackerWorldPos.Value;
+                    _damageDirTimer = 1.05f;
+                }
+            }
+            else if (source == DamageSource.Hunger)
+            {
+                _dmgVigColor = new Color(0.79f, 0.32f, 0.13f, 1f);
+                _dmgVigPeakAlpha = 0.36f;
+                _dmgVigDuration = 0.85f;
+                _dmgVigTimer = _dmgVigDuration;
+            }
+            else if (source == DamageSource.Thirst)
+            {
+                _dmgVigColor = new Color(0.46f, 0.27f, 0.44f, 1f);
+                _dmgVigPeakAlpha = 0.36f;
+                _dmgVigDuration = 0.85f;
+                _dmgVigTimer = _dmgVigDuration;
+            }
+            else if (source == DamageSource.Heat)
+            {
+                _dmgVigColor = new Color(0.87f, 0.39f, 0.12f, 1f);
+                _dmgVigPeakAlpha = 0.40f;
+                _dmgVigDuration = 0.85f;
+                _dmgVigTimer = _dmgVigDuration;
+            }
+            else if (source == DamageSource.Cold)
+            {
+                _dmgVigColor = new Color(0.32f, 0.66f, 0.94f, 1f);
+                _dmgVigPeakAlpha = 0.34f;
+                _dmgVigDuration = 0.80f;
+                _dmgVigTimer = _dmgVigDuration;
+            }
+            else
+            {
+                _dmgVigColor = new Color(0.80f, 0.13f, 0.12f, 1f);
+                _dmgVigPeakAlpha = 0.45f;
+                _dmgVigDuration = 0.60f;
+                _dmgVigTimer = _dmgVigDuration;
+            }
+        }
+        private void EnsureDamageFeedbackUi()
+        {
+            if (_damageVignetteImg != null) return;
+            Canvas canvas = GetComponentInParent<Canvas>();
+            Transform root = canvas != null ? canvas.transform : transform;
+            if (_radialVignetteSprite == null) _radialVignetteSprite = CreateRadialVignetteSprite(256);
+            if (_frostVignetteImg != null)
+            {
+                _frostVignetteImg.sprite = _radialVignetteSprite;
+                _frostVignetteImg.type = Image.Type.Simple;
+                _frostVignetteImg.raycastTarget = false;
+                _frostVignetteImg.color = new Color(0.55f, 0.82f, 1f, 0f);
+            }
+            int insertIdx = _frostVignetteImg != null ? _frostVignetteImg.transform.GetSiblingIndex() + 1 : 0;
+            var dmgGo = new GameObject("DamageVignette", typeof(RectTransform), typeof(Image));
+            dmgGo.transform.SetParent(root, false);
+            dmgGo.transform.SetSiblingIndex(insertIdx);
+            var dmgRt = dmgGo.GetComponent<RectTransform>();
+            dmgRt.anchorMin = Vector2.zero;
+            dmgRt.anchorMax = Vector2.one;
+            dmgRt.offsetMin = Vector2.zero;
+            dmgRt.offsetMax = Vector2.zero;
+            _damageVignetteImg = dmgGo.GetComponent<Image>();
+            _damageVignetteImg.sprite = _radialVignetteSprite;
+            _damageVignetteImg.raycastTarget = false;
+            _damageVignetteImg.color = new Color(0.80f, 0.13f, 0.12f, 0f);
+            dmgGo.SetActive(false);
+            var dirGo = new GameObject("DamageDirIndicator", typeof(RectTransform), typeof(Image));
+            dirGo.transform.SetParent(root, false);
+            dirGo.transform.SetSiblingIndex(insertIdx + 1);
+            _damageDirRect = dirGo.GetComponent<RectTransform>();
+            _damageDirRect.anchorMin = new Vector2(0.5f, 0.5f);
+            _damageDirRect.anchorMax = new Vector2(0.5f, 0.5f);
+            _damageDirRect.pivot = new Vector2(0.5f, 0.5f);
+            _damageDirRect.anchoredPosition = Vector2.zero;
+            _damageDirRect.sizeDelta = new Vector2(260f, 260f);
+            _damageDirImg = dirGo.GetComponent<Image>();
+            _damageDirImg.sprite = CreateDamageArcSprite(128);
+            _damageDirImg.raycastTarget = false;
+            _damageDirImg.color = new Color(0.92f, 0.18f, 0.14f, 0f);
+            dirGo.SetActive(false);
+            var badgesGo = new GameObject("StatusBadges", typeof(RectTransform), typeof(VerticalLayoutGroup));
+            badgesGo.transform.SetParent(root, false);
+            badgesGo.transform.SetSiblingIndex(Mathf.Min(insertIdx + 2, root.childCount - 1));
+            var bRt = badgesGo.GetComponent<RectTransform>();
+            bRt.anchorMin = new Vector2(1f, 0f);
+            bRt.anchorMax = new Vector2(1f, 0f);
+            bRt.pivot = new Vector2(1f, 0f);
+            bRt.anchoredPosition = new Vector2(-272f, 20f);
+            bRt.sizeDelta = new Vector2(190f, 134f);
+            var vlg = badgesGo.GetComponent<VerticalLayoutGroup>();
+            vlg.childAlignment = TextAnchor.LowerRight;
+            vlg.spacing = 4f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = false;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+            _statusBadgesRoot = badgesGo;
+            TMP_FontAsset font = _healthVal != null ? _healthVal.font : null;
+            _badgeEnemy = CreateStatusBadge(badgesGo.transform, "BadgeEnemy", new Color(0.86f, 0.20f, 0.18f, 1f), font);
+            _badgeCold = CreateStatusBadge(badgesGo.transform, "BadgeCold", new Color(0.40f, 0.78f, 1f, 1f), font);
+            _badgeHeat = CreateStatusBadge(badgesGo.transform, "BadgeHeat", new Color(0.95f, 0.45f, 0.16f, 1f), font);
+            _badgeHunger = CreateStatusBadge(badgesGo.transform, "BadgeHunger", new Color(0.92f, 0.56f, 0.18f, 1f), font);
+            _badgeThirst = CreateStatusBadge(badgesGo.transform, "BadgeThirst", new Color(0.28f, 0.72f, 0.94f, 1f), font);
+        }
+        private static StatusBadgeUi CreateStatusBadge(Transform parent, string name, Color accentCol, TMP_FontAsset font)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(190f, 22f);
+            var le = go.GetComponent<LayoutElement>();
+            le.preferredHeight = 22f;
+            var bg = go.GetComponent<Image>();
+            bg.color = new Color(0.055f, 0.063f, 0.071f, 0.82f);
+            bg.raycastTarget = false;
+            var accGo = new GameObject("Accent", typeof(RectTransform), typeof(Image));
+            accGo.transform.SetParent(go.transform, false);
+            var aRt = accGo.GetComponent<RectTransform>();
+            aRt.anchorMin = new Vector2(0f, 0f);
+            aRt.anchorMax = new Vector2(0f, 1f);
+            aRt.pivot = new Vector2(0f, 0.5f);
+            aRt.anchoredPosition = Vector2.zero;
+            aRt.sizeDelta = new Vector2(3f, 0f);
+            var acc = accGo.GetComponent<Image>();
+            acc.color = accentCol;
+            acc.raycastTarget = false;
+            var lblGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            lblGo.transform.SetParent(go.transform, false);
+            var lRt = lblGo.GetComponent<RectTransform>();
+            lRt.anchorMin = Vector2.zero;
+            lRt.anchorMax = Vector2.one;
+            lRt.offsetMin = new Vector2(10f, 0f);
+            lRt.offsetMax = new Vector2(-6f, 0f);
+            var lbl = lblGo.GetComponent<TextMeshProUGUI>();
+            if (font != null) lbl.font = font;
+            lbl.fontSize = 12f;
+            lbl.alignment = TextAlignmentOptions.MidlineLeft;
+            lbl.color = new Color(0.94f, 0.93f, 0.89f, 1f);
+            lbl.textWrappingMode = TextWrappingModes.NoWrap;
+            lbl.raycastTarget = false;
+            go.SetActive(false);
+            return new StatusBadgeUi { Root = go, Bg = bg, Accent = acc, Label = lbl };
+        }
+        private void UpdateDamageFeedback(UiMenuMode mode)
+        {
+            if (_damageVignetteImg == null) return;
+            bool hideAll = mode == UiMenuMode.StartMenu || mode == UiMenuMode.Dead || _inventory == null;
+            float dt = Time.unscaledDeltaTime;
+            if (_dmgVigTimer > 0f) _dmgVigTimer = Mathf.Max(0f, _dmgVigTimer - dt);
+            if (_damageDirTimer > 0f) _damageDirTimer = Mathf.Max(0f, _damageDirTimer - dt);
+            if (_enemyBadgeTimer > 0f) _enemyBadgeTimer = Mathf.Max(0f, _enemyBadgeTimer - dt);
+            if (hideAll)
+            {
+                _damageVignetteImg.gameObject.SetActive(false);
+                if (_damageDirImg != null) _damageDirImg.gameObject.SetActive(false);
+                if (_statusBadgesRoot != null) _statusBadgesRoot.SetActive(false);
+                return;
+            }
+            Color vigCol = _dmgVigColor;
+            float vigAlpha = 0f;
+            if (_dmgVigTimer > 0f && _dmgVigDuration > 0.001f)
+            {
+                float u = _dmgVigTimer / _dmgVigDuration;
+                vigAlpha = _dmgVigPeakAlpha * u * u;
+            }
+            if (_inventory.IsOverheating)
+            {
+                float heatA = 0.24f + 0.08f * Mathf.Sin(Time.unscaledTime * 4.5f);
+                if (heatA > vigAlpha)
+                {
+                    vigCol = new Color(0.87f, 0.39f, 0.12f, 1f);
+                    vigAlpha = heatA;
+                }
+            }
+            if (_inventory.Health < 30f && _inventory.Health > 0f)
+            {
+                float low01 = Mathf.Clamp01((30f - _inventory.Health) / 30f);
+                float lowA = (0.14f + 0.14f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5.2f))) * low01;
+                if (lowA > vigAlpha)
+                {
+                    vigCol = new Color(0.76f, 0.10f, 0.10f, 1f);
+                    vigAlpha = lowA;
+                }
+            }
+            vigCol.a = vigAlpha;
+            _damageVignetteImg.color = vigCol;
+            _damageVignetteImg.gameObject.SetActive(vigAlpha > 0.01f);
+            if (_damageDirImg != null && _damageDirRect != null)
+            {
+                if (_damageDirTimer > 0f)
+                {
+                    Camera cam = Camera.main;
+                    if (cam != null)
+                    {
+                        Vector3 fwd = cam.transform.forward;
+                        fwd.y = 0f;
+                        Vector3 toAtk = _lastAttackerPos - cam.transform.position;
+                        toAtk.y = 0f;
+                        if (fwd.sqrMagnitude > 0.001f && toAtk.sqrMagnitude > 0.001f)
+                        {
+                            float ang = Vector3.SignedAngle(fwd.normalized, toAtk.normalized, Vector3.up);
+                            _damageDirRect.localEulerAngles = new Vector3(0f, 0f, -ang);
+                        }
+                    }
+                    float u = _damageDirTimer / 1.05f;
+                    _damageDirImg.color = new Color(0.92f, 0.18f, 0.14f, Mathf.Clamp01(u * 1.1f) * 0.92f);
+                    _damageDirImg.gameObject.SetActive(true);
+                }
+                else
+                {
+                    _damageDirImg.gameObject.SetActive(false);
+                }
+            }
+            if (_statusBadgesRoot != null)
+            {
+                _statusBadgesRoot.SetActive(true);
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7f);
+                SetBadge(_badgeEnemy, _enemyBadgeTimer > 0f, $"Атака  -{Mathf.RoundToInt(_lastEnemyDmg)} HP", new Color(0.90f, 0.22f, 0.18f, 1f), false, pulse);
+                if (_inventory.IsFreezing) SetBadge(_badgeCold, true, "Переохлаждение  -HP", new Color(0.42f, 0.82f, 1f, 1f), true, pulse);
+                else if (_inventory.IsColdWarning) SetBadge(_badgeCold, true, "Холодно", new Color(0.55f, 0.82f, 0.96f, 1f), false, pulse);
+                else SetBadge(_badgeCold, false, string.Empty, Color.white, false, pulse);
+                if (_inventory.IsOverheating) SetBadge(_badgeHeat, true, "Перегрев  -HP", new Color(0.98f, 0.36f, 0.16f, 1f), true, pulse);
+                else if (_inventory.IsHotWarning) SetBadge(_badgeHeat, true, "Жарко", new Color(0.95f, 0.64f, 0.24f, 1f), false, pulse);
+                else SetBadge(_badgeHeat, false, string.Empty, Color.white, false, pulse);
+                if (_inventory.IsStarving) SetBadge(_badgeHunger, true, "Истощение  -HP", new Color(0.96f, 0.34f, 0.18f, 1f), true, pulse);
+                else if (_inventory.IsHungryWarning) SetBadge(_badgeHunger, true, "Голод", new Color(0.90f, 0.58f, 0.20f, 1f), false, pulse);
+                else SetBadge(_badgeHunger, false, string.Empty, Color.white, false, pulse);
+                if (_inventory.IsDehydrated) SetBadge(_badgeThirst, true, "Обезвоживание  -HP", new Color(0.38f, 0.78f, 1f, 1f), true, pulse);
+                else if (_inventory.IsThirstyWarning) SetBadge(_badgeThirst, true, "Жажда", new Color(0.34f, 0.68f, 0.92f, 1f), false, pulse);
+                else SetBadge(_badgeThirst, false, string.Empty, Color.white, false, pulse);
+            }
+        }
+        private static void SetBadge(StatusBadgeUi b, bool active, string text, Color accent, bool urgent, float pulse)
+        {
+            if (b == null || b.Root == null) return;
+            if (b.Root.activeSelf != active) b.Root.SetActive(active);
+            if (!active) return;
+            if (b.Label != null && b.Label.text != text) b.Label.text = text;
+            if (b.Accent != null) b.Accent.color = accent;
+            if (b.Bg != null)
+            {
+                Color baseBg = new Color(0.055f, 0.063f, 0.071f, 0.84f);
+                b.Bg.color = urgent ? Color.Lerp(baseBg, new Color(accent.r * 0.36f, accent.g * 0.22f, accent.b * 0.20f, 0.90f), pulse * 0.65f) : baseBg;
+            }
+        }
+        private static Sprite CreateRadialVignetteSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color32[] pixels = new Color32[size * size];
+            float inv = 1f / (size - 1);
+            for (int y = 0; y < size; y++)
+            {
+                float ny = y * inv * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = x * inv * 2f - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.56f, 1.30f, r));
+                    byte ab = (byte)Mathf.RoundToInt(Mathf.Clamp01(a) * 255f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ab);
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+        private static Sprite CreateDamageArcSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color32[] pixels = new Color32[size * size];
+            float inv = 1f / (size - 1);
+            for (int y = 0; y < size; y++)
+            {
+                float ny = y * inv * 2f - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = x * inv * 2f - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float ring = 1f - Mathf.Clamp01(Mathf.Abs(r - 0.80f) / 0.11f);
+                    float angle = Mathf.Atan2(nx, ny) * Mathf.Rad2Deg;
+                    float arc = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(18f, 40f, Mathf.Abs(angle)));
+                    float a = Mathf.Clamp01(ring * arc);
+                    byte ab = (byte)Mathf.RoundToInt(a * 255f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ab);
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
         }
     }
 }

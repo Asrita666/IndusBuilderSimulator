@@ -420,7 +420,7 @@ namespace IndusBuilder.World
                     float dmg = _kind == FaunaKind.Wolf ? 18f : 14f;
                     if (_targetInv != null)
                     {
-                        _targetInv.TakeDamage(dmg, $"Атака: {DisplayName} (-{Mathf.RoundToInt(dmg)} HP)");
+                        _targetInv.TakeDamage(dmg, $"Атака: {DisplayName} (-{Mathf.RoundToInt(dmg)} HP)", DamageSource.Enemy, transform.position);
                     }
                 }
                 return;

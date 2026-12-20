@@ -20,6 +20,11 @@ namespace IndusBuilder.Audio
         private AudioSource _ambientSrc;
         private AudioSource _creekSrc;
         private AudioSource _sfxSrc;
+        private AudioClip _damageHitClip;
+        private AudioClip _heartbeatClip;
+        private AudioClip _coldShiverClip;
+        private AudioClip _heatGaspClip;
+        private float _lastSurvivalSfxTime = -10f;
         private Transform _listenerAnchor;
         private float _masterVolume = 1f;
         private float _ambientVolume = 1f;
@@ -101,6 +106,10 @@ namespace IndusBuilder.Audio
                 _sfxSrc.spatialBlend = 0f;
                 _sfxSrc.volume = 0.72f;
             }
+            if (_damageHitClip == null) _damageHitClip = BuildDamageHitClip();
+            if (_heartbeatClip == null) _heartbeatClip = BuildHeartbeatClip();
+            if (_coldShiverClip == null) _coldShiverClip = BuildColdShiverClip();
+            if (_heatGaspClip == null) _heatGaspClip = BuildHeatGaspClip();
         }
         public void PlayFootstep(int surfaceType)
         {
@@ -154,6 +163,127 @@ namespace IndusBuilder.Audio
         {
             if (_toolBreakClip != null) AudioSource.PlayClipAtPoint(_toolBreakClip, pos, 0.85f * _sfxVolume);
             else PlayChop(pos);
+        }
+        public void PlayDamageHit()
+        {
+            if (_sfxSrc == null || _damageHitClip == null) return;
+            _sfxSrc.pitch = Random.Range(0.92f, 1.08f);
+            _sfxSrc.PlayOneShot(_damageHitClip, 0.90f);
+        }
+        public void PlayHeartbeatPulse()
+        {
+            if (_sfxSrc == null || _heartbeatClip == null) return;
+            if (Time.unscaledTime - _lastSurvivalSfxTime < 2.0f) return;
+            _lastSurvivalSfxTime = Time.unscaledTime;
+            _sfxSrc.pitch = 1f;
+            _sfxSrc.PlayOneShot(_heartbeatClip, 0.68f);
+        }
+        public void PlayColdShiver()
+        {
+            if (_sfxSrc == null || _coldShiverClip == null) return;
+            if (Time.unscaledTime - _lastSurvivalSfxTime < 2.0f) return;
+            _lastSurvivalSfxTime = Time.unscaledTime;
+            _sfxSrc.pitch = Random.Range(0.94f, 1.06f);
+            _sfxSrc.PlayOneShot(_coldShiverClip, 0.56f);
+        }
+        public void PlayHeatGasp()
+        {
+            if (_sfxSrc == null || _heatGaspClip == null) return;
+            if (Time.unscaledTime - _lastSurvivalSfxTime < 2.0f) return;
+            _lastSurvivalSfxTime = Time.unscaledTime;
+            _sfxSrc.pitch = Random.Range(0.95f, 1.05f);
+            _sfxSrc.PlayOneShot(_heatGaspClip, 0.58f);
+        }
+        private static AudioClip BuildDamageHitClip()
+        {
+            int sr = 22050;
+            int n = Mathf.RoundToInt(sr * 0.22f);
+            float[] data = new float[n];
+            float phase = 0f;
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float u = i / (float)n;
+                float freq = Mathf.Lerp(110f, 44f, u);
+                phase += Mathf.PI * 2f * freq / sr;
+                float env = Mathf.Exp(-t * 18f);
+                float noise = (Mathf.PerlinNoise(i * 0.37f, 1.7f) * 2f - 1f);
+                lp = Mathf.Lerp(lp, noise, 0.18f);
+                data[i] = Mathf.Clamp((Mathf.Sin(phase) * 0.78f + lp * 0.45f) * env, -1f, 1f);
+            }
+            var clip = AudioClip.Create("DamageHitSfx", n, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+        private static AudioClip BuildHeartbeatClip()
+        {
+            int sr = 22050;
+            int n = Mathf.RoundToInt(sr * 0.42f);
+            float[] data = new float[n];
+            float p1 = 0f;
+            float p2 = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float s = 0f;
+                if (t < 0.16f)
+                {
+                    p1 += Mathf.PI * 2f * 62f / sr;
+                    float e = Mathf.Sin(Mathf.Clamp01(t / 0.03f) * Mathf.PI * 0.5f) * Mathf.Exp(-t * 22f);
+                    s += Mathf.Sin(p1) * e * 0.9f;
+                }
+                if (t >= 0.18f && t < 0.38f)
+                {
+                    float t2 = t - 0.18f;
+                    p2 += Mathf.PI * 2f * 50f / sr;
+                    float e = Mathf.Sin(Mathf.Clamp01(t2 / 0.03f) * Mathf.PI * 0.5f) * Mathf.Exp(-t2 * 24f);
+                    s += Mathf.Sin(p2) * e * 0.65f;
+                }
+                data[i] = Mathf.Clamp(s, -1f, 1f);
+            }
+            var clip = AudioClip.Create("HeartbeatSfx", n, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+        private static AudioClip BuildColdShiverClip()
+        {
+            int sr = 22050;
+            int n = Mathf.RoundToInt(sr * 0.36f);
+            float[] data = new float[n];
+            float lp = 0f;
+            float prev = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float u = i / (float)n;
+                float env = Mathf.Sin(u * Mathf.PI) * (0.65f + 0.35f * Mathf.Sin(u * Mathf.PI * 10f));
+                float raw = Mathf.PerlinNoise(i * 0.61f, 3.1f) * 2f - 1f;
+                lp = Mathf.Lerp(lp, raw, 0.32f);
+                float bp = lp - prev * 0.5f;
+                prev = lp;
+                data[i] = Mathf.Clamp(bp * env * 0.85f, -1f, 1f);
+            }
+            var clip = AudioClip.Create("ColdShiverSfx", n, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+        private static AudioClip BuildHeatGaspClip()
+        {
+            int sr = 22050;
+            int n = Mathf.RoundToInt(sr * 0.26f);
+            float[] data = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float u = i / (float)n;
+                float env = Mathf.Sin(u * Mathf.PI) * Mathf.Exp(-u * 2.1f);
+                float raw = Mathf.PerlinNoise(i * 0.29f, 7.3f) * 2f - 1f;
+                lp = Mathf.Lerp(lp, raw, 0.16f);
+                data[i] = Mathf.Clamp(lp * env * 1.1f, -1f, 1f);
+            }
+            var clip = AudioClip.Create("HeatGaspSfx", n, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
         }
     }
 }
