@@ -75869,7 +75869,6 @@ MonoBehaviour:
   m_Script: {fileID: 1122883697}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::IndusBuilder.UI.CharacterPreviewDrag
-  _previewRig: {fileID: 0}
 --- !u!222 &708686680
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -139840,7 +139839,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 1}
   m_AnchorMax: {x: 0.5, y: 1}
-  m_AnchoredPosition: {x: 0, y: -94}
+  m_AnchoredPosition: {x: 0, y: -112}
   m_SizeDelta: {x: 440, y: 34}
   m_Pivot: {x: 0.5, y: 0}
 --- !u!114 &1355713870

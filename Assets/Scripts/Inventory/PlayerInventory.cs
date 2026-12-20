@@ -73,6 +73,7 @@ namespace IndusBuilder.Inventory
         public bool IsHotWarning => _bodyTemp > 37.5f;
         public bool HasRespawnPoint => _hasRespawnPoint;
         public Vector3 RespawnPoint => _respawnPoint;
+        public bool HasBackpackEquipped => !_equipment[(int)EquipSlotType.Back].IsEmpty && _equipment[(int)EquipSlotType.Back].Item == ItemType.ClothBambooPack;
         public float JugWater
         {
             get => _jugWater;
@@ -207,6 +208,13 @@ namespace IndusBuilder.Inventory
             _respawnPoint = respawn;
             OnChanged?.Invoke();
         }
+        public void RestoreSessionStats(float survivalSeconds, int deathCount, float jugWater)
+        {
+            _sessionSurvivalSeconds = Mathf.Max(0f, survivalSeconds);
+            _deathCount = Mathf.Max(0, deathCount);
+            _jugWater = Mathf.Clamp(jugWater, 0f, 4f);
+            OnChanged?.Invoke();
+        }
         public void SelectHotbar(int idx)
         {
             _selectedHotbarIndex = Mathf.Clamp(idx, 0, HotbarSize - 1);
@@ -224,6 +232,7 @@ namespace IndusBuilder.Inventory
             if (type == ItemType.None || count <= 0) return count;
             var def = ItemRegistry.Get(type);
             int maxStack = def != null ? def.MaxStack : 32;
+            if (HasBackpackEquipped && maxStack > 1) maxStack = Mathf.CeilToInt(maxStack * 1.5f);
             int remaining = count;
             remaining = FillExisting(_hotbar, type, remaining, maxStack);
             remaining = FillExisting(_main, type, remaining, maxStack);

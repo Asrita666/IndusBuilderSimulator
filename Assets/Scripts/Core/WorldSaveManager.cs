@@ -49,6 +49,13 @@ namespace IndusBuilder.Core
         public int FillSteps;
         public float Timer;
         public bool BoolFlag;
+        public int KilnMode;
+        public float KilnTimer;
+        public int KilnReadyItem;
+        public int KilnReadyCount;
+        public float CookTimer;
+        public int CookReadyItem;
+        public float CharcoalTimer;
         public List<SavedSlotEntry> ChestItems = new List<SavedSlotEntry>();
     }
     [Serializable]
@@ -58,6 +65,8 @@ namespace IndusBuilder.Core
         public string SaveName;
         public string SavedAtIso;
         public float SurvivalSeconds;
+        public int DeathCount;
+        public float JugWater;
         public int Seed;
         public int IslandSize;
         public float TimeOfDay;
@@ -77,6 +86,9 @@ namespace IndusBuilder.Core
         public List<SavedChunkEntry> Chunks = new List<SavedChunkEntry>();
         public List<SavedSlotEntry> Slots = new List<SavedSlotEntry>();
         public List<SavedPieceEntry> Pieces = new List<SavedPieceEntry>();
+        public List<SavedFrameNodeData> FrameNodes = new List<SavedFrameNodeData>();
+        public List<SavedFrameBeamData> FrameBeams = new List<SavedFrameBeamData>();
+        public List<SavedFrameFaceData> FrameFaces = new List<SavedFrameFaceData>();
     }
     [Serializable]
     public class SaveSlotMetadata
@@ -109,6 +121,7 @@ namespace IndusBuilder.Core
         public bool HasSaveFile => HasAnySave();
         private List<SaveSlotSummary> _cachedSummaries;
         private bool _summariesDirty = true;
+        private PlayerRigSwitcher _cachedRig;
         public static string GetSlotPath(string slotId)
         {
             if (string.IsNullOrEmpty(slotId)) slotId = "quicksave";
@@ -139,14 +152,15 @@ namespace IndusBuilder.Core
         private void Update()
         {
             if (!Application.isPlaying || Keyboard.current == null) return;
-            var rig = FindAnyObjectByType<PlayerRigSwitcher>();
-            if (rig != null && (rig.ActiveMenu == UiMenuMode.StartMenu || rig.ActiveMenu == UiMenuMode.Dead)) return;
+            if (!Keyboard.current.f5Key.wasPressedThisFrame && !Keyboard.current.f9Key.wasPressedThisFrame) return;
+            if (_cachedRig == null) _cachedRig = FindAnyObjectByType<PlayerRigSwitcher>();
+            if (_cachedRig != null && (_cachedRig.ActiveMenu == UiMenuMode.StartMenu || _cachedRig.ActiveMenu == UiMenuMode.Dead)) return;
             if (Keyboard.current.f5Key.wasPressedThisFrame) SaveToSlot("quicksave", "Быстрое сохранение");
             if (Keyboard.current.f9Key.wasPressedThisFrame)
             {
                 StartCoroutine(LoadSlotAsync("quicksave", null, ok =>
                 {
-                    if (ok && rig != null) rig.SetMenuMode(UiMenuMode.None);
+                    if (ok && _cachedRig != null) _cachedRig.SetMenuMode(UiMenuMode.None);
                 }));
             }
         }
@@ -282,6 +296,8 @@ namespace IndusBuilder.Core
                     SaveName = displayName,
                     SavedAtIso = DateTime.Now.ToString("dd.MM.yyyy HH:mm"),
                     SurvivalSeconds = inv != null ? inv.SurvivalSeconds : 0f,
+                    DeathCount = inv != null ? inv.DeathCount : 0,
+                    JugWater = inv != null ? inv.JugWater : 0f,
                     Seed = world != null ? world.WorldSeed : VoxelWorldManager.ActiveWorldSeed,
                     IslandSize = world != null ? world.IslandSize : VoxelWorldManager.ActiveIslandSize,
                     TimeOfDay = atm != null ? atm.TimeOfDay : 10.5f
@@ -347,6 +363,7 @@ namespace IndusBuilder.Core
                 foreach (var s in FindObjectsByType<CampStationPiece>())
                 {
                     var e = MakePieceEntry(3, (int)s.GetItemType(), s.transform, (int)s.Kind, 0, s.FuelTimer, s.IsLit);
+                    s.ExportProcessState(out e.KilnMode, out e.KilnTimer, out e.KilnReadyItem, out e.KilnReadyCount, out e.CookTimer, out e.CookReadyItem, out e.CharcoalTimer);
                     var items = s.ExportChestItems();
                     for (int i = 0; i < items.Count; i++)
                     {
@@ -358,6 +375,10 @@ namespace IndusBuilder.Core
                 foreach (var d in FindObjectsByType<InteractiveDoorPiece>())
                 {
                     data.Pieces.Add(MakePieceEntry(4, (int)ItemType.BambooDoor, d.transform, 0, 0, 0f, d.IsOpen));
+                }
+                if (FreeformFrameSystem.Instance != null)
+                {
+                    FreeformFrameSystem.Instance.ExportState(data.FrameNodes, data.FrameBeams, data.FrameFaces);
                 }
                 string json = JsonUtility.ToJson(data);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -479,6 +500,7 @@ namespace IndusBuilder.Core
                     inv.SetSlotDirect(sl.Container, sl.Index, new ItemSlotData { Item = (ItemType)sl.Item, Count = sl.Count, Fill01 = sl.Fill01, Durability = sl.Durability });
                 }
                 inv.RestoreVitals(data.Health, data.Hunger, data.Thirst, data.BodyTemp, data.HasRespawn, new Vector3(data.RespawnX, data.RespawnY, data.RespawnZ));
+                inv.RestoreSessionStats(data.SurvivalSeconds, data.DeathCount, data.JugWater);
             }
             if (rig != null) rig.MarkSessionStarted();
             ReportProgress(loader, onProgress, 1.0f, "Готово!");
@@ -553,6 +575,7 @@ namespace IndusBuilder.Core
                         inv.SetSlotDirect(sl.Container, sl.Index, new ItemSlotData { Item = (ItemType)sl.Item, Count = sl.Count, Fill01 = sl.Fill01, Durability = sl.Durability });
                     }
                     inv.RestoreVitals(data.Health, data.Hunger, data.Thirst, data.BodyTemp, data.HasRespawn, new Vector3(data.RespawnX, data.RespawnY, data.RespawnZ));
+                inv.RestoreSessionStats(data.SurvivalSeconds, data.DeathCount, data.JugWater);
                 }
                 if (rig != null) rig.MarkSessionStarted();
                 var tut = FindAnyObjectByType<TutorialManager>();
@@ -607,6 +630,7 @@ namespace IndusBuilder.Core
                             list.Add(new ItemSlotData { Item = (ItemType)ci.Item, Count = ci.Count, Fill01 = ci.Fill01, Durability = ci.Durability });
                         }
                         st.RestoreStationState(pe.BoolFlag, pe.Timer, list);
+                        st.RestoreProcessState(pe.KilnMode, pe.KilnTimer, pe.KilnReadyItem, pe.KilnReadyCount, pe.CookTimer, pe.CookReadyItem, pe.CharcoalTimer);
                     }
                 }
                 else if (pe.Category == 4)
@@ -614,6 +638,10 @@ namespace IndusBuilder.Core
                     var dr = go.GetComponent<InteractiveDoorPiece>();
                     if (dr != null) dr.SetOpenImmediate(pe.BoolFlag);
                 }
+            }
+            if (FreeformFrameSystem.Instance != null && data.FrameNodes != null && data.FrameBeams != null)
+            {
+                FreeformFrameSystem.Instance.ImportState(data.FrameNodes, data.FrameBeams, data.FrameFaces);
             }
         }
         public static void ClearPlacedObjects()
@@ -623,6 +651,7 @@ namespace IndusBuilder.Core
             foreach (var m in FindObjectsByType<ClayMoldStation>()) Destroy(m.gameObject);
             foreach (var s in FindObjectsByType<CampStationPiece>()) Destroy(s.gameObject);
             foreach (var d in FindObjectsByType<InteractiveDoorPiece>()) Destroy(d.gameObject);
+            if (FreeformFrameSystem.Instance != null) FreeformFrameSystem.Instance.ClearAll();
         }
         private static Material ResolveCureMat(BuildingPlacementSystem bs, ClayCureState cs, ItemType item)
         {

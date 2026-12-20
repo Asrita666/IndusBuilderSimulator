@@ -155,6 +155,7 @@ namespace IndusBuilder.UI
         private ItemType _lastActiveHotbarItem = ItemType.None;
         private float _hotbarNameTimer;
         private DayNightAtmosphere _atmosphere;
+        private IndusBuilder.Building.BuildingPlacementSystem _cachedBuildingSystem;
         private sealed class StatusBadgeUi
         {
             public GameObject Root;
@@ -627,8 +628,9 @@ namespace IndusBuilder.UI
                 bool showBucket = _player.ActiveItem == ItemType.ClayBucket;
                 bool showPole = IndusBuilder.Building.FreeformFrameSystem.IsFramePoleItem(_player.ActiveItem);
                 bool showLeaf = _player.ActiveItem == ItemType.PalmLeaf;
+                bool showDirt = _player.ActiveItem == ItemType.Dirt;
                 bool toastVisible = _toastPanel != null && _toastPanel.activeSelf;
-                bool showToolHint = (showClay || showLime || showTrowel || showSpear || showTorch || showBuild || showDig || showBucket || showPole || showLeaf) && !anyMenu && !toastVisible;
+                bool showToolHint = (showClay || showLime || showTrowel || showSpear || showTorch || showBuild || showDig || showBucket || showPole || showLeaf || showDirt) && !anyMenu && !toastVisible;
                 if (_toolModePillRoot != null) _toolModePillRoot.SetActive(showToolHint);
                 _basketModeText.gameObject.SetActive(showToolHint);
                 if (showTorch)
@@ -637,8 +639,8 @@ namespace IndusBuilder.UI
                 }
                 else if (showBuild)
                 {
-                    var bs = Object.FindAnyObjectByType<IndusBuilder.Building.BuildingPlacementSystem>();
-                    bool gridOn = bs != null && bs.IsRelativeGridActive;
+                    if (_cachedBuildingSystem == null) _cachedBuildingSystem = Object.FindAnyObjectByType<IndusBuilder.Building.BuildingPlacementSystem>();
+                    bool gridOn = _cachedBuildingSystem != null && _cachedBuildingSystem.IsRelativeGridActive;
                     _basketModeText.text = gridOn
                         ? "Сетка от блока (шаг 0.5м)  |  [R] Поворот 90°  |  [ЛКМ] Поставить"
                         : "[Зажать Tab] Сетка от блока  |  [R] Поворот  |  [ЛКМ] Поставить";
@@ -665,6 +667,10 @@ namespace IndusBuilder.UI
                 else if (showLeaf)
                 {
                     _basketModeText.text = "[ПКМ] Накрыть грань каркаса (2 листа)  |  [X] Снять";
+                }
+                else if (showDirt)
+                {
+                    _basketModeText.text = "[ПКМ] Засыпать яму землёй";
                 }
                 else if (showClay)
                 {
@@ -829,7 +835,9 @@ namespace IndusBuilder.UI
                 RustSlotView.SetProgressBarFill(_warmthFill, t01);
                 _warmthFill.color = _inventory.IsFreezing
                     ? new Color(0.36f, 0.65f, 0.88f, 1f)
-                    : (_inventory.AmbientTemperature > 30f ? new Color(0.86f, 0.38f, 0.28f, 1f) : new Color(0.84f, 0.62f, 0.32f, 1f));
+                    : ((_inventory.IsHotWarning || _inventory.IsOverheating)
+                        ? new Color(0.86f, 0.38f, 0.28f, 1f)
+                        : (_inventory.AmbientTemperature > 30f ? new Color(0.88f, 0.56f, 0.24f, 1f) : new Color(0.84f, 0.62f, 0.32f, 1f)));
             }
             if (_warmthVal != null) _warmthVal.text = $"{_inventory.BodyTemperature:F1}°";
             if (_tempLabelText != null)

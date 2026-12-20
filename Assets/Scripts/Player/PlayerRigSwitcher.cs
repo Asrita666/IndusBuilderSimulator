@@ -55,6 +55,11 @@ namespace IndusBuilder.Player
             get => _inventory != null ? _inventory.GetCount(ItemType.PlasterMix) + _inventory.GetCount(ItemType.RawClay) : 0f;
             set
             {
+                if (_inventory == null) return;
+                float cur = PlasterClayAmount;
+                if (value >= cur - 0.01f) return;
+                if (_inventory.GetCount(ItemType.PlasterMix) > 0) _inventory.RemoveItem(ItemType.PlasterMix, 1);
+                else if (_inventory.GetCount(ItemType.RawClay) > 0) _inventory.RemoveItem(ItemType.RawClay, 1);
             }
         }
         public float WaterInJug
@@ -285,6 +290,10 @@ namespace IndusBuilder.Player
             for (int i = 0; i < frames.Length; i++) Destroy(frames[i].gameObject);
             var molds = Object.FindObjectsByType<ClayMoldStation>();
             for (int i = 0; i < molds.Length; i++) Destroy(molds[i].gameObject);
+            var stations = Object.FindObjectsByType<CampStationPiece>();
+            for (int i = 0; i < stations.Length; i++) Destroy(stations[i].gameObject);
+            var doors = Object.FindObjectsByType<InteractiveDoorPiece>();
+            for (int i = 0; i < doors.Length; i++) Destroy(doors[i].gameObject);
             var pickups = Object.FindObjectsByType<WorldPickupItem>();
             for (int i = 0; i < pickups.Length; i++) Destroy(pickups[i].gameObject);
             var trees = Object.FindObjectsByType<IndusBuilder.World.HarvestableTree>();
@@ -292,11 +301,8 @@ namespace IndusBuilder.Player
             {
                 if (trees[i].transform.parent == null) Destroy(trees[i].gameObject);
             }
-            var allTr = Object.FindObjectsByType<Transform>();
-            for (int i = 0; i < allTr.Length; i++)
-            {
-                if (allTr[i] != null && allTr[i].name.EndsWith("_Stump")) Destroy(allTr[i].gameObject);
-            }
+            var stumps = Object.FindObjectsByType<IndusBuilder.World.TreeStumpPiece>();
+            for (int i = 0; i < stumps.Length; i++) Destroy(stumps[i].gameObject);
             if (FreeformFrameSystem.Instance != null) FreeformFrameSystem.Instance.ClearAll();
         }
         public void ReturnToCamp()

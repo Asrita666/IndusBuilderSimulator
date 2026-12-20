@@ -281,13 +281,13 @@ namespace IndusBuilder.World
         {
             EnsureMaterials();
             if (_trunkFilter == null || _trunkMesh == null || _origVerts == null) return;
-            float maxRim = _cutRadius * 0.88f;
+            float maxRim = _cutRadius * 0.80f;
             for (int i = 0; i < _origVerts.Length; i++)
             {
                 Vector3 v = _origVerts[i];
-                if (v.y < _cutLocalY)
+                if (v.y < _cutLocalY + 0.04f)
                 {
-                    v.y = _cutLocalY;
+                    v.y = _cutLocalY + 0.01f;
                     Vector2 off = new Vector2(v.x - _cutCenterX, v.z - _cutCenterZ);
                     float d = off.magnitude;
                     if (d > maxRim && d > 0.0001f)
@@ -298,8 +298,8 @@ namespace IndusBuilder.World
                     }
                     else
                     {
-                        v.x = Mathf.Lerp(_cutCenterX, v.x, 0.90f);
-                        v.z = Mathf.Lerp(_cutCenterZ, v.z, 0.90f);
+                        v.x = Mathf.Lerp(_cutCenterX, v.x, 0.84f);
+                        v.z = Mathf.Lerp(_cutCenterZ, v.z, 0.84f);
                     }
                 }
                 _workVerts[i] = v;
@@ -515,7 +515,7 @@ namespace IndusBuilder.World
             Vector3 startPos = transform.position;
             Quaternion startRot = transform.rotation;
             Vector3 pivotOffset = startPos - cutPivotWorld;
-            Vector3 settleShift = new Vector3(fallDir.x * (trunkRadius * 0.9f + 0.22f), (groundY + trunkRadius * 0.95f) - cutPivotWorld.y, fallDir.z * (trunkRadius * 0.9f + 0.22f));
+            Vector3 settleShift = new Vector3(fallDir.x * (trunkRadius * 1.25f + 0.55f), (groundY + trunkRadius * 0.95f) - cutPivotWorld.y, fallDir.z * (trunkRadius * 1.25f + 0.55f));
             Vector3 tipAxis = Vector3.Cross(Vector3.up, fallDir).normalized;
             if (tipAxis.sqrMagnitude < 0.01f) tipAxis = Vector3.right;
             float duration = _resourceKind == TreeResourceKind.BambooClump ? 1.05f : 1.50f;

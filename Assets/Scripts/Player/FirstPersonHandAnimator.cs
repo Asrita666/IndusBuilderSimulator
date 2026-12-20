@@ -17,7 +17,11 @@ namespace IndusBuilder.Player
         RockMine = 8,
         BareHandGather = 9,
         SmearClay = 10,
-        SpearThrust = 11
+        SpearThrust = 11,
+        Consume = 12,
+        PlaceBuild = 13,
+        TorchSweep = 14,
+        TrowelSmear = 15
     }
     public class FirstPersonHandAnimator : MonoBehaviour
     {
@@ -189,6 +193,10 @@ namespace IndusBuilder.Player
                 case HandActionType.BareHandGather: _actionDuration = 0.44f; _impactNormTime = 0.46f; break;
                 case HandActionType.Equip: _actionDuration = 0.28f; _impactNormTime = 1.0f; break;
                 case HandActionType.SpearThrust: _actionDuration = 0.42f; _impactNormTime = 0.42f; break;
+                case HandActionType.Consume: _actionDuration = 0.38f; _impactNormTime = 0.52f; break;
+                case HandActionType.PlaceBuild: _actionDuration = 0.26f; _impactNormTime = 0.40f; break;
+                case HandActionType.TorchSweep: _actionDuration = 0.42f; _impactNormTime = 0.45f; break;
+                case HandActionType.TrowelSmear: _actionDuration = 0.40f; _impactNormTime = 0.45f; break;
                 default: _actionDuration = 0.45f; _impactNormTime = 0.45f; break;
             }
             return true;
@@ -370,6 +378,26 @@ namespace IndusBuilder.Player
                 case HandActionType.SpearThrust:
                     pR += windWeight * new Vector3(0.03f, 0.02f, -0.14f) + strikeWeight * new Vector3(-0.03f, 0.02f, 0.30f);
                     rR += windWeight * new Vector3(10f, 0f, -4f) + strikeWeight * new Vector3(-8f, 0f, 2f);
+                    break;
+                case HandActionType.Consume:
+                    float eat = Mathf.Sin(t * Mathf.PI);
+                    pR += new Vector3(-0.14f * eat, 0.14f * eat, -0.10f * eat);
+                    rR += new Vector3(-34f * eat, -18f * eat, -14f * eat);
+                    break;
+                case HandActionType.PlaceBuild:
+                    float place = Mathf.Sin(t * Mathf.PI);
+                    pR += new Vector3(-0.03f * place, -0.05f * place, 0.14f * place);
+                    rR += new Vector3(20f * place, -6f * place, 0f);
+                    break;
+                case HandActionType.TorchSweep:
+                    float sw = Mathf.Sin(t * Mathf.PI * 1.5f);
+                    pR += new Vector3(-0.07f * sw, 0.03f * Mathf.Abs(sw), 0.14f * Mathf.Sin(t * Mathf.PI));
+                    rR += new Vector3(18f * Mathf.Sin(t * Mathf.PI), -24f * sw, -10f * sw);
+                    break;
+                case HandActionType.TrowelSmear:
+                    float ts = Mathf.Sin(t * Mathf.PI * 2.0f) * 0.09f;
+                    pR += new Vector3(-0.05f + ts, 0.02f - Mathf.Abs(ts) * 0.28f, 0.16f);
+                    rR += new Vector3(22f, -10f + ts * 150f, -8f);
                     break;
             }
         }

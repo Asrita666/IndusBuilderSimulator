@@ -31,7 +31,10 @@ namespace IndusBuilder.Player
         private int _dirtAccum;
         private int _clayAccum;
         private int _sandAccum;
-        private int _smearCharge;
+        private int _claySmearCharge;
+        private int _limeSmearCharge;
+        private DesktopPlayerController _cachedDpc;
+        private PlayerRigSwitcher _cachedRig;
         public void Configure(GameObject[] toolPrefabs, AqueductManager aqueductManager, Transform waterSourcePoint)
         {
             _toolPrefabs = toolPrefabs;
@@ -170,21 +173,21 @@ namespace IndusBuilder.Player
                     }
                     else if (i == (int)PlayerToolType.ClayJug)
                     {
-                        go.transform.localPosition = new Vector3(0.020f, -0.06f, 0.05f);
+                        go.transform.localPosition = new Vector3(0.005f, -0.04f, 0.015f);
                         go.transform.localRotation = Quaternion.Euler(8f, 90f, 0f);
                         go.transform.localScale = Vector3.one * 0.68f;
                     }
                     else if (i == (int)PlayerToolType.ClayBasket)
                     {
-                        go.transform.localPosition = new Vector3(0.010f, -0.08f, 0.06f);
+                        go.transform.localPosition = new Vector3(0.005f, -0.05f, 0.015f);
                         go.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
                         go.transform.localScale = Vector3.one * 0.62f;
                     }
                     else if (i == (int)PlayerToolType.ClayBucket)
                     {
-                        go.transform.localPosition = new Vector3(0.015f, -0.02f, 0.03f);
+                        go.transform.localPosition = new Vector3(0.014f, -0.015f, 0.010f);
                         go.transform.localRotation = Quaternion.Euler(6f, 0f, -3f);
-                        go.transform.localScale = Vector3.one * 0.92f;
+                        go.transform.localScale = Vector3.one * 0.68f;
                         foreach (var tr in go.GetComponentsInChildren<Transform>(true))
                         {
                             if (tr.name == "BucketFill")
@@ -295,12 +298,12 @@ namespace IndusBuilder.Player
             bool torchHeldAndLit = _currentItem == ItemType.ResinTorch && _torchLit && _torchLight != null;
             if (torchHeldAndLit)
             {
-                var dpc = Object.FindAnyObjectByType<DesktopPlayerController>();
-                if (dpc != null && VoxelWorldManager.IsUnderwater(dpc.transform.position.x, dpc.transform.position.z) && dpc.transform.position.y < VoxelWorldManager.WaterLevelY - 0.1f)
+                if (_cachedDpc == null) _cachedDpc = Object.FindAnyObjectByType<DesktopPlayerController>();
+                if (_cachedDpc != null && VoxelWorldManager.IsUnderwater(_cachedDpc.transform.position.x, _cachedDpc.transform.position.z) && _cachedDpc.transform.position.y < VoxelWorldManager.WaterLevelY - 0.1f)
                 {
                     _torchLit = false;
-                    var rig = Object.FindAnyObjectByType<PlayerRigSwitcher>();
-                    if (rig != null && rig.Tutorial != null) rig.Tutorial.ShowToast("Факел погас в воде", true);
+                    if (_cachedRig == null) _cachedRig = Object.FindAnyObjectByType<PlayerRigSwitcher>();
+                    if (_cachedRig != null && _cachedRig.Tutorial != null) _cachedRig.Tutorial.ShowToast("Факел погас в воде", true);
                     torchHeldAndLit = false;
                 }
             }
@@ -318,11 +321,11 @@ namespace IndusBuilder.Player
                 if (_torchBurnAccum >= 2.0f)
                 {
                     _torchBurnAccum -= 2.0f;
-                    var rig = Object.FindAnyObjectByType<PlayerRigSwitcher>();
-                    if (rig != null)
+                    if (_cachedRig == null) _cachedRig = Object.FindAnyObjectByType<PlayerRigSwitcher>();
+                    if (_cachedRig != null)
                     {
-                        ConsumeToolDurability(rig, 2.0f);
-                        if (rig.ActiveItem != ItemType.ResinTorch) _torchLit = false;
+                        ConsumeToolDurability(_cachedRig, 2.0f);
+                        if (_cachedRig.ActiveItem != ItemType.ResinTorch) _torchLit = false;
                     }
                 }
             }
@@ -337,6 +340,7 @@ namespace IndusBuilder.Player
                 if (_torchLit) _torchParticles.Play();
                 else _torchParticles.Stop();
             }
+            if (_handAnim != null && !_handAnim.IsActionBusy) _handAnim.TriggerAction(HandActionType.TorchSweep);
             if (player != null && player.Tutorial != null)
             {
                 player.Tutorial.ShowToast(_torchLit ? "Факел зажжён" : "Факел потушен", false);
@@ -444,11 +448,64 @@ namespace IndusBuilder.Player
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayToolBreak(player.HandAnchor != null ? player.HandAnchor.position : Vector3.zero);
             }
         }
+        public bool RequestPlantTorch(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (_handAnim == null) return TryPlantTorch(player, aimOrigin, aimDir);
+            if (_handAnim.IsActionBusy) return false;
+            return _handAnim.TriggerAction(HandActionType.PlaceBuild, () => TryPlantTorch(player, aimOrigin, aimDir));
+        }
+        public bool RequestConsumeEdible(IPlayerInteractor player)
+        {
+            if (player == null || player.Inventory == null || !ItemRegistry.IsEdibleItem(player.ActiveItem)) return false;
+            ItemType item = player.ActiveItem;
+            if (_handAnim == null) return player.Inventory.ConsumeEdible(item);
+            if (_handAnim.IsActionBusy) return false;
+            return _handAnim.TriggerAction(HandActionType.Consume, () => player.Inventory.ConsumeEdible(item));
+        }
+        public bool RequestPlaceBuild(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            bool ok = ExecutePrimary(player, aimOrigin, aimDir);
+            if (ok && _handAnim != null && !_handAnim.IsActionBusy) _handAnim.TriggerAction(HandActionType.PlaceBuild);
+            return ok;
+        }
+        public bool RequestThatchPlace(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (_handAnim == null) return ExecuteThatchPlace(player, aimOrigin, aimDir);
+            if (_handAnim.IsActionBusy) return false;
+            return _handAnim.TriggerAction(HandActionType.PlaceBuild, () => ExecuteThatchPlace(player, aimOrigin, aimDir));
+        }
+        public bool RequestDumpClump(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (_handAnim == null) return DumpMergedClump(player, aimOrigin, aimDir);
+            if (_handAnim.IsActionBusy) return false;
+            return _handAnim.TriggerAction(HandActionType.PlaceBuild, () => DumpMergedClump(player, aimOrigin, aimDir));
+        }
+        public bool RequestDirtPlace(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (_handAnim == null) return ExecuteDirtPlace(player, aimOrigin, aimDir);
+            if (_handAnim.IsActionBusy) return false;
+            return _handAnim.TriggerAction(HandActionType.PlaceBuild, () => ExecuteDirtPlace(player, aimOrigin, aimDir));
+        }
+        public bool ExecuteDirtPlace(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
+        {
+            if (player == null || player.Inventory == null || player.VoxelWorld == null) return false;
+            if (player.Inventory.GetCount(ItemType.Dirt) <= 0) return false;
+            if (!TryRaycastTerrain(aimOrigin, aimDir, 5.2f, out RaycastHit hit)) return false;
+            Vector3 placePos = hit.point + hit.normal * 0.14f;
+            var res = player.VoxelWorld.ApplyOp(new VoxelOp(placePos, 0.44f, 0.95f, VoxelOpMode.AddClay, VoxelMaterialType.Topsoil));
+            if (res.ModifiedVoxels > 0)
+            {
+                player.Inventory.RemoveItem(ItemType.Dirt, 1);
+                if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(placePos);
+                return true;
+            }
+            return false;
+        }
         public bool RequestTrowelLime(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
             if (_handAnim == null) return ExecuteTrowelLime(player, aimOrigin, aimDir);
             if (_handAnim.IsActionBusy) return false;
-            return _handAnim.TriggerAction(HandActionType.SmearClay, () => ExecuteTrowelLime(player, aimOrigin, aimDir));
+            return _handAnim.TriggerAction(HandActionType.TrowelSmear, () => ExecuteTrowelLime(player, aimOrigin, aimDir));
         }
         public bool ExecuteTrowelLime(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
@@ -456,14 +513,14 @@ namespace IndusBuilder.Player
             if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 5.4f)) return false;
             if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
             if (_buildingSystem == null) return false;
-            if (_smearCharge <= 0)
+            if (_limeSmearCharge <= 0)
             {
                 if (player.Inventory.GetCount(ItemType.LimePlaster) <= 0)
                 {
                     return false;
                 }
                 player.Inventory.RemoveItem(ItemType.LimePlaster, 1);
-                _smearCharge = 6;
+                _limeSmearCharge = 6;
             }
             bool didWork = false;
             var hitFace = hit.collider.GetComponentInParent<FrameFacePanel>();
@@ -474,7 +531,7 @@ namespace IndusBuilder.Player
             if (!didWork && piece != null) didWork = piece.ApplyLimePlaster(_buildingSystem.LimePlasterMaterial);
             if (didWork)
             {
-                _smearCharge--;
+                _limeSmearCharge--;
                 ConsumeToolDurability(player, 1.2f);
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
                 return true;
@@ -493,14 +550,14 @@ namespace IndusBuilder.Player
             if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 5.2f)) return false;
             if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
             if (_buildingSystem == null) return false;
-            if (_smearCharge <= 0)
+            if (_limeSmearCharge <= 0)
             {
                 if (player.Inventory.GetCount(ItemType.LimePlaster) <= 0)
                 {
                     return false;
                 }
                 player.Inventory.RemoveItem(ItemType.LimePlaster, 1);
-                _smearCharge = 3;
+                _limeSmearCharge = 3;
             }
             bool didWork = false;
             var hitFace = hit.collider.GetComponentInParent<FrameFacePanel>();
@@ -511,7 +568,7 @@ namespace IndusBuilder.Player
             if (!didWork && piece != null) didWork = piece.ApplyLimePlaster(_buildingSystem.LimePlasterMaterial);
             if (didWork)
             {
-                _smearCharge--;
+                _limeSmearCharge--;
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
                 return true;
             }
@@ -522,7 +579,7 @@ namespace IndusBuilder.Player
             if (player == null || player.Inventory == null) return false;
             if (!Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, 5.2f)) return false;
             if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
-            if (_smearCharge <= 0)
+            if (_claySmearCharge <= 0)
             {
                 ItemType clayItem = player.Inventory.GetCount(ItemType.PlasterMix) > 0 ? ItemType.PlasterMix : ItemType.RawClay;
                 if (player.Inventory.GetCount(clayItem) <= 0)
@@ -530,7 +587,7 @@ namespace IndusBuilder.Player
                     return false;
                 }
                 player.Inventory.RemoveItem(clayItem, 1);
-                _smearCharge = player.ActiveItem == ItemType.PlasterTrowel ? 6 : 3;
+                _claySmearCharge = player.ActiveItem == ItemType.PlasterTrowel ? 6 : 3;
             }
             bool didWork = false;
             var hitFace = hit.collider.GetComponentInParent<FrameFacePanel>();
@@ -555,8 +612,9 @@ namespace IndusBuilder.Player
             }
             if (didWork)
             {
-                _smearCharge--;
+                _claySmearCharge--;
                 if (player.ActiveItem == ItemType.PlasterTrowel) ConsumeToolDurability(player, 1.2f);
+                else if (player.ActiveItem == ItemType.ClayBasket) ConsumeToolDurability(player, 1.0f);
                 if (player.Tutorial != null) player.Tutorial.NotifyPlastered(4);
                 return true;
             }
@@ -572,7 +630,7 @@ namespace IndusBuilder.Player
         }
         private HandActionType ResolvePrimaryAction(IPlayerInteractor player, Vector3 aimOrigin, Vector3 aimDir)
         {
-            float reach = ItemRegistry.IsSpearItem(player.ActiveItem) ? 4.9f : 4.6f;
+            float reach = player.ActiveItem == ItemType.IronSpear ? 5.4f : (player.ActiveItem == ItemType.BambooSpear ? 4.9f : 4.6f);
             if (Physics.Raycast(aimOrigin, aimDir, out RaycastHit hit, reach))
             {
                 var tree = hit.collider.GetComponentInParent<HarvestableTree>();
@@ -612,6 +670,7 @@ namespace IndusBuilder.Player
                     return ItemRegistry.IsAxeItem(player.ActiveItem) ? HandActionType.AxeChop : HandActionType.BareHandGather;
                 }
             }
+            if (ItemRegistry.IsEdibleItem(player.ActiveItem)) return HandActionType.Consume;
             return player.ActiveItem switch
             {
                 ItemType.StoneAxe => HandActionType.AxeChop,
@@ -619,16 +678,16 @@ namespace IndusBuilder.Player
                 ItemType.IronAxe => HandActionType.AxeChop,
                 ItemType.StonePickaxe => HandActionType.RockMine,
                 ItemType.IronPickaxe => HandActionType.RockMine,
-                ItemType.PlasterTrowel => HandActionType.SmearClay,
+                ItemType.PlasterTrowel => HandActionType.TrowelSmear,
                 ItemType.BambooSpear => HandActionType.SpearThrust,
                 ItemType.IronSpear => HandActionType.SpearThrust,
                 ItemType.BambooShovel => HandActionType.DigShovel,
                 ItemType.DiggingStick => HandActionType.DigStick,
                 ItemType.ClayBasket => HandActionType.SculptClay,
                 ItemType.PlasterMix => HandActionType.SculptClay,
-                ItemType.ClayJug => HandActionType.ScoopWater,
-                ItemType.ResinTorch => HandActionType.SculptClay,
-                ItemType.BambooTrough => HandActionType.SculptClay,
+                ItemType.ClayJug => IsNearWaterPoint(aimOrigin + aimDir * 2.2f) ? HandActionType.ScoopWater : HandActionType.Consume,
+                ItemType.ResinTorch => HandActionType.TorchSweep,
+                ItemType.BambooTrough => HandActionType.PlaceBuild,
                 ItemType.ClayBucket => HandActionType.ScoopWater,
                 _ => HandActionType.BareHandGather
             };
@@ -703,7 +762,7 @@ namespace IndusBuilder.Player
             {
                 if (!TryRaycastTerrain(aimOrigin, aimDir, 5.4f, out hit)) return false;
             }
-            else if (!Physics.Raycast(aimOrigin, aimDir, out hit, ItemRegistry.IsSpearItem(player.ActiveItem) ? 4.9f : 5.2f))
+            else if (!Physics.Raycast(aimOrigin, aimDir, out hit, player.ActiveItem == ItemType.IronSpear ? 5.4f : (player.ActiveItem == ItemType.BambooSpear ? 4.9f : 5.2f)))
             {
                 return false;
             }
@@ -731,17 +790,8 @@ namespace IndusBuilder.Player
                 if (_buildingSystem == null) _buildingSystem = Object.FindAnyObjectByType<BuildingPlacementSystem>();
                 if (player.ActiveItem == ItemType.ClayBasket || player.ActiveItem == ItemType.PlasterMix)
                 {
-                    if (player.PlasterClayAmount < 0.2f)
-                    {
-                        return false;
-                    }
-                    bool changed = _buildingSystem != null && buildPiece.ApplyPlaster(_buildingSystem.PlasteredMaterial);
-                    if (changed)
-                    {
-                        player.PlasterClayAmount = Mathf.Max(0f, player.PlasterClayAmount - 0.5f);
-                        if (player.Tutorial != null) player.Tutorial.NotifyPlastered(6);
-                    }
-                    return changed;
+                    if (_buildingSystem == null) return false;
+                    return ExecuteClaySmear(player, aimOrigin, aimDir);
                 }
                 if (player.ActiveItem == ItemType.ResinTorch)
                 {
@@ -812,31 +862,33 @@ namespace IndusBuilder.Player
                         return false;
                     }
                     bool isShovel = player.ActiveItem == ItemType.BambooShovel;
+                    bool isIronPick = player.ActiveItem == ItemType.IronPickaxe;
                     bool isPick = ItemRegistry.IsPickaxeItem(player.ActiveItem);
                     VoxelOpResult res;
                     if (player.DigMode == ShovelDigMode.FlatCut)
                     {
-                        Vector3 half = isShovel ? new Vector3(0.46f, 0.28f, 0.46f) : (isPick ? new Vector3(0.38f, 0.26f, 0.38f) : new Vector3(0.30f, 0.20f, 0.30f));
+                        Vector3 half = isIronPick ? new Vector3(0.44f, 0.28f, 0.44f) : (isShovel ? new Vector3(0.46f, 0.28f, 0.46f) : (isPick ? new Vector3(0.38f, 0.26f, 0.38f) : new Vector3(0.30f, 0.20f, 0.30f)));
                         float yaw = _buildingSystem != null ? _buildingSystem.GetDigYaw(aimDir) : Mathf.Round(Mathf.Atan2(aimDir.x, aimDir.z) * Mathf.Rad2Deg / 15f) * 15f;
                         Vector3 boxCenter = hit.point - Vector3.up * 0.18f;
-                        res = player.VoxelWorld.ApplyOp(new VoxelOp(boxCenter, half, yaw, isShovel ? 1.85f : (isPick ? 1.75f : 1.35f), VoxelOpMode.DigFlatBox, VoxelMaterialType.Air));
+                        float flatStrength = isIronPick ? 1.90f : (isShovel ? 1.85f : (isPick ? 1.75f : 1.35f));
+                        res = player.VoxelWorld.ApplyOp(new VoxelOp(boxCenter, half, yaw, flatStrength, VoxelOpMode.DigFlatBox, VoxelMaterialType.Air));
                     }
                     else
                     {
-                        float radius = isShovel ? 0.52f : (isPick ? 0.44f : 0.36f);
-                        float strength = isShovel ? 1.75f : (isPick ? 1.70f : 1.30f);
-                        Vector3 pos = hit.point - hit.normal * (isShovel ? 0.16f : 0.12f);
+                        float radius = isIronPick ? 0.50f : (isShovel ? 0.52f : (isPick ? 0.44f : 0.36f));
+                        float strength = isIronPick ? 1.90f : (isShovel ? 1.75f : (isPick ? 1.70f : 1.30f));
+                        Vector3 pos = hit.point - hit.normal * (isShovel || isIronPick ? 0.16f : 0.12f);
                         res = player.VoxelWorld.ApplyOp(new VoxelOp(pos, radius, strength, VoxelOpMode.Dig, VoxelMaterialType.Air));
                     }
                     if (res.ModifiedVoxels > 0)
                     {
-                        ConsumeToolDurability(player, 1.5f);
+                        ConsumeToolDurability(player, isIronPick ? 1.1f : 1.5f);
                         if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayDig(hit.point);
                         StructuralSupportChecker.CheckAround(player.VoxelWorld, hit.point, 2.2f);
                         if (IndusBuilder.Networking.CoopNetworkManager.Instance != null)
                         {
-                            float brR = isShovel ? 0.52f : (isPick ? 0.44f : 0.36f);
-                            float brS = isShovel ? 1.75f : (isPick ? 1.70f : 1.30f);
+                            float brR = isIronPick ? 0.50f : (isShovel ? 0.52f : (isPick ? 0.44f : 0.36f));
+                            float brS = isIronPick ? 1.90f : (isShovel ? 1.75f : (isPick ? 1.70f : 1.30f));
                             IndusBuilder.Networking.CoopNetworkManager.Instance.BroadcastVoxelOp(hit.point - hit.normal * 0.14f, brR, brS, VoxelOpMode.Dig, VoxelMaterialType.Air);
                         }
                     }
@@ -863,17 +915,23 @@ namespace IndusBuilder.Player
                     var face = hit.collider.GetComponentInParent<FrameFacePanel>();
                     if (face != null && _buildingSystem != null && face.ApplyFire(_buildingSystem.FiredMaterial))
                     {
+                        ConsumeToolDurability(player, 2.0f);
                         if (player.Tutorial != null) player.Tutorial.NotifyFired(4);
                         return true;
                     }
                     var frame = hit.collider.GetComponentInParent<StickFramePiece>();
                     if (frame != null && _buildingSystem != null && frame.ApplyFire(_buildingSystem.FiredMaterial))
                     {
+                        ConsumeToolDurability(player, 2.0f);
                         if (player.Tutorial != null) player.Tutorial.NotifyFired(4);
                         return true;
                     }
                     var res = player.VoxelWorld.ApplyOp(new VoxelOp(hit.point, 0.74f, 1.0f, VoxelOpMode.Fire, VoxelMaterialType.FiredClay));
-                    if (player.Tutorial != null && res.FiredVoxels > 0) player.Tutorial.NotifyFired(res.FiredVoxels);
+                    if (res.FiredVoxels > 0)
+                    {
+                        ConsumeToolDurability(player, 2.0f);
+                        if (player.Tutorial != null) player.Tutorial.NotifyFired(res.FiredVoxels);
+                    }
                     return res.FiredVoxels > 0;
                 }
                 case ItemType.BambooTrough:
@@ -990,6 +1048,7 @@ namespace IndusBuilder.Player
             int total = totalClay + totalDirt + totalSand + totalPlaster;
             if (total > 0)
             {
+                ConsumeToolDurability(player, 1.0f);
                 if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
                 if (player.Tutorial != null)
                 {
@@ -1124,12 +1183,15 @@ namespace IndusBuilder.Player
             }
             return best;
         }
-        private bool TryUseJug(IPlayerInteractor player, Vector3 targetPoint)
+        private bool IsNearWaterPoint(Vector3 targetPoint)
         {
-            bool nearWater = (_waterSourcePoint != null && Vector3.Distance(targetPoint, _waterSourcePoint.position) < 6.5f)
+            return (_waterSourcePoint != null && Vector3.Distance(targetPoint, _waterSourcePoint.position) < 6.5f)
                 || VoxelWorldManager.IsUnderwater(targetPoint.x, targetPoint.z)
                 || VoxelWorldManager.EvaluateTerrainHeight(targetPoint.x, targetPoint.z) < VoxelWorldManager.WaterLevelY + 0.45f;
-            if (nearWater)
+        }
+        private bool TryUseJug(IPlayerInteractor player, Vector3 targetPoint)
+        {
+            if (IsNearWaterPoint(targetPoint))
             {
                 player.WaterInJug = player.MaxJugWater;
                 if (player.Inventory != null) player.Inventory.HydrateAndHeal(35f, 5f);
@@ -1137,6 +1199,18 @@ namespace IndusBuilder.Player
                 {
                     player.Tutorial.NotifyWaterScooped();
                     player.Tutorial.ShowToast("Кувшин наполнен водой", false);
+                }
+                return true;
+            }
+            if (player.ActiveItem == ItemType.ClayJug && player.WaterInJug >= 1f && player.Inventory != null)
+            {
+                player.WaterInJug = Mathf.Max(0f, player.WaterInJug - 1f);
+                player.Inventory.HydrateAndHeal(32f, 4f);
+                ConsumeToolDurability(player, 2.0f);
+                if (JungleAudioManager.Instance != null) JungleAudioManager.Instance.PlayPickup();
+                if (player.Tutorial != null)
+                {
+                    player.Tutorial.ShowToast($"Выпит глоток воды ({Mathf.FloorToInt(player.WaterInJug)}/{Mathf.FloorToInt(player.MaxJugWater)})", false);
                 }
                 return true;
             }

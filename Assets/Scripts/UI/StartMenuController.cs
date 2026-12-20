@@ -800,10 +800,18 @@ namespace IndusBuilder.UI
                 RefreshOnlineUi();
                 if (CoopNetworkManager.Instance != null && !CoopNetworkManager.Instance.InLobby)
                 {
-                    CoopNetworkManager.Instance.RefreshLobbies();
+                    StartCoroutine(DeferredRefreshLobbies());
                 }
             }
             RefreshSectionVisuals();
+        }
+        private System.Collections.IEnumerator DeferredRefreshLobbies()
+        {
+            yield return null;
+            if (_activeSection == MenuSection.Online && CoopNetworkManager.Instance != null && !CoopNetworkManager.Instance.InLobby)
+            {
+                CoopNetworkManager.Instance.RefreshLobbies();
+            }
         }
         public void OpenSettingsTab(SettingsTab tab)
         {

@@ -7,6 +7,29 @@ using IndusBuilder.VoxelWorld;
 
 namespace IndusBuilder.Building
 {
+    [System.Serializable]
+    public struct SavedFrameNodeData
+    {
+        public int Id;
+        public float X;
+        public float Y;
+        public float Z;
+    }
+    [System.Serializable]
+    public struct SavedFrameBeamData
+    {
+        public int NodeAId;
+        public int NodeBId;
+        public int SourceItem;
+    }
+    [System.Serializable]
+    public struct SavedFrameFaceData
+    {
+        public string Key;
+        public int FilledClay;
+        public bool IsThatch;
+        public int CureState;
+    }
     public enum FrameAngleSnapMode
     {
         Free = 0,
@@ -988,6 +1011,93 @@ namespace IndusBuilder.Building
             _nodes.Clear();
             _nextNodeId = 1;
             HideGhosts();
+        }
+        public void ExportState(List<SavedFrameNodeData> nodes, List<SavedFrameBeamData> beams, List<SavedFrameFaceData> faces)
+        {
+            if (nodes != null)
+            {
+                for (int i = 0; i < _nodes.Count; i++)
+                {
+                    var n = _nodes[i];
+                    if (n == null) continue;
+                    nodes.Add(new SavedFrameNodeData { Id = n.Id, X = n.Position.x, Y = n.Position.y, Z = n.Position.z });
+                }
+            }
+            if (beams != null)
+            {
+                for (int i = 0; i < _beams.Count; i++)
+                {
+                    var b = _beams[i];
+                    if (b == null || b.NodeA == null || b.NodeB == null) continue;
+                    beams.Add(new SavedFrameBeamData { NodeAId = b.NodeA.Id, NodeBId = b.NodeB.Id, SourceItem = (int)b.SourceItem });
+                }
+            }
+            if (faces != null)
+            {
+                for (int i = 0; i < _faces.Count; i++)
+                {
+                    var f = _faces[i];
+                    if (f == null || !f.IsFilled) continue;
+                    faces.Add(new SavedFrameFaceData { Key = f.CanonicalKey, FilledClay = f.FilledClay, IsThatch = f.IsThatch, CureState = (int)f.CureState });
+                }
+            }
+        }
+        public void ImportState(List<SavedFrameNodeData> nodes, List<SavedFrameBeamData> beams, List<SavedFrameFaceData> faces)
+        {
+            ClearAll();
+            if (nodes == null || nodes.Count == 0 || beams == null || beams.Count == 0) return;
+            EnsureRoot();
+            EnsureMaterials();
+            var idMap = new Dictionary<int, FrameNode>(nodes.Count);
+            var faceKeyRemap = new Dictionary<int, int>(nodes.Count);
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                var nd = nodes[i];
+                var created = CreateNode(new Vector3(nd.X, nd.Y, nd.Z));
+                idMap[nd.Id] = created;
+                faceKeyRemap[nd.Id] = created.Id;
+            }
+            for (int i = 0; i < beams.Count; i++)
+            {
+                var bd = beams[i];
+                if (!idMap.TryGetValue(bd.NodeAId, out var na) || !idMap.TryGetValue(bd.NodeBId, out var nb)) continue;
+                if (na == nb || AreConnected(na, nb)) continue;
+                CreateBeamObject(na, nb, (ItemType)bd.SourceItem);
+                DetectNewFacesForEdge(na, nb);
+            }
+            if (faces == null || faces.Count == 0) return;
+            for (int i = 0; i < faces.Count; i++)
+            {
+                var fd = faces[i];
+                if (string.IsNullOrEmpty(fd.Key)) continue;
+                string remappedKey = RemapCanonicalKey(fd.Key, faceKeyRemap);
+                if (!_faceMap.TryGetValue(remappedKey, out var panel) || panel == null) continue;
+                if (fd.IsThatch)
+                {
+                    panel.ApplyThatch(ThatchMaterial);
+                }
+                else if (fd.FilledClay > 0)
+                {
+                    Material rawMat = _bsys != null ? _bsys.RawClayMaterial : null;
+                    panel.AddClay(fd.FilledClay, rawMat);
+                    var cs = (ClayCureState)fd.CureState;
+                    if (cs == ClayCureState.Plastered && _bsys != null) panel.ApplyPlaster(_bsys.PlasteredMaterial);
+                    else if (cs == ClayCureState.Fired && _bsys != null) panel.ApplyFire(_bsys.FiredMaterial);
+                    else if (cs == ClayCureState.LimeCoated && _bsys != null) panel.ApplyLimePlaster(_bsys.LimePlasterMaterial);
+                }
+            }
+        }
+        private static string RemapCanonicalKey(string oldKey, Dictionary<int, int> map)
+        {
+            string[] parts = oldKey.Split('_');
+            var ids = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (int.TryParse(parts[i], out int oldId) && map.TryGetValue(oldId, out int newId)) ids[i] = newId;
+                else ids[i] = oldId;
+            }
+            System.Array.Sort(ids);
+            return string.Join("_", ids);
         }
         public FrameFacePanel RaycastFace(Vector3 origin, Vector3 dir, float maxDist)
         {

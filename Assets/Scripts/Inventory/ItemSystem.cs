@@ -148,7 +148,7 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Корзина строителя", Category = "Инструменты", CraftTime = 3.0f, OutputItem = ItemType.ClayBasket, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 3, Req2 = ItemType.BambooWood, Req2Count = 1 },
             new CraftRecipe { Title = "Глиняный кувшин", Category = "Инструменты", CraftTime = 2.5f, OutputItem = ItemType.ClayJug, OutputCount = 1, Req1 = ItemType.RawClay, Req1Count = 3, Req2 = ItemType.None, Req2Count = 0 },
             new CraftRecipe { Title = "Ведро для глины", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.ClayBucket, OutputCount = 1, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 2 },
-            new CraftRecipe { Title = "Факел из смолы", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.ResinTorch, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 2 },
+            new CraftRecipe { Title = "Факел из волокон", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.ResinTorch, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.PlantFiber, Req2Count = 2 },
             new CraftRecipe { Title = "Глиняный раствор", Category = "Стройка", CraftTime = 1.5f, OutputItem = ItemType.PlasterMix, OutputCount = 4, Req1 = ItemType.RawClay, Req1Count = 2, Req2 = ItemType.Sand, Req2Count = 1 },
             new CraftRecipe { Title = "Бамбуковый жёлоб", Category = "Стройка", CraftTime = 2.5f, OutputItem = ItemType.BambooTrough, OutputCount = 2, Req1 = ItemType.BambooWood, Req1Count = 2, Req2 = ItemType.PlantFiber, Req2Count = 1 },
             new CraftRecipe { Title = "Шляпа из листьев", Category = "Одежда", CraftTime = 2.5f, OutputItem = ItemType.ClothLeafHat, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 3, Req2 = ItemType.None, Req2Count = 0 },
@@ -166,11 +166,13 @@ namespace IndusBuilder.Inventory
             new CraftRecipe { Title = "Каркас стены из палок", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.StickFrameWall, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 4, Req2 = ItemType.PlantFiber, Req2Count = 2 },
             new CraftRecipe { Title = "Каркас крыши из палок", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.StickFrameRoof, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 4, Req2 = ItemType.BambooWood, Req2Count = 2 },
             new CraftRecipe { Title = "Плетёная верёвка", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.Rope, OutputCount = 1, Req1 = ItemType.PlantFiber, Req1Count = 3, Req2 = ItemType.None, Req2Count = 0 },
-            new CraftRecipe { Title = "Древесный уголь", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.Charcoal, OutputCount = 2, Req1 = ItemType.Stick, Req1Count = 4, Req2 = ItemType.None, Req2Count = 0 },
-            new CraftRecipe { Title = "Обожжённая известь", Category = "Стройка", CraftTime = 3.5f, OutputItem = ItemType.Quicklime, OutputCount = 2, Req1 = ItemType.Limestone, Req1Count = 2, Req2 = ItemType.Charcoal, Req2Count = 1 },
+            new CraftRecipe { Title = "Древесный уголь", Category = "Стройка", CraftTime = 3.0f, OutputItem = ItemType.Charcoal, OutputCount = 2, Req1 = ItemType.TimberLog, Req1Count = 1, Req2 = ItemType.Stick, Req2Count = 2 },
+            new CraftRecipe { Title = "Обожжённая известь", Category = "Стройка", CraftTime = 3.5f, OutputItem = ItemType.Quicklime, OutputCount = 2, Req1 = ItemType.Limestone, Req1Count = 3, Req2 = ItemType.Charcoal, Req2Count = 1, RequiresWorkbench = true },
             new CraftRecipe { Title = "Белая известь", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.LimePlaster, OutputCount = 4, Req1 = ItemType.Quicklime, Req1Count = 2, Req2 = ItemType.Sand, Req2Count = 1 },
             new CraftRecipe { Title = "Саманный раствор", Category = "Стройка", CraftTime = 2.0f, OutputItem = ItemType.PlasterMix, OutputCount = 6, Req1 = ItemType.RawClay, Req1Count = 2, Req2 = ItemType.Straw, Req2Count = 2 },
-            new CraftRecipe { Title = "Факел из смолы (смола)", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.ResinTorch, OutputCount = 2, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.TreeResin, Req2Count = 1 },
+            new CraftRecipe { Title = "Земляной замес", Category = "Стройка", CraftTime = 1.5f, OutputItem = ItemType.PlasterMix, OutputCount = 3, Req1 = ItemType.Dirt, Req1Count = 2, Req2 = ItemType.RawClay, Req2Count = 1 },
+            new CraftRecipe { Title = "Смоляной факел", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.ResinTorch, OutputCount = 2, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.TreeResin, Req2Count = 1 },
+            new CraftRecipe { Title = "Смоляной факел (сера)", Category = "Инструменты", CraftTime = 2.0f, OutputItem = ItemType.ResinTorch, OutputCount = 3, Req1 = ItemType.Stick, Req1Count = 1, Req2 = ItemType.SulfurPowder, Req2Count = 1 },
             new CraftRecipe { Title = "Кремнёвый топор", Category = "Инструменты", CraftTime = 4.0f, OutputItem = ItemType.FlintAxe, OutputCount = 1, Req1 = ItemType.Flint, Req1Count = 3, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true },
             new CraftRecipe { Title = "Каменная кирка", Category = "Инструменты", CraftTime = 4.0f, OutputItem = ItemType.StonePickaxe, OutputCount = 1, Req1 = ItemType.Stone, Req1Count = 3, Req2 = ItemType.Rope, Req2Count = 1, RequiresWorkbench = true },
             new CraftRecipe { Title = "Мастерок-гладилка", Category = "Инструменты", CraftTime = 3.0f, OutputItem = ItemType.PlasterTrowel, OutputCount = 1, Req1 = ItemType.Stick, Req1Count = 2, Req2 = ItemType.Flint, Req2Count = 1, RequiresWorkbench = true },
@@ -195,11 +197,11 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.DiggingStick, "Палка-копалка", "Заострённая палка для рыхления почвы и добычи грунта.", 1, EquipSlotType.None, 0f, 0f, true, 40f);
             AddDef(ItemType.BambooShovel, "Бамбуковая лопата", "Широкая лопата для быстрого рытья ям в земле, глине и песке.", 1, EquipSlotType.None, 0f, 0f, true, 70f);
             AddDef(ItemType.StoneAxe, "Каменный топор", "Рубит пальмы и бамбук, превращая их в брёвна для стройки.", 1, EquipSlotType.None, 0f, 0f, true, 55f);
-            AddDef(ItemType.ClayBasket, "Корзина строителя", "Лепит стены (ПКМ: Лепка) или заглаживает раствором (ПКМ: Обмазка).", 1, EquipSlotType.None, 0f, 0f, true, 100f);
-            AddDef(ItemType.ClayJug, "Глиняный кувшин", "Набирает воду из реки и озёр для утоления жажды и полива.", 1, EquipSlotType.None, 0f, 0f, true, 80f);
+            AddDef(ItemType.ClayBasket, "Корзина строителя", "Обмазывает глиняные стены и каркасы раствором или сырой глиной ([ЛКМ]).", 1, EquipSlotType.None, 0f, 0f, true, 100f);
+            AddDef(ItemType.ClayJug, "Глиняный кувшин", "Набирает воду у реки ([ЛКМ]/[E]) и позволяет пить в дороге (4 глотка).", 1, EquipSlotType.None, 0f, 0f, true, 80f);
             AddDef(ItemType.ResinTorch, "Смоляной факел", "Освещает лагерь и обжигает сырую глину до прочной терракоты.", 1, EquipSlotType.None, 0f, 0f, true, 100f);
             AddDef(ItemType.BambooTrough, "Бамбуковый жёлоб", "Прокладывает акведук для подачи воды от ручья в бассейн.", 12, EquipSlotType.None, 0f, 0f, true);
-            AddDef(ItemType.Dirt, "Плодородная земля", "Выкопанный слой почвы. Пригоден для насыпей и засыпки.", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.Dirt, "Плодородная земля", "Выкопанный грунт. [ПКМ] — засыпать яму; в крафте — земляной замес.", 20, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.RawClay, "Сырая глина", "Основное сырьё для лепки и приготовления водостойкого раствора.", 20, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.Sand, "Речной песок", "Добавляется в глину для прочности и снижения усадки при обжиге.", 20, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.PlasterMix, "Глиняный раствор", "Готовая вязкая смесь глины, песка и воды для лепки и обмазки.", 20, EquipSlotType.None, 0f, 0f, false);
@@ -209,7 +211,7 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.ClothFiberVest, "Жилет из волокон", "Лёгкий плетёный жилет, защищает торс от веток и холода.", 1, EquipSlotType.Torso, 8f, 6f, false);
             AddDef(ItemType.ClothWraps, "Тканевые бриджи", "Прочные штаны из волокон для работы в глиняном карьере.", 1, EquipSlotType.Legs, 5f, 4f, false);
             AddDef(ItemType.ClothSandals, "Плетёные сандалии", "Защищают ступни на камнях и скользком русле ручья.", 1, EquipSlotType.Feet, 3f, 2f, false);
-            AddDef(ItemType.ClothBambooPack, "Бамбуковый рюкзак", "Традиционная заплечная корзина выжившего строителя.", 1, EquipSlotType.Back, 2f, 2f, false);
+            AddDef(ItemType.ClothBambooPack, "Бамбуковый рюкзак", "Заплечная корзина: увеличивает размер всех стопок на +50%.", 1, EquipSlotType.Back, 2f, 2f, false);
             AddDef(ItemType.Stick, "Сухая ветка", "Подбирается на земле. Нужна для первых инструментов и факела.", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.PlantFiber, "Лианы и волокна", "Прочные растительные волокна для связок, одежды и инструментов.", 20, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.TimberLog, "Бревно", "Массивное бревно со срубленного дерева или пальмы для стройки и расколки на палки.", 6, EquipSlotType.None, 0f, 0f, false);
@@ -239,7 +241,7 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.BambooSpear, "Бамбуковое копьё", "Длинное бамбуковое копьё с кремнёвым наконечником для охоты, рыбалки и сбора плодов.", 1, EquipSlotType.None, 0f, 0f, true, 80f);
             AddDef(ItemType.Workbench, "Верстак", "Открывает продвинутый крафт инструментов тир-2, печи, сундука и сложных конструкций рядом со столом.", 4, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.Campfire, "Костёр из камней", "Даёт тепло и свет ночью, вырабатывает древесный уголь. Зажигается и тушится на [E].", 4, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.ClayKiln, "Глиняная печь", "Обжигает партии кирпичей (из 4 глины) или обожжённой извести (из 3 известняка) с углём.", 4, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.ClayKiln, "Глиняная печь", "Обжигает 8 кирпичей, 4 извести или 2 слитка. Топливо: уголь или порох (вдвое быстрее).", 4, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.StorageChest, "Плетёный сундук", "Хранит до 12 стопок предметов. [E] — положить активный предмет или забрать последний.", 4, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.ThatchRoof, "Соломенная крыша", "Лёгкая наклонная крыша из соломы и жердей ([R] — поворот).", 12, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.WoodBeam, "Деревянная балка", "Горизонтальная несущая балка с обвязкой ([R] — поворот).", 16, EquipSlotType.None, 0f, 0f, false);
@@ -258,7 +260,7 @@ namespace IndusBuilder.Inventory
             AddDef(ItemType.IronOre, "Железная руда", "Плотная руда из валунов с ржавой жилой. Плавится в глиняной печи в слитки.", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.SulfurOre, "Серная руда", "Жёлтая рудная жила из скал пустыни и гор. Нужна для серного пороха.", 16, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.IronIngot, "Железный слиток", "Выплавленный металл тир-3. Для самых прочных топоров, кирок и копий.", 12, EquipSlotType.None, 0f, 0f, false);
-            AddDef(ItemType.SulfurPowder, "Серный порох", "Смесь серы и древесного угля для будущих взрывных работ и рецептов.", 20, EquipSlotType.None, 0f, 0f, false);
+            AddDef(ItemType.SulfurPowder, "Серный порох", "Ускоряет обжиг в печи вдвое и даёт 3 факела за 1 крафт.", 20, EquipSlotType.None, 0f, 0f, false);
             AddDef(ItemType.IronAxe, "Железный топор", "Инструмент тир-3. Мгновенно валит любые деревья и разделывает стволы.", 1, EquipSlotType.None, 0f, 0f, true, 240f);
             AddDef(ItemType.IronPickaxe, "Железная кирка", "Инструмент тир-3. Быстро добывает железную, серную и каменную руду.", 1, EquipSlotType.None, 0f, 0f, true, 240f);
             AddDef(ItemType.IronSpear, "Железное копьё", "Копьё с кованым наконечником. Высокий урон по кабанам и волкам.", 1, EquipSlotType.None, 0f, 0f, true, 180f);

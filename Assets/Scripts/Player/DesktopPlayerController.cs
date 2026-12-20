@@ -428,13 +428,14 @@ namespace IndusBuilder.Player
             if (mouse.rightButton.wasPressedThisFrame)
             {
                 if (ItemRegistry.IsDigTool(_rig.ActiveItem)) _rig.ToggleShovelMode();
-                else if (_rig.ActiveItem == ItemType.ResinTorch) _tools.TryPlantTorch(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+                else if (_rig.ActiveItem == ItemType.ResinTorch) _tools.RequestPlantTorch(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (_rig.ActiveItem == ItemType.PlasterTrowel) _tools.RequestTrowelLime(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (isPoleItem && FreeformFrameSystem.Instance != null) FreeformFrameSystem.Instance.HandleSecondaryClick(_rig);
-                else if (_rig.ActiveItem == ItemType.PalmLeaf) _tools.ExecuteThatchPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+                else if (_rig.ActiveItem == ItemType.PalmLeaf) _tools.RequestThatchPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 else if (isClayItem) _tools.RequestClayPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
-                else if (_rig.ActiveItem == ItemType.ClayBucket) _tools.DumpMergedClump(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
-                else if (ItemRegistry.IsEdibleItem(_rig.ActiveItem) && _rig.Inventory != null) _rig.Inventory.ConsumeEdible(_rig.ActiveItem);
+                else if (_rig.ActiveItem == ItemType.Dirt) _tools.RequestDirtPlace(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+                else if (_rig.ActiveItem == ItemType.ClayBucket) _tools.RequestDumpClump(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+                else if (ItemRegistry.IsEdibleItem(_rig.ActiveItem)) _tools.RequestConsumeEdible(_rig);
             }
             if (kb.rKey.wasPressedThisFrame)
             {
@@ -457,7 +458,7 @@ namespace IndusBuilder.Player
                 if (mouse.leftButton.wasPressedThisFrame)
                 {
                     if (_tabHeldForGrid) _placedDuringTabHold = true;
-                    _tools.ExecutePrimary(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
+                    _tools.RequestPlaceBuild(_rig, _playerCamera.transform.position, _playerCamera.transform.forward);
                 }
             }
             else if (isClayItem)

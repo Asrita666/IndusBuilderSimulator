@@ -34,6 +34,7 @@ namespace IndusBuilder.Building
         private int _kilnReadyBonus;
         private float _cookTimer;
         private ItemType _cookReadyItem = ItemType.None;
+        private float _bedHealCooldown;
         private float _noiseSeed;
         private Light _fireLight;
         private ParticleSystem _fireFx;
@@ -222,6 +223,7 @@ namespace IndusBuilder.Building
         }
         private void Update()
         {
+            if (_bedHealCooldown > 0f) _bedHealCooldown = Mathf.Max(0f, _bedHealCooldown - Time.deltaTime);
             if (IsLit)
             {
                 if (_fireLight != null)
@@ -270,20 +272,20 @@ namespace IndusBuilder.Building
                         if (_kilnMode == 1)
                         {
                             _kilnReadyItem = ItemType.ClayBrick;
-                            _kilnReadyCount = 6;
-                            _kilnReadyBonus = 1;
+                            _kilnReadyCount = 8;
+                            _kilnReadyBonus = 0;
                         }
                         else if (_kilnMode == 3)
                         {
                             _kilnReadyItem = ItemType.IronIngot;
                             _kilnReadyCount = 2;
-                            _kilnReadyBonus = 1;
+                            _kilnReadyBonus = 0;
                         }
                         else
                         {
                             _kilnReadyItem = ItemType.Quicklime;
                             _kilnReadyCount = 4;
-                            _kilnReadyBonus = 1;
+                            _kilnReadyBonus = 0;
                         }
                         _kilnMode = 0;
                         SyncFireVisuals();
@@ -308,6 +310,27 @@ namespace IndusBuilder.Building
             _fuelTimer = Mathf.Max(0f, fuel);
             _storedItems.Clear();
             if (items != null) _storedItems.AddRange(items);
+            SyncFireVisuals();
+        }
+        public void ExportProcessState(out int kilnMode, out float kilnTimer, out int kilnReadyItem, out int kilnReadyCount, out float cookTimer, out int cookReadyItem, out float charcoalTimer)
+        {
+            kilnMode = _kilnMode;
+            kilnTimer = _kilnTimer;
+            kilnReadyItem = (int)_kilnReadyItem;
+            kilnReadyCount = _kilnReadyCount;
+            cookTimer = _cookTimer;
+            cookReadyItem = (int)_cookReadyItem;
+            charcoalTimer = _charcoalTimer;
+        }
+        public void RestoreProcessState(int kilnMode, float kilnTimer, int kilnReadyItem, int kilnReadyCount, float cookTimer, int cookReadyItem, float charcoalTimer)
+        {
+            _kilnMode = kilnMode;
+            _kilnTimer = Mathf.Max(0f, kilnTimer);
+            _kilnReadyItem = (ItemType)kilnReadyItem;
+            _kilnReadyCount = Mathf.Max(0, kilnReadyCount);
+            _cookTimer = Mathf.Max(0f, cookTimer);
+            _cookReadyItem = (ItemType)cookReadyItem;
+            _charcoalTimer = Mathf.Max(0f, charcoalTimer);
             SyncFireVisuals();
         }
         public void ForceStartKilnBricks()
@@ -401,8 +424,16 @@ namespace IndusBuilder.Building
                     }
                     else
                     {
-                        player.Inventory.WarmUp(36.6f, 10f);
-                        if (player.Tutorial != null) player.Tutorial.ShowToast("Точка возрождения установлена", false);
+                        if (_bedHealCooldown <= 0f)
+                        {
+                            player.Inventory.WarmUp(36.6f, 10f);
+                            _bedHealCooldown = 60f;
+                            if (player.Tutorial != null) player.Tutorial.ShowToast("Точка возрождения установлена (+10 HP)", false);
+                        }
+                        else if (player.Tutorial != null)
+                        {
+                            player.Tutorial.ShowToast($"Точка возрождения установлена (отдых через {Mathf.CeilToInt(_bedHealCooldown)} с)", false);
+                        }
                     }
                     return true;
                 }
@@ -426,41 +457,47 @@ namespace IndusBuilder.Building
                         if (player.Tutorial != null) player.Tutorial.ShowToast($"Обжиг: {Mathf.CeilToInt(_kilnTimer)} с", false);
                         return false;
                     }
-                    if (player.Inventory.GetCount(ItemType.IronOre) >= 3 && (player.ActiveItem == ItemType.IronOre || player.Inventory.GetCount(ItemType.RawClay) < 4))
+                    bool hasSulfur = player.Inventory.GetCount(ItemType.SulfurPowder) >= 1;
+                    bool hasCharcoal = player.Inventory.GetCount(ItemType.Charcoal) >= 1;
+                    bool useIron = player.Inventory.GetCount(ItemType.IronOre) >= 3 && (player.ActiveItem == ItemType.IronOre || player.Inventory.GetCount(ItemType.RawClay) < 4);
+                    bool useLime = !useIron && player.Inventory.GetCount(ItemType.Limestone) >= 3 && player.ActiveItem == ItemType.Limestone;
+                    bool useClay = !useIron && !useLime && player.Inventory.GetCount(ItemType.RawClay) >= 4;
+                    bool useLimeFallback = !useIron && !useLime && !useClay && player.Inventory.GetCount(ItemType.Limestone) >= 3;
+                    if (!useIron && !useLime && !useClay && !useLimeFallback)
+                    {
+                        if (player.Tutorial != null) player.Tutorial.ShowToast("Нужно 4 глины, 3 известняка или 3 железной руды", true);
+                        return false;
+                    }
+                    if (!hasSulfur && !hasCharcoal)
+                    {
+                        if (player.Tutorial != null) player.Tutorial.ShowToast("Для печи нужен древесный уголь или порох", true);
+                        return false;
+                    }
+                    bool fastFuel = hasSulfur;
+                    player.Inventory.RemoveItem(fastFuel ? ItemType.SulfurPowder : ItemType.Charcoal, 1);
+                    if (useIron)
                     {
                         player.Inventory.RemoveItem(ItemType.IronOre, 3);
                         _kilnMode = 3;
-                        _kilnTimer = 12f;
+                        _kilnTimer = fastFuel ? 6f : 12f;
                         SyncFireVisuals();
-                        if (player.Tutorial != null) player.Tutorial.ShowToast("Плавка железа началась (12 с)", false);
+                        if (player.Tutorial != null) player.Tutorial.ShowToast($"Плавка железа началась ({Mathf.RoundToInt(_kilnTimer)} с)", false);
                         return true;
                     }
-                    if (player.Inventory.GetCount(ItemType.Limestone) >= 3 && player.ActiveItem == ItemType.Limestone)
+                    if (useLime || useLimeFallback)
                     {
                         player.Inventory.RemoveItem(ItemType.Limestone, 3);
                         _kilnMode = 2;
-                        _kilnTimer = 10f;
+                        _kilnTimer = fastFuel ? 5f : 10f;
                         SyncFireVisuals();
                         return true;
                     }
-                    if (player.Inventory.GetCount(ItemType.RawClay) >= 4)
-                    {
-                        player.Inventory.RemoveItem(ItemType.RawClay, 4);
-                        _kilnMode = 1;
-                        _kilnTimer = 10f;
-                        SyncFireVisuals();
-                        return true;
-                    }
-                    if (player.Inventory.GetCount(ItemType.Limestone) >= 3)
-                    {
-                        player.Inventory.RemoveItem(ItemType.Limestone, 3);
-                        _kilnMode = 2;
-                        _kilnTimer = 10f;
-                        SyncFireVisuals();
-                        return true;
-                    }
-                    if (player.Tutorial != null) player.Tutorial.ShowToast("Нужно 4 глины, 3 известняка или 3 железной руды", true);
-                    return false;
+                    player.Inventory.RemoveItem(ItemType.RawClay, 4);
+                    _kilnMode = 1;
+                    _kilnTimer = fastFuel ? 5f : 10f;
+                    SyncFireVisuals();
+                    if (player.Tutorial != null) player.Tutorial.ShowToast($"Обжиг кирпичей начался ({Mathf.RoundToInt(_kilnTimer)} с)", false);
+                    return true;
                 }
                 case CampStationKind.StorageChest:
                 {
