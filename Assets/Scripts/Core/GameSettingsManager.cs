@@ -136,7 +136,7 @@ namespace IndusBuilder.Core
             InvertY = false;
             HeadBob = 1.0f;
             VrSnapAngleIndex = 0;
-            ShowTopHints = true;
+            ShowTopHints = false;
             CrosshairMode = 0;
             PreviewAlpha = 0.18f;
             if (applyAndSave)

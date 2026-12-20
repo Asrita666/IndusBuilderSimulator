@@ -548,20 +548,13 @@ namespace IndusBuilder.Player
                     bool isDigTool = ItemRegistry.IsDigTool(_rig.ActiveItem);
                     if (isDigTool)
                     {
-                        var perm = _rig.VoxelWorld.CheckDigPermission(hit.point, out string reason);
-                        if (perm != DigPermission.Allowed)
-                        {
-                            _rig.HoverLabel = reason;
-                            _rig.HoverTone = CrosshairTone.Blocked;
-                            _rig.ContextHint = reason;
-                            return;
-                        }
-                        _rig.HoverLabel = _rig.VoxelWorld.GetSurfaceLabel(hit.point);
-                        _rig.HoverTone = CrosshairTone.Allowed;
-                        _rig.ContextHint = _rig.HoverLabel;
+                        var perm = _rig.VoxelWorld.CheckDigPermission(hit.point, out string _);
+                        _rig.HoverLabel = string.Empty;
+                        _rig.HoverTone = perm != DigPermission.Allowed ? CrosshairTone.Blocked : CrosshairTone.Allowed;
+                        _rig.ContextHint = string.Empty;
                         return;
                     }
-                    _rig.HoverLabel = _rig.VoxelWorld.GetSurfaceLabel(hit.point);
+                    _rig.HoverLabel = string.Empty;
                     _rig.HoverTone = CrosshairTone.Neutral;
                     _rig.ContextHint = string.Empty;
                     return;

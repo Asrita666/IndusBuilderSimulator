@@ -241,8 +241,7 @@ namespace IndusBuilder.UI
             bool anyMenu = _player != null && _player.ActiveMenu != UiMenuMode.None;
             if (_topControlsHint != null)
             {
-                bool isStart = _player != null && _player.ActiveMenu == UiMenuMode.StartMenu;
-                _topControlsHint.SetActive(_showTopHints && !isStart);
+                _topControlsHint.SetActive(false);
             }
             if (_crosshairDot != null)
             {
@@ -500,7 +499,7 @@ namespace IndusBuilder.UI
             }
             if (_hotbarRect != null) _hotbarRect.gameObject.SetActive(!isStart && !isDead);
             if (_compassRoot != null) _compassRoot.SetActive(mode == UiMenuMode.None);
-            if (_topControlsHint != null) _topControlsHint.SetActive(_showTopHints && mode == UiMenuMode.None);
+            if (_topControlsHint != null) _topControlsHint.SetActive(false);
             if (_toolModePillRoot != null && mode != UiMenuMode.None) _toolModePillRoot.SetActive(false);
             if (_hoverPillRoot != null && mode != UiMenuMode.None) _hoverPillRoot.SetActive(false);
             if (_hotbarItemNameText != null && mode != UiMenuMode.None) _hotbarItemNameText.gameObject.SetActive(false);
@@ -857,9 +856,9 @@ namespace IndusBuilder.UI
             if (_hoverLabelText != null)
             {
                 bool showHover = !anyMenu && !string.IsNullOrEmpty(_player.HoverLabel);
-                if (_hoverPillRoot != null) _hoverPillRoot.SetActive(showHover);
+                if (_hoverPillRoot != null) _hoverPillRoot.SetActive(false);
                 _hoverLabelText.gameObject.SetActive(showHover);
-                _hoverLabelText.text = _player.HoverLabel;
+                _hoverLabelText.text = showHover ? _player.HoverLabel : string.Empty;
                 Color toneCol = _player.HoverTone switch
                 {
                     CrosshairTone.Allowed => new Color(0.49f, 0.80f, 0.45f, 1f),
@@ -868,7 +867,7 @@ namespace IndusBuilder.UI
                     _ => new Color(0.88f, 0.86f, 0.82f, 1f)
                 };
                 if (_hoverAccent != null) _hoverAccent.color = toneCol;
-                _hoverLabelText.color = _hoverPillRoot != null ? new Color(0.94f, 0.93f, 0.89f, 1f) : toneCol;
+                _hoverLabelText.color = toneCol;
             }
             if (_toastPanel != null && _tutorial != null)
             {
